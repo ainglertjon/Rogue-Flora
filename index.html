@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Colony</title>
+<meta name="claude:search" content="Colony is a turn-based browser game where you play a bacterial infection inside one patient. Pick a pathogen, evolve capsules, toxins, biofilm and antibiotic resistance genes, and spread to a new host before neutrophils, antibodies and the doctor's antibiotics clear you. A cross-section shows bacteria dividing in their real shapes and arrangements, complement C3b landing on them, neutrophils leaving the vessel to engulf them, antibiotics bursting them and host cells dying, with a live antibiogram. Similar to pandemic strategy and roguelike evolution games.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#130a1c);--ink:light-dark(#1d1027,#f3eaf7);--mute:light-dark(#6b5a76,#b6a3c2);
+--violet:light-dark(#4a2370,#2c1446);--violet2:light-dark(#efe6f6,#22132f);--line:light-dark(#e2d6ea,#3a2650);
+--pink:light-dark(#d0306a,#ff7aa8);--gold:#f2b705;--goldink:#2a1d00;--teal:light-dark(#0f8a80,#3fd6c6);--red:light-dark(#c62828,#ff6b6b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Sora,Inter,sans-serif;line-height:1.05;margin:0}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--violet);color:#fff}
+header .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;justify-content:space-between}
+header h1{font-size:clamp(32px,5vw,48px)}
+header p{margin:6px 0 0;max-width:62ch;color:#e6d9f2}
+#who{font-weight:600;color:#fff}#who i{font-weight:500}
+main .wrap{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:20px}
+@media(max-width:860px){main .wrap{grid-template-columns:minmax(0,1fr)}}
+#stage{position:relative;border-radius:14px;overflow:hidden;background:light-dark(#f7d3df,#0b0610);aspect-ratio:16/11}
+@media(max-width:600px){#stage{aspect-ratio:1/1}}
+#scene{display:block;width:100%;height:100%}
+#hud{position:absolute;left:12px;top:12px;display:flex;gap:8px;flex-wrap:wrap}
+.chip{font-size:13px;font-weight:600;padding:4px 10px;border-radius:99px;background:rgba(255,255,255,.88);color:#2a1440}
+:root[data-theme=dark] .chip{background:rgba(30,16,44,.88);color:#f3eaf7}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .chip{background:rgba(30,16,44,.88);color:#f3eaf7}}
+.panel{display:flex;flex-direction:column;gap:14px}
+.meter{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:14px}
+.meter b{font-weight:600}.meter span{color:var(--mute);font-variant-numeric:tabular-nums}
+.bar{grid-column:1/-1;height:10px;border-radius:6px;background:var(--violet2);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:6px;transition:width .4s}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+#route{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#route ol{list-style:none;margin:0;padding:0;display:flex;flex:1 1 260px;font-size:13px;font-weight:600}
+#route li{flex:1;padding:8px 6px 8px 14px;background:var(--violet2);color:var(--mute);clip-path:polygon(0 0,calc(100% - 10px) 0,100% 50%,calc(100% - 10px) 100%,0 100%,10px 50%);line-height:1.2;display:flex;align-items:center}
+#route li:first-child{clip-path:polygon(0 0,calc(100% - 10px) 0,100% 50%,calc(100% - 10px) 100%,0 100%);border-radius:8px 0 0 8px}
+#route li.done{background:light-dark(#e7b9cc,#5a2340);color:var(--ink)}
+#route li.now{background:var(--pink);color:light-dark(#fff,#2a0614)}
+#invade{background:var(--pink);color:light-dark(#fff,#2a0614);font-size:14px;min-height:40px;padding:8px 12px}
+#micro{border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:14px}
+#micro h3{font-size:15px;margin-bottom:8px}
+.mrow{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:4px 10px;padding:3px 0;border-top:1px solid var(--line)}
+.mrow:first-of-type{border-top:0}
+.mrow b{font-weight:600;color:var(--mute)}
+#chart{display:flex;gap:14px;align-items:center;font-size:14px;border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+#chart svg{width:54px;flex:none}#chart h3{font-size:15px;margin-bottom:4px}
+#chart .temp{font:700 22px/1.1 Sora,sans-serif;margin-bottom:2px}
+.beat{animation:beat 1.1s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes beat{50%{transform:scale(1.5);opacity:.6}}
+@media(prefers-reduced-motion:reduce){.beat{animation:none}}
+.dnarow{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+#dna{font:700 40px/1 Sora,sans-serif;color:var(--ink)}
+.dnarow small{color:var(--mute);font-size:13px;line-height:1.3}
+button{font:600 16px Inter,sans-serif;min-height:44px;padding:10px 16px;border-radius:10px;border:0;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+#next{background:var(--gold);color:var(--goldink);font-size:17px;flex:1}
+.ghost{background:var(--violet2);color:var(--ink)}
+.acts{display:flex;gap:10px;flex-wrap:wrap}
+#rx{border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:14px}
+#rx h3{font-size:15px;margin-bottom:6px}
+.drug{display:flex;justify-content:space-between;gap:8px;padding:3px 0}
+.tag{font-size:13px;font-weight:600;padding:1px 8px;border-radius:99px;white-space:nowrap}
+.S{background:light-dark(#fde2e2,#4a1820);color:var(--red)}.R{background:light-dark(#dff4f1,#0f3a36);color:var(--teal)}.I{background:light-dark(#fff1c7,#3d3008);color:light-dark(#8a6400,#f2c94c)}
+#offer{border:2px solid var(--gold);border-radius:12px;padding:12px 14px;font-size:14px;display:none}
+#offer.on{display:block}#offer p{margin:4px 0 10px}
+.shop h2,.lower h2{font-size:clamp(24px,3vw,32px);margin-bottom:6px}
+.shop>.wrap>p{margin:0 0 16px;color:var(--mute);max-width:70ch}
+.cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+@media(max-width:1100px){.cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.cols{grid-template-columns:minmax(0,1fr)}}
+.cols h3{font-size:18px;margin:0 0 10px}
+.card{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px;background:var(--bg)}
+.card.own{background:var(--violet2);border-color:transparent}
+.card .t{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 10px;align-items:baseline}
+.card .t b{flex:1 1 auto}.card .t em{flex:none}
+.card .t b{font-size:16px}.card .t em{font-size:13px;color:var(--mute)}
+.card .e{font-size:14px;margin:4px 0}
+.card .b{font-size:13px;color:var(--mute);margin:0 0 8px;line-height:1.45}
+.card button{background:var(--violet);color:#fff;min-height:40px;font-size:14px;padding:8px 12px}
+:root[data-theme=dark] .card button{background:#5b2f8a}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .card button{background:#5b2f8a}}
+.card .have{font-size:13px;font-weight:600;color:var(--teal)}
+.shop{background:light-dark(#faf6fc,#180d22)}
+.lower .wrap{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:28px}
+@media(max-width:860px){.lower .wrap{grid-template-columns:minmax(0,1fr)}}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute)}
+tr.use td{background:light-dark(#fff8e0,#2a2108)}
+td small{color:var(--mute)}
+#log{list-style:none;margin:0;padding:0;max-height:560px;overflow:auto;font-size:14px}
+#log li{padding:8px 0;border-bottom:1px solid var(--line)}
+#log li b{font-weight:600;color:var(--mute);margin-right:6px}
+#log li p{margin:2px 0 0;color:var(--mute);font-size:13px}
+#log li.win{color:var(--teal);font-weight:600}#log li.lose{color:var(--red);font-weight:600}
+footer{font-size:13px;color:var(--mute)}
+.ov{position:fixed;inset:0;background:rgba(20,8,30,.72);display:none;align-items:center;justify-content:center;padding:16px;z-index:9;overflow:auto}
+.ov.on{display:flex}
+.box{background:var(--bg);color:var(--ink);border-radius:16px;max-width:900px;width:100%;padding:clamp(18px,3vw,32px);max-height:100%;overflow:auto}
+.box h2{font-size:clamp(28px,4vw,40px);margin-bottom:8px}
+.box>p{margin:0 0 16px;max-width:66ch}
+.orgs{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.org{text-align:left;background:var(--violet2);color:var(--ink);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:6px;font-weight:400;font-size:14px;line-height:1.4}
+.org:hover{outline:2px solid var(--gold)}
+.org svg{width:100%;height:70px;border-radius:8px;background:light-dark(#f7d3df,#0b0610)}
+.org b{font:600 16px Sora,sans-serif}.org i{font-weight:600}
+.org .lvl{font-size:13px;color:var(--mute)}
+.steps{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0 0;padding:0;list-style:none;font-size:14px}
+.steps li{flex:1 1 180px;border-left:3px solid var(--gold);padding:2px 0 2px 10px}
+.big{font:700 clamp(18px,2.4vw,22px) Sora,sans-serif;color:var(--pink);margin:0 0 12px}
+#endstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:0 0 16px}
+#endstats div{background:var(--violet2);border-radius:10px;padding:10px}
+#endstats b{display:block;font:700 26px Sora,sans-serif}
+#endstats span{font-size:13px;color:var(--mute)}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <div><h1>Colony</h1><p>Play as a bacterial infection inside one patient. Evolve, dodge the immune system and the doctor's antibiotics, and spread to a new host.</p></div>
+  <div id="who">Choose a pathogen</div>
+</div></header>
+
+<main class="band"><div class="wrap">
+  <div id="stage"><canvas id="scene" aria-label="Cross-section of the infection site, from the body surface down to a blood vessel"></canvas><div id="hud"></div></div>
+  <div class="panel">
+    <div id="route"></div>
+    <div id="meters"></div>
+    <div id="chart"></div>
+    <div class="dnarow"><div id="dna">0</div><small>DNA points to spend on traits.<br>Bigger populations mutate more.</small></div>
+    <div class="acts"><button id="next">Advance one day</button><button id="antigen" class="ghost">Switch antigens · 4</button></div>
+    <div id="offer"></div>
+    <div id="rx"></div>
+  </div>
+</div></main>
+
+<section class="band shop"><div class="wrap">
+  <h2>Evolve</h2>
+  <p>Every trait slows your growth a little (shown as fitness cost). A strain that carries everything grows too slowly to survive, so pick what this patient's defences and drugs demand.</p>
+  <div class="cols" id="shop"></div>
+</div></section>
+
+<section class="band lower"><div class="wrap">
+  <div><h2>Antibiogram</h2><div id="micro" style="margin-bottom:16px"></div><p style="margin:0 0 12px;color:var(--mute)">How the lab would report your current strain. Highlighted rows are the drugs the patient is getting now.</p><div class="scroll"><table class="stack" id="abg"><thead><tr><th>Drug</th><th>Class and target</th><th>Your strain</th></tr></thead><tbody></tbody></table></div></div>
+  <div><h2>Lab notebook</h2><ul id="log"></ul></div>
+</div></section>
+
+<footer class="band"><div class="wrap">Colony simplifies real biology into game numbers (one turn is a day; population counts in powers of ten). The mechanisms, genes and drug classes are real. Not medical advice.</div></footer>
+
+<div class="ov" id="start"><div class="box">
+  <h2>Choose your pathogen</h2>
+  <p>You land on a body surface as about 10,000 cells. Each turn is one day. Grow, invade deeper tissue, and reach 100% transmission before complement, neutrophils, antibodies (from day 4) and the doctor's antibiotics finish you.</p>
+  <div class="orgs" id="orgs"></div>
+  <ul class="steps">
+    <li>Grow to a million cells on the surface, then invade deeper, where you shed far more.</li>
+    <li>Evolve or take up resistance genes as the doctor changes drugs.</li>
+    <li>Complement is on you from second one; neutrophils need a handle to grip.</li>
+    <li>Overgrow and you spill into the blood and kill the patient: a dead end.</li>
+  </ul>
+</div></div>
+
+<div class="ov" id="end"><div class="box">
+  <h2 id="endt"></h2>
+  <p id="endx"></p>
+  <p class="big" id="endr"></p>
+  <div id="endstats"></div>
+  <div class="acts"><button id="again" style="background:var(--gold);color:var(--goldink)">Play again</button><button id="stay" class="ghost">Look at the board</button></div>
+</div></div>
+
+<script src="engine.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
