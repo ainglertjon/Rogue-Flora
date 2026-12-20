@@ -24,11 +24,12 @@ header .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;justi
 header h1{font-size:clamp(32px,5vw,48px)}
 header p{margin:6px 0 0;max-width:62ch;color:#e6d9f2}
 #who{font-weight:600;color:#fff}#who i{font-weight:500}
-main .wrap{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:20px}
+main .wrap{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:20px;align-items:stretch}
 @media(max-width:860px){main .wrap{grid-template-columns:minmax(0,1fr)}}
-#stage{position:relative;border-radius:14px;overflow:hidden;background:light-dark(#f7d3df,#0b0610);aspect-ratio:16/11}
+#stage{position:relative;min-width:0;min-height:0;border-radius:16px;overflow:hidden;background:light-dark(#fdeef3,#0b0610);aspect-ratio:16/10;box-shadow:0 1px 0 light-dark(rgba(255,255,255,.9),rgba(255,255,255,.06)) inset,0 18px 40px -18px rgba(40,8,50,.5);outline:1px solid light-dark(rgba(90,30,80,.14),rgba(255,255,255,.09));outline-offset:-1px}
+@media(min-width:861px){#stage{aspect-ratio:auto;min-height:470px}}
 @media(max-width:600px){#stage{aspect-ratio:1/1}}
-#scene{display:block;width:100%;height:100%}
+#scene{display:block;position:absolute;inset:0;width:100%;height:100%}
 #hud{position:absolute;left:12px;top:12px;display:flex;gap:8px;flex-wrap:wrap}
 .chip{font-size:13px;font-weight:600;padding:4px 10px;border-radius:99px;background:rgba(255,255,255,.88);color:#2a1440}
 :root[data-theme=dark] .chip{background:rgba(30,16,44,.88);color:#f3eaf7}
@@ -63,7 +64,8 @@ main .wrap{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap
 button{font:600 16px Inter,sans-serif;min-height:44px;padding:10px 16px;border-radius:10px;border:0;cursor:pointer}
 button:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 button:disabled{opacity:.45;cursor:not-allowed}
-#next{background:var(--gold);color:var(--goldink);font-size:17px;flex:1}
+#next{background:var(--gold);color:var(--goldink);font-size:17px;flex:1 1 100%}
+#play[aria-pressed=true]{background:var(--pink);color:light-dark(#fff,#2a0614)}
 .ghost{background:var(--violet2);color:var(--ink)}
 .acts{display:flex;gap:10px;flex-wrap:wrap}
 #rx{border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:14px}
@@ -75,17 +77,24 @@ button:disabled{opacity:.45;cursor:not-allowed}
 #offer.on{display:block}#offer p{margin:4px 0 10px}
 .shop h2,.lower h2{font-size:clamp(24px,3vw,32px);margin-bottom:6px}
 .shop>.wrap>p{margin:0 0 16px;color:var(--mute);max-width:70ch}
-.cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
-@media(max-width:1100px){.cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:700px){.cols{grid-template-columns:minmax(0,1fr)}}
-.cols h3{font-size:18px;margin:0 0 10px}
-.card{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px;background:var(--bg)}
+.grp{margin-bottom:22px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(226px,1fr));gap:10px}
+.grp h3{font-size:18px;margin:0 0 10px}
+.card{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:var(--bg);display:flex;flex-direction:column}
 .card.own{background:var(--violet2);border-color:transparent}
 .card .t{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 10px;align-items:baseline}
 .card .t b{flex:1 1 auto}.card .t em{flex:none}
 .card .t b{font-size:16px}.card .t em{font-size:13px;color:var(--mute)}
 .card .e{font-size:14px;margin:4px 0}
-.card .b{font-size:13px;color:var(--mute);margin:0 0 8px;line-height:1.45}
+.card details{margin:0 0 8px}
+.card details{margin-top:auto}
+.card>button,.card>.tag,.card>span:last-child{align-self:flex-start}
+.card summary{font-size:13px;color:var(--mute);cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:5px;padding:3px 0;min-height:26px}
+.card summary::-webkit-details-marker{display:none}
+.card summary::before{content:"";width:0;height:0;border:4px solid transparent;border-left-color:currentColor;transition:transform .15s}
+.card details[open] summary::before{transform:rotate(90deg)}
+@media(prefers-reduced-motion:reduce){.card summary::before{transition:none}}
+.card .b{font-size:13px;color:var(--mute);margin:4px 0 0;line-height:1.45}
 .card button{background:var(--violet);color:#fff;min-height:40px;font-size:14px;padding:8px 12px}
 :root[data-theme=dark] .card button{background:#5b2f8a}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .card button{background:#5b2f8a}}
@@ -137,7 +146,7 @@ footer{font-size:13px;color:var(--mute)}
     <div id="meters"></div>
     <div id="chart"></div>
     <div class="dnarow"><div id="dna">0</div><small>DNA points to spend on traits.<br>Bigger populations mutate more.</small></div>
-    <div class="acts"><button id="next">Advance one day</button><button id="antigen" class="ghost">Switch antigens · 4</button></div>
+    <div class="acts"><button id="next">Advance one day</button><button id="play" class="ghost" aria-pressed="false">Auto-play</button><button id="antigen" class="ghost">Switch antigens · 4</button></div>
     <div id="offer"></div>
     <div id="rx"></div>
   </div>
@@ -146,7 +155,7 @@ footer{font-size:13px;color:var(--mute)}
 <section class="band shop"><div class="wrap">
   <h2>Evolve</h2>
   <p>Every trait slows your growth a little (shown as fitness cost). A strain that carries everything grows too slowly to survive, so pick what this patient's defences and drugs demand.</p>
-  <div class="cols" id="shop"></div>
+  <div id="shop"></div>
 </div></section>
 
 <section class="band lower"><div class="wrap">
