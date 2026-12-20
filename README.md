@@ -36,9 +36,16 @@ them start with flora that were already on the person, given a breach or a devic
 
 ## How it plays
 
+- **A board about three screens wide.** The cross-section runs much further than the window,
+  divided into four named regions — for a wound: the wound bed, subcutaneous fat, the fascial
+  plane, deep muscle. The camera travels with the colony, and **How you win** is listed on the
+  board so the path is never a guess.
 - **Steer the colony.** Click, drag or use the arrow keys to place a rally point. Motile
   organisms swim to it; *S. aureus* and the pneumococcus cannot swim at all, so they spread by
   growing toward it — which feels as different as it should.
+- **Spend the tissue and move on.** Host cells you crowd go necrotic and turn ochre, and dead
+  tissue feeds nobody — growth falls where you have already been, so the colony has to travel.
+  The trail of dead tissue behind you is the map of where you have been.
 - **Force the barrier.** On an open surface nothing attacks you, because complement and
   neutrophils are *inside* the tissue. But the surface has almost no room and flow washes you
   off. Build numbers, lean on the lining, and the hole you open is where you come and go.
@@ -51,7 +58,9 @@ them start with flora that were already on the person, given a breach or a devic
   who still looks well, which is roughly how an abscess behaves.
 - **Open a vessel.** Past about 10⁶·⁸ cells a vessel wall will give, and the scene says so.
   The blood is the biggest space in the game and sheds nothing, so bacteraemia is a tool with
-  a bill attached — for a Gram-negative, endotoxin starts killing the host outright.
+  a bill attached — for a Gram-negative, endotoxin starts killing the host outright. It is also
+  **transport**: in the vessel you travel sideways roughly seven times faster than you can crawl
+  through tissue, which is how you reach fresh ground once a region is spent.
 - **Three abilities**, on cooldown: `1` biofilm shield, `2` switch antigens, `3` burst divide.
 - **Mutation draft.** Each time the DNA meter fills the game pauses and offers three real
   mutations from that organism's own biology, with the fitness cost stated. Reroll for 5 DNA.

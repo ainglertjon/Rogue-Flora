@@ -275,10 +275,14 @@
   /* ======================= scene state ======================= */
   const cv = $('scene'), ctx = cv.getContext('2d');
   let W = 0, H = 0, PX = 17, SC = 1;
+  const WORLD = 2.8;                       // the body is wider than the window
+  let WW = 0, camX = 0, camT = 0, barTop = 1e9;
+  const visible = (x, pad) => x > camX - (pad || 80) && x < camX + W + (pad || 80);
   let bugs = [], clumps = [], neuts = [], abs = [], dnas = [], nets = [], pus = [], waves = [],
     frags = [], rings = [], floats = [], cells = [], rbc = [], motes = [], fibres = [];
   let rally = { x: 0, y: 0 }, drag = false, vOpen = 0, hole = null, holeOpen = 0, shake = 0, flash = 0;
   let cols = [], coach = '', coachA = 0, coachKey = '', overT = 0, turn = 0, harmT = 0;
+  let spent = 0, spentT = 0, spentSaid = 0, necroSaid = false;
   const Z = { lin0: 0.155, lin1: 0.315, ves: 0.745 };
   const yL0 = () => H * Z.lin0, yL1 = () => H * Z.lin1, yV = () => H * Z.ves;
   const layerAt = y => y > yV() ? 2 : y > yL1() ? 1 : 0;
@@ -292,23 +296,27 @@
     W = r.width; H = r.height; cv.width = Math.round(W * d); cv.height = Math.round(H * d);
     ctx.setTransform(d, 0, 0, d, 0, 0);
     SC = clamp(W / 1000, 0.62, 1.25); PX = 19 * SC;
+    WW = W * WORLD;
     cells = [];
-    const nc = Math.max(5, Math.round(W / (104 * SC))), nr = Math.max(3, Math.round(H * (Z.ves - Z.lin1) / (92 * SC)));
+    const nc = Math.max(5, Math.round(WW / (104 * SC))), nr = Math.max(3, Math.round(H * (Z.ves - Z.lin1) / (92 * SC)));
     for (let i = 0; i < nc; i++) for (let j = 0; j < nr; j++)
-      cells.push({ x: (i + .5 + R(-.3, .3)) * W / nc, y: H * Z.lin1 + (j + .5 + R(-.26, .26)) * H * (Z.ves - Z.lin1) / nr, r: R(27, 43) * SC, k: R(.66, 1), a: R(0, TAU), d: 0 });
-    rbc = []; for (let i = 0; i < Math.round(W / 70); i++) rbc.push({ x: R(0, W), y: R(H * (Z.ves + .05), H * .97), v: R(14, 32), s: R(.85, 1.2), a: R(0, TAU) });
-    motes = []; for (let i = 0; i < Math.round(W / 12); i++) motes.push({ x: R(0, W), y: R(0, H), r: R(.6, 2.1) * SC, v: R(2, 11), p: R(0, TAU) });
-    fibres = []; for (let i = 0; i < Math.round(W / 36); i++) { const x = R(-40, W + 40), y = R(H * Z.lin1, H * Z.ves); fibres.push({ x, y, x2: x + R(-120, 120), y2: y + R(-34, 34), w: R(.4, 1.1) }); }
+      cells.push({ x: (i + .5 + R(-.3, .3)) * WW / nc, y: H * Z.lin1 + (j + .5 + R(-.26, .26)) * H * (Z.ves - Z.lin1) / nr, r: R(27, 43) * SC, k: R(.66, 1), a: R(0, TAU), d: 0 });
+    rbc = []; for (let i = 0; i < Math.round(WW / 70); i++) rbc.push({ x: R(0, WW), y: R(H * (Z.ves + .05), H * .97), v: R(14, 32), s: R(.85, 1.2), a: R(0, TAU) });
+    motes = []; for (let i = 0; i < Math.round(WW / 12); i++) motes.push({ x: R(0, WW), y: R(0, H), r: R(.6, 2.1) * SC, v: R(2, 11), p: R(0, TAU) });
+    fibres = []; for (let i = 0; i < Math.round(WW / 36); i++) { const x = R(-40, WW + 40), y = R(H * Z.lin1, H * Z.ves); fibres.push({ x, y, x2: x + R(-120, 120), y2: y + R(-34, 34), w: R(.4, 1.1) }); }
     cols = [];
-    const ncol = Math.max(6, Math.round(W / (44 * SC)));
-    for (let i = 0; i < ncol; i++) cols.push({ x: i * W / ncol, w: W / ncol, i, j: R(-2.5, 2.5) * SC, v: Math.random(), u: Math.random(), z: Math.random(), gob: Math.random() < .2, sq: Math.random() });
-    if (!rally.x) { rally.x = W / 2; rally.y = yL0() * 0.55; }
+    const ncol = Math.max(6, Math.round(WW / (44 * SC)));
+    for (let i = 0; i < ncol; i++) cols.push({ x: i * WW / ncol, w: WW / ncol, i, j: R(-2.5, 2.5) * SC, v: Math.random(), u: Math.random(), z: Math.random(), gob: Math.random() < .2, sq: Math.random() });
+    if (!rally.x) { rally.x = WW / 2; rally.y = yL0() * 0.55; }
+    camX = clamp(rally.x - W / 2, 0, Math.max(0, WW - W));
+    const ab = $('abil').getBoundingClientRect();            // keep text clear of the ability bar
+    barTop = ab.height ? Math.max(0, ab.top - r.top) : H;
   }
   new ResizeObserver(size).observe(cv);
 
   function newBug(mom) {
     const b = {
-      x: mom ? mom.x : W / 2 + R(-40, 40), y: mom ? mom.y : yL0() * R(.35, .8),
+      x: mom ? mom.x : WW / 2 + R(-40, 40), y: mom ? mom.y : yL0() * R(.35, .8),
       a: mom ? mom.a + (ORG.shape === 'cluster' ? 1.5708 : R(-.5, .5)) : R(0, TAU),
       st: 'live', t: 0, born: mom ? 0 : 1, mom: mom || null, c3: 0, ab: 0, idx: 0, clump: null,
       wob: R(0, TAU), ph: R(0, TAU), sq: 0, by: null
@@ -322,7 +330,7 @@
           if (!clumps.some(c => Math.hypot(c.x - x, c.y - y) < 46 * SC)) break;
           x = rally.x + R(-150, 150) * SC; y = rally.y + R(-90, 90) * SC;
         }
-        cl = { x: clamp(x, 20, Math.max(20, W - 20)), y: clamp(y, 12, Math.max(12, H - 12)), n: 0, cap: Math.round(3 + Math.pow(Math.random(), 1.6) * 19) };
+        cl = { x: clamp(x, 20, Math.max(20, WW - 20)), y: clamp(y, 12, Math.max(12, H - 12)), n: 0, cap: Math.round(3 + Math.pow(Math.random(), 1.6) * 19) };
         clumps.push(cl);
       }
       b.clump = cl; b.idx = cl.n++;
@@ -349,14 +357,16 @@
     rally.x = 0;
     size();
     for (const c of cells) c.d = 0;
-    rally.x = W / 2; rally.y = yL0() * 0.55;
+    rally.x = WW / 2; rally.y = yL0() * 0.55;
+    camX = clamp(rally.x - W / 2, 0, Math.max(0, WW - W));
+    spent = 0; spentT = 0; spentSaid = -99; necroSaid = false; camT = 0; overT = 0;
     for (let i = 0; i < 6; i++) bugs.push(newBug(null));
   }
 
   /* ======================= input ======================= */
   function at(e) {
     const r = cv.getBoundingClientRect(), t = e.touches ? e.touches[0] : e;
-    rally.x = clamp(t.clientX - r.left, 6, W - 6); rally.y = clamp(t.clientY - r.top, 6, H - 6);
+    rally.x = clamp(t.clientX - r.left + camX, 6, WW - 6); rally.y = clamp(t.clientY - r.top, 6, H - 6);
   }
   cv.addEventListener('pointerdown', e => { drag = true; at(e); try { cv.setPointerCapture(e.pointerId); } catch (x) { } Snd.boot(); });
   cv.addEventListener('pointermove', e => { if (drag || e.pointerType === 'mouse') at(e); });
@@ -375,13 +385,13 @@
     const sp = 420 * dt; let dx = 0, dy = 0;
     if (keys.arrowleft || keys.a) dx--; if (keys.arrowright || keys.d) dx++;
     if (keys.arrowup || keys.w) dy--; if (keys.arrowdown || keys.s) dy++;
-    if (dx || dy) { rally.x = clamp(rally.x + dx * sp, 6, W - 6); rally.y = clamp(rally.y + dy * sp, 6, H - 6); }
+    if (dx || dy) { rally.x = clamp(rally.x + dx * sp, 6, WW - 6); rally.y = clamp(rally.y + dy * sp, 6, H - 6); }
   }
   function ability(k) {
     if (!S || !C.useAbility(S, k)) return;
-    if (k === 'shield') { Snd.startHum(); say('BIOFILM UP', W / 2, H * .45, 'ab'); }
-    else if (k === 'antigen') { for (const a of abs) if (!a.gone) a.gone = .01; Snd.gene(); say('ANTIGENS SWITCHED', W / 2, H * .45, 'ab'); }
-    else { Snd.breach(); say('BURST DIVIDE', W / 2, H * .45, 'ab'); flash = Math.max(flash, .5); }
+    if (k === 'shield') { Snd.startHum(); say('BIOFILM UP', camX + W / 2, H * .45, 'ab'); }
+    else if (k === 'antigen') { for (const a of abs) if (!a.gone) a.gone = .01; Snd.gene(); say('ANTIGENS SWITCHED', camX + W / 2, H * .45, 'ab'); }
+    else { Snd.breach(); say('BURST DIVIDE', camX + W / 2, H * .45, 'ab'); flash = Math.max(flash, .5); }
     renderAbil(); renderHud();
   }
   $('abil').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) ability(b.dataset.k); });
@@ -391,7 +401,7 @@
     const l0 = yL0(), l1 = yL1(), v = yV();
     const bl = layerAt(b.y), al = layerAt(rally.y);
     const open = holeOpen >= 1 && hole !== null;
-    const hx = hole === null ? W / 2 : hole;
+    const hx = hole === null ? rally.x : hole;
     if (bl === 0 && al > 0) {
       if (open) return Math.abs(b.x - hx) > 26 * SC ? { x: hx, y: l0 - 8 * SC } : { x: hx, y: l1 + 14 * SC };
       return { x: rally.x, y: l0 - 6 * SC };               // press on the barrier instead
@@ -450,12 +460,18 @@
         if (!bugs.some(b => b.clump === c && b.st !== 'fade')) { clumps.splice(i, 1); continue; }
         const tg = route(c);
         const dx = tg.x - c.x, dy = tg.y - c.y, d = Math.hypot(dx, dy) || 1;
-        if (d > 70 * SC) { const st2 = Math.min(d, 34 * SC * dt); c.x += dx / d * st2; c.y += dy / d * st2; }
+        if (d > 70 * SC) {
+          const st2 = Math.min(d, (c.y > yV() ? 235 : 34) * SC * dt);
+          c.x += dx / d * st2; c.y += dy / d * st2;
+        }
       }
     }
 
     let press = 0, pressX = 0, vPress = 0, iron = 0;
     const cnt = [0, 0, 0];
+    const cc0 = centre(), nearCells = [];                    // only the tissue the colony can reach
+    for (const c of cells)
+      if (Math.abs(c.x - cc0.x) < 320 * SC && Math.abs(c.y - cc0.y) < 260 * SC) nearCells.push(c);
     for (let i = bugs.length - 1; i >= 0; i--) {
       const b = bugs[i]; b.t += dt * 60; b.wob += dt * 2.6; b.ph += dt * 1.7;
       b.sq = Math.max(0, b.sq - dt * 3.4);
@@ -480,18 +496,20 @@
       const dx = tg.x - b.x, dy = tg.y - b.y, d = Math.hypot(dx, dy) || 1;
       const sp = (motile ? 74 * ORG.swim : 15) * SC * (S.ab.shield.t > 0 ? .3 : 1) * (has('biofilm') ? .62 : 1);
       const step = Math.min(d, sp * dt);
-      b.x += dx / d * step + Math.sin(b.wob) * (motile ? 16 : 4) * SC * dt;
+      const flow = b.y > v ? 235 * SC * dt : 0;              // the blood is transport, not just space
+      b.x += dx / d * step + (flow ? Math.sign(dx) * Math.min(Math.abs(dx), flow) : 0)
+        + Math.sin(b.wob) * (motile ? 16 : 4) * SC * dt;
       b.y += dy / d * step + Math.cos(b.wob * .8) * (motile ? 13 : 3) * SC * dt;
       if (motile) b.a += (Math.atan2(dy, dx) - b.a) * clamp(dt * 6, 0, 1);
 
       const open = holeOpen >= 1 && hole !== null;
       if (b.y > l0 - 2 && b.y < l1 + 2) { if (!(open && Math.abs(b.x - hole) < 30 * SC)) b.y = b.y < (l0 + l1) / 2 ? l0 - 2 : l1 + 2; }
       if (b.y > v - 2 && vOpen < 1) b.y = v - 2;
-      b.x = clamp(b.x, 5, W - 5); b.y = clamp(b.y, 5, H - 5);
+      b.x = clamp(b.x, 5, WW - 5); b.y = clamp(b.y, 5, H - 5);
 
       const L = layerAt(b.y); cnt[L]++;
       if (L === 0 && rally.y > l0 && b.y > l0 - 20 * SC) { press++; pressX += b.x; }
-      if (L === 1) { for (const c of cells) if (c.d < 1 && Math.abs(c.x - b.x) < c.r && Math.abs(c.y - b.y) < c.r * c.k) { iron++; c.d = Math.min(1, c.d + dt * (has('toxin') ? .34 : .16)); break; } }
+      if (L === 1) { for (const c of nearCells) if (c.d < 1 && Math.abs(c.x - b.x) < c.r && Math.abs(c.y - b.y) < c.r * c.k) { iron++; c.d = Math.min(1, c.d + dt * (has('toxin') ? .34 : .16)); break; } }
       if (L === 1 && rally.y > v && b.y > v - 22 * SC) vPress++;
       if (S.mac > .14 && L > 0 && Math.random() < dt * .3 * S.mac) { b.st = 'mac'; b.t = 0; rings.push({ x: b.x, y: b.y, r: 2, k: 'mac' }); }
     }
@@ -509,13 +527,16 @@
     const vp = clamp(vPress / Math.max(3, n * .3), 0, 1);
     if (vp > 0 && S.pop > C.BLOOD_POP && vOpen < 1) {
       vOpen = clamp(vOpen + dt * vp * .3, 0, 1);
-      if (vOpen >= 1) { shake = 1; Snd.breach(); say('INTO THE BLOODSTREAM', W / 2, v - 24 * SC, 'stage'); }
+      if (vOpen >= 1) {
+        shake = 1; Snd.breach();
+        say('INTO THE BLOODSTREAM \u00b7 IT CARRIES YOU', camX + W / 2, v - 24 * SC, 'stage');
+      }
     }
 
     // neutrophils: out of the vessel, up the C5a gradient
     const wantN = Math.round(S.innate * 13);
     const liveN = neuts.filter(x => x.st !== 'dying').length;
-    if (liveN < wantN) neuts.push({ x: R(W * .08, W * .92), y: v + 18, st: 'exit', tgt: null, ate: 0, t: 0, cool: R(0, 40), wob: R(0, TAU), ruf: R(0, TAU), face: 0 });
+    if (liveN < wantN) neuts.push({ x: clamp(centre().x + R(-.55, .55) * W, 20, WW - 20), y: v + 18, st: 'exit', tgt: null, ate: 0, t: 0, cool: R(0, 40), wob: R(0, TAU), ruf: R(0, TAU), face: 0 });
     let over = liveN - wantN;
     for (const x of neuts) if (over > 0 && x.st === 'seek') { x.st = 'dying'; x.t = 0; over--; }
     const shielded = S.ab.shield.t > 0 || has('biofilm');
@@ -560,14 +581,14 @@
           }
         }
       } else { x.x += Math.cos(x.wob += dt * .8) * 20 * SC * dt; x.y += Math.sin(x.wob * .7) * 14 * SC * dt; }
-      x.x = clamp(x.x, 8, W - 8); x.y = clamp(x.y, l1 - 14, H - 8);
+      x.x = clamp(x.x, 8, WW - 8); x.y = clamp(x.y, l1 - 14, H - 8);
     }
 
     // antibody, from day 4
     const wantA = Math.round(S.adaptive * 17);
     let liveA = 0;
     for (const a of abs) if (!a.gone) liveA++;
-    while (liveA < wantA) { abs.push({ x: R(0, W), y: R(v * .8, v), a: R(0, TAU), gone: 0, stuck: null }); liveA++; }
+    while (liveA < wantA) { abs.push({ x: clamp(centre().x + R(-.6, .6) * W, 10, WW - 10), y: R(v * .8, v), a: R(0, TAU), gone: 0, stuck: null }); liveA++; }
     let overA = liveA - wantA;
     for (let i = abs.length - 1; i >= 0; i--) {
       const a = abs[i];
@@ -598,7 +619,7 @@
         for (const b of bugs) if (live(b) && layerAt(b.y) > 0) { tot++; if (Math.random() < pk * .9) { b.st = 'lyse'; b.t = 0; killed++; } }
         shake = Math.max(shake, .55); Snd.wave();
         const cc = centre(), cy = clamp(cc.y - 46 * SC, 40, H - 80);
-        if (!tot) say(C.DRUGS[w.d].name.toUpperCase() + ' WAVE', W / 2, (l1 + v) / 2, 'wave', 'bad');
+        if (!tot) say(C.DRUGS[w.d].name.toUpperCase() + ' WAVE', camX + W / 2, (l1 + v) / 2, 'wave', 'bad');
         else if (!killed) say(e === 0 ? C.efficacy(S, w.d).why.toUpperCase() + ' — NO EFFECT' : 'PERSISTERS SURVIVED', cc.x, cy, 'wave');
         else say(Math.round(killed / tot * 100) + '% LYSED', cc.x, cy, 'wave', 'bad');
       }
@@ -611,7 +632,7 @@
         // a phage or a neighbouring cell comes to you; nothing here requires swimming
         const cc = centre(), reach = motile ? 300 : 150;
         dnas.push({
-          x: clamp(cc.x + R(-reach, reach) * SC, 20, W - 20),
+          x: clamp(cc.x + R(-reach, reach) * SC, 20, WW - 20),
           y: clamp(cc.y + R(-reach * .55, reach * .55) * SC, l1 + 24 * SC, v - 24 * SC),
           off, a: R(0, TAU), life: 30
         });
@@ -632,8 +653,36 @@
     for (let i = rings.length - 1; i >= 0; i--) { const r = rings[i]; r.r += (r.k === 'mac' ? 50 : 110) * SC * dt; if (r.r > (r.k === 'mac' ? 20 : 30) * SC) rings.splice(i, 1); }
     for (let i = frags.length - 1; i >= 0; i--) { const f = frags[i]; f.x += f.vx; f.y += f.vy; f.vy += .05; f.life -= dt * 1.5; if (f.life <= 0) frags.splice(i, 1); }
     for (let i = floats.length - 1; i >= 0; i--) { floats[i].y -= dt * 20; floats[i].life -= dt * .62; if (floats[i].life <= 0) floats.splice(i, 1); }
-    for (const m of motes) { m.x += m.v * dt * (m.y > v ? 3 : 1); m.y += Math.sin(m.p += dt * .7) * 5 * dt; if (m.x > W + 5) m.x = -5; }
-    for (const r of rbc) { r.x += r.v * SC * dt; r.a += dt * .4; if (r.x > W + 16) r.x = -16; }
+    for (const m of motes) { m.x += m.v * dt * (m.y > v ? 3 : 1); m.y += Math.sin(m.p += dt * .7) * 5 * dt; if (m.x > WW + 5) m.x = -5; }
+    for (const r of rbc) { r.x += r.v * SC * dt; r.a += dt * .4; if (r.x > WW + 16) r.x = -16; }
+
+    // how much of the tissue right here has already been eaten through
+    spentT += dt;
+    if (spentT > 0.45) {
+      spentT = 0;
+      const cc = centre(); let near = 0, dead = 0;
+      for (const c of nearCells) {
+        if (Math.abs(c.x - cc.x) > 200 * SC || Math.abs(c.y - cc.y) > 160 * SC) continue;
+        near++; if (c.d > .8) dead++;
+      }
+      spent = near ? dead / near : 0;
+      if (!necroSaid && dead > 2) {
+        necroSaid = true;
+        say('NECROSIS \u00b7 DEAD TISSUE FEEDS NOBODY', cc.x, clamp(cc.y - 70 * SC, 40, H - 150), 'necro', 'bad');
+      }
+      if (spent > .62 && S.fr && S.fr[1] > .5 && camT - spentSaid > 14) {
+        spentSaid = camT;
+        say('TISSUE SPENT HERE \u00b7 MOVE ALONG', cc.x, clamp(cc.y - 70 * SC, 40, H - 150), 'spent', 'bad');
+      }
+    }
+
+    // the window follows the colony through the body
+    {
+      const cc = centre();
+      const want = clamp(cc.x * .62 + rally.x * .38 - W / 2, 0, Math.max(0, WW - W));
+      camX += (want - camX) * Math.min(1, dt * (reduced ? 6 : 2.4));
+      camT += dt;
+    }
 
     return { fr, push, hunker: 0, iron: clamp(iron / Math.max(3, n * .3), 0, 1) };
   }
@@ -804,13 +853,13 @@
     const al = clamp(fade, 0, 1);
     const g = ctx.createLinearGradient(0, w.y - span, 0, w.y + span);
     g.addColorStop(0, rgba(COL.drug, 0)); g.addColorStop(.5, rgba(COL.drug, .2 * al)); g.addColorStop(1, rgba(COL.drug, 0));
-    ctx.fillStyle = g; ctx.fillRect(0, w.y - span, W, span * 2);
+    ctx.fillStyle = g; ctx.fillRect(camX, w.y - span, W, span * 2);
     ctx.globalAlpha = al;
     for (let band = 0; band < 3; band++) {
       const off = (band - 1) * span * .42;
       ctx.beginPath();
       for (let i = 0; i <= 50; i++) {
-        const u = i / 50, px = u * W;
+        const u = i / 50, px = camX + u * W;
         const py = w.y + off + Math.sin(u * 7 + t * .0035 + band) * amp + Math.sin(u * 17 - t * .002) * amp * .3;
         i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
       }
@@ -818,7 +867,7 @@
       ctx.lineWidth = (band === 1 ? 5 : 2.6) * SC; ctx.stroke();
     }
     for (let i = 0; i < 26; i++) {
-      const u = (i / 26 + w.p * .3) % 1, px = u * W;
+      const u = (i / 26 + w.p * .3) % 1, px = camX + u * W;
       const py = w.y + Math.sin(u * 7 + t * .0035) * amp + Math.sin(i * 3.1 + t * .004) * span * .4;
       ctx.fillStyle = rgba(COL.drugHi, .45 + .4 * Math.sin(i + t * .006));
       ctx.beginPath(); ctx.arc(px, py, (1 + (i % 3)) * SC * .8, 0, TAU); ctx.fill();
@@ -848,9 +897,13 @@
     const inside = S.fr ? S.fr[1] + S.fr[2] : 0;
     if (S.health > 88 && inside < .5 && S.trans < 99)
       return ['deep', 'A well patient sheds nothing. Go down into the tissue and make them ill.'];
-    if (inside > .5 && (S.lesion || 0) < 5 && S.trans < 99)
+    if (inside > .5 && spent > .62 && S.pop >= C.BLOOD_POP)
+      return ['ride', 'This ground is dead. Drop into the vessel \u2014 the blood will carry you somewhere fresh.'];
+    if (inside > .5 && spent > .62)
+      return ['spent', 'This ground is dead and feeds nothing. Drag the colony sideways into fresh tissue.'];
+    if (inside > .5 && (S.lesion || 0) < 3 && S.trans < 99)
       return ['harm', 'Nothing is being destroyed yet. Damage needs crowding in the tissue, or a toxin.'];
-    if (S.health > 90 && (S.lesion || 0) >= 5)
+    if (S.health > 90 && (S.lesion || 0) >= 3)
       return ['lag', 'Tissue is going. Illness follows the lesion, not the colony — hold the ground.'];
     if (S.health < 88 && S.fr && S.fr[0] < .4 && S.trans < 99)
       return ['shed', `They are ill. Come back up to the ${String(SCEN.zones[0]).toLowerCase()} and shed.`];
@@ -860,7 +913,7 @@
   function centre() {
     let x = 0, y = 0, n = 0;
     for (const b of bugs) if (live(b)) { x += b.x; y += b.y; n++; }
-    return n ? { x: x / n, y: y / n } : { x: W / 2, y: yL0() };
+    return n ? { x: x / n, y: y / n } : { x: camX + W / 2, y: yL0() };
   }
 
   function draw(t) {
@@ -868,27 +921,31 @@
     const l0 = yL0(), l1 = yL1(), v = yV();
     ctx.save();
     if (shake > 0) ctx.translate(R(-1, 1) * shake * 4 * SC, R(-1, 1) * shake * 4 * SC);
+    ctx.save();
+    ctx.translate(-Math.round(camX), 0);                     // into the body's own coordinates
 
     let g = ctx.createLinearGradient(0, 0, 0, H);
     g.addColorStop(0, '#05070f'); g.addColorStop(Z.lin1, '#070a16');
     g.addColorStop(Z.ves - .01, '#0a0812'); g.addColorStop(Z.ves, '#1a0616'); g.addColorStop(1, '#2a0820');
-    ctx.fillStyle = g; ctx.fillRect(-20, -20, W + 40, H + 40);
+    ctx.fillStyle = g; ctx.fillRect(camX - 20, -20, W + 40, H + 40);
 
     {
       const lu = ctx.createLinearGradient(0, 0, 0, l0);
       if (SCEN.lumen === 'urine') { lu.addColorStop(0, 'rgba(180,140,36,.05)'); lu.addColorStop(1, 'rgba(210,166,46,.17)'); }
       else { lu.addColorStop(0, 'rgba(70,120,185,.03)'); lu.addColorStop(1, 'rgba(90,150,210,.09)'); }
-      ctx.fillStyle = lu; ctx.fillRect(0, 0, W, l0);
+      ctx.fillStyle = lu; ctx.fillRect(camX, 0, W, l0);
     }
     for (const m of motes) {
+      if (!visible(m.x, 20)) continue;
       const c = m.y > v ? COL.bloodHi : m.y > l1 ? COL.net : COL.bug;
       ctx.fillStyle = rgba(c, .1 + .12 * Math.sin(m.p)); ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, TAU); ctx.fill();
     }
     ctx.strokeStyle = rgba(COL.net, .07);
-    for (const f of fibres) { ctx.lineWidth = f.w * SC; ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.quadraticCurveTo((f.x + f.x2) / 2, (f.y + f.y2) / 2 - 14, f.x2, f.y2); ctx.stroke(); }
+    for (const f of fibres) { if (!visible(f.x, 160)) continue; ctx.lineWidth = f.w * SC; ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.quadraticCurveTo((f.x + f.x2) / 2, (f.y + f.y2) / 2 - 14, f.x2, f.y2); ctx.stroke(); }
 
     // host cells, going necrotic where you sit on them
     for (const c of cells) {
+      if (!visible(c.x, 60)) continue;
       const d = c.d;
       ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.a);
       ctx.beginPath(); ctx.ellipse(0, 0, c.r * (1 - d * .18), c.r * c.k * (1 - d * .18), 0, 0, TAU);
@@ -904,21 +961,45 @@
     if (S.innate > .12) { const cc = centre(); haze(COL.neut, cc.x, cc.y, W * (.14 + S.innate * .26), .18 + S.innate * .2); }
     for (const u of pus) { ctx.fillStyle = rgba(COL.pus, .13); ctx.beginPath(); ctx.arc(u.x, u.y, u.r, 0, TAU); ctx.fill(); }
 
+    {
+      const names = SCEN.spread || SCEN.zones, nreg = names.length, band = WW / nreg;
+      ctx.textAlign = 'center';
+      for (let i = 0; i < nreg; i++) {
+        const cx = (i + .5) * band;
+        if (i) {                                            // a faint seam between regions
+          ctx.strokeStyle = 'rgba(120,150,200,.07)'; ctx.lineWidth = 1 * SC;
+          ctx.setLineDash([5 * SC, 9 * SC]);
+          ctx.beginPath(); ctx.moveTo(i * band, l1 + 6 * SC); ctx.lineTo(i * band, v - 6 * SC); ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        if (!visible(cx, band / 2 + 40)) continue;
+        const ly = l1 + 54 * SC;
+        ctx.font = `800 ${Math.round(23 * SC)}px Sora, sans-serif`;
+        ctx.fillStyle = 'rgba(165,195,240,.26)';
+        ctx.fillText(String(names[i]).toUpperCase().split('').join('\u2009'), cx, ly);
+        ctx.font = `700 ${Math.round(9 * SC)}px Inter, sans-serif`;
+        ctx.fillStyle = 'rgba(165,195,240,.17)';
+        ctx.fillText('REGION ' + (i + 1) + ' OF ' + nreg, cx, ly + 19 * SC);
+      }
+      ctx.textAlign = 'left';
+    }
+
+
     // the lining, with a hole cut where you forced it
     const open = holeOpen >= 1 && hole !== null;
     ctx.save();
-    if (open) { ctx.beginPath(); ctx.rect(-10, l0 - 40, W + 20, l1 - l0 + 80); ctx.rect(hole - 30 * SC, l0 - 50, 60 * SC, l1 - l0 + 100); ctx.clip('evenodd'); }
+    if (open) { ctx.beginPath(); ctx.rect(camX - 10, l0 - 40, W + 20, l1 - l0 + 80); ctx.rect(hole - 30 * SC, l0 - 50, 60 * SC, l1 - l0 + 100); ctx.clip('evenodd'); }
     const lg = ctx.createLinearGradient(0, l0, 0, l1);
     lg.addColorStop(0, rgba(COL.bug, .035)); lg.addColorStop(.6, rgba(COL.net, .055)); lg.addColorStop(1, rgba(COL.bug, .03));
-    ctx.fillStyle = lg; ctx.fillRect(0, l0 - 4, W, l1 - l0 + 8);
+    ctx.fillStyle = lg; ctx.fillRect(camX, l0 - 4, W, l1 - l0 + 8);
     if (SCEN.lining === 'cili') {   // the mucus blanket the escalator carries
       const mg = ctx.createLinearGradient(0, l0 - 22 * SC, 0, l0 + 2);
       mg.addColorStop(0, rgba(COL.pus, 0)); mg.addColorStop(1, rgba(COL.pus, .1));
-      ctx.fillStyle = mg; ctx.fillRect(0, l0 - 22 * SC, W, 24 * SC);
+      ctx.fillStyle = mg; ctx.fillRect(camX, l0 - 22 * SC, W, 24 * SC);
     }
-    for (const e of cols) drawLining(e, SCEN.lining, l0, l1, t);
+    for (const e of cols) if (visible(e.x, 60)) drawLining(e, SCEN.lining, l0, l1, t);
     ctx.strokeStyle = rgba(COL.bug, .3); ctx.lineWidth = 1.4 * SC;   // basement membrane
-    ctx.beginPath(); for (let i = 0; i <= 60; i++) { const u = i / 60, px = u * W, py = l1 + Math.sin(u * 13 + 2) * 2.5 * SC; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); } ctx.stroke();
+    ctx.beginPath(); for (let i = 0; i <= 60; i++) { const u = i / 60, px = camX + u * W, py = l1 + Math.sin(u * 13 + 2) * 2.5 * SC; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); } ctx.stroke();
     ctx.restore();
     if (open) {
       haze(COL.blood, hole, (l0 + l1) / 2, 60 * SC, .5);
@@ -942,28 +1023,29 @@
     if (!open && S.pop > 5.5 && !S.over) {
       const p = .5 + .5 * Math.sin(t * .005);
       ctx.strokeStyle = rgba(COL.gold, .22 + .32 * p); ctx.lineWidth = 2 * SC; ctx.setLineDash([14, 10]);
-      ctx.strokeRect(2, l0 + 2, W - 4, l1 - l0 - 4); ctx.setLineDash([]);
+      ctx.strokeRect(camX + 2, l0 + 2, W - 4, l1 - l0 - 4); ctx.setLineDash([]);
       ctx.font = `800 ${Math.round(11.5 * SC)}px Sora, sans-serif`; ctx.textAlign = 'center';
       ctx.fillStyle = rgba(COL.gold, .5 + .4 * p);
-      ctx.fillText('BREACH — STEER THE COLONY INTO THE LINING', W / 2, (l0 + l1) / 2 + 4 * SC);
+      ctx.fillText('BREACH — STEER THE COLONY INTO THE LINING', camX + W / 2, (l0 + l1) / 2 + 4 * SC);
       ctx.textAlign = 'left';
     }
 
     // the vessel
     const vg = ctx.createLinearGradient(0, v, 0, H);
     vg.addColorStop(0, rgba(COL.blood, .16)); vg.addColorStop(1, rgba(COL.blood, .05));
-    ctx.fillStyle = vg; ctx.fillRect(0, v, W, H - v);
+    ctx.fillStyle = vg; ctx.fillRect(camX, v, W, H - v);
     ctx.strokeStyle = rgba(COL.bloodHi, vOpen >= 1 ? .22 : .5); ctx.lineWidth = 1.6 * SC;
-    ctx.beginPath(); ctx.moveTo(0, v); ctx.lineTo(W, v); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(camX, v); ctx.lineTo(camX + W, v); ctx.stroke();
     for (let band = 0; band < 4; band++) {
       ctx.beginPath();
       for (let i = 0; i <= 50; i++) {
-        const u = i / 50, px = u * W, py = v + (H - v) * (.18 + band * .22) + Math.sin(u * 5.5 + t * .0012 + band * 1.3) * (H - v) * .12;
+        const u = i / 50, px = camX + u * W, py = v + (H - v) * (.18 + band * .22) + Math.sin(u * 5.5 + t * .0012 + band * 1.3) * (H - v) * .12;
         i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
       }
       ctx.strokeStyle = rgba(COL.blood, .16 + band * .04); ctx.lineWidth = (2 + band) * SC; ctx.stroke();
     }
     for (const r of rbc) {
+      if (!visible(r.x, 30)) continue;
       haze(COL.blood, r.x, r.y, 15 * SC * r.s, .7);
       ctx.save(); ctx.translate(r.x, r.y); ctx.rotate(Math.sin(r.a) * .4); ctx.scale(r.s * SC, r.s * SC);
       ctx.beginPath(); ctx.ellipse(0, 0, 9, 6.4, 0, 0, TAU);
@@ -975,14 +1057,14 @@
     if (vOpen > 0 && vOpen < 1) {
       const p = .5 + .5 * Math.sin(t * .006);
       ctx.strokeStyle = rgba(COL.bloodHi, vOpen * p); ctx.lineWidth = 4 * SC; ctx.setLineDash([9, 7]);
-      ctx.beginPath(); ctx.moveTo(W * .25, v); ctx.lineTo(W * .25 + W * .5 * vOpen, v); ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(camX + W * .25, v); ctx.lineTo(camX + W * .25 + W * .5 * vOpen, v); ctx.stroke(); ctx.setLineDash([]);
     } else if (vOpen <= 0 && S.pop > C.BLOOD_POP && !S.over && holeOpen >= 1) {
       const p = .5 + .5 * Math.sin(t * .0045);
       ctx.strokeStyle = rgba(COL.bloodHi, .2 + .3 * p); ctx.lineWidth = 2 * SC; ctx.setLineDash([14, 10]);
-      ctx.beginPath(); ctx.moveTo(2, v + 2); ctx.lineTo(W - 2, v + 2); ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(camX + 2, v + 2); ctx.lineTo(camX + W - 2, v + 2); ctx.stroke(); ctx.setLineDash([]);
       ctx.font = `800 ${Math.round(11.5 * SC)}px Sora, sans-serif`; ctx.textAlign = 'center';
       ctx.fillStyle = rgba(COL.bloodHi, .45 + .4 * p);
-      ctx.fillText('VESSEL WALL — BIG ENOUGH TO FORCE IT. THE BLOOD SHEDS NOTHING AND SEPSIS KILLS.', W / 2, v + 18 * SC);
+      ctx.fillText('VESSEL WALL — BIG ENOUGH TO FORCE IT. THE BLOOD SHEDS NOTHING AND SEPSIS KILLS.', camX + W / 2, v + 18 * SC);
       ctx.textAlign = 'left';
     }
 
@@ -999,7 +1081,7 @@
       ctx.restore();
     }
 
-    for (const b of bugs) drawBug(b);
+    for (const b of bugs) if (visible(b.x, 40)) drawBug(b);
     for (const r of rings) {
       ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, TAU);
       const f = 1 - r.r / ((r.k === 'mac' ? 20 : 30) * SC);
@@ -1033,9 +1115,10 @@
       ctx.stroke();
     }
 
+    ctx.restore();                                           // back onto the window
     if (coachA > 0.01 && coach) {
       ctx.font = `600 ${Math.round(13.5 * SC)}px Inter, sans-serif`; ctx.textAlign = 'center';
-      const cy = H - 92 * SC;
+      const cy = Math.min(H - 92 * SC, barTop - 20 * SC);
       ctx.globalAlpha = coachA * .9;
       ctx.fillStyle = 'rgba(4,6,14,.72)';
       const cwid = ctx.measureText(coach).width + 30 * SC;
@@ -1044,11 +1127,61 @@
       ctx.globalAlpha = 1; ctx.textAlign = 'left';
     }
 
+    if (!S.over) {
+      const steps = [
+        ['Grow to 10\u2075\u00b7\u2075', S.pop >= 5.5 || S.breach >= 1, Math.min(1, (S.pop - 4) / 1.5)],
+        ['Breach the lining', S.breach >= 1, S.breach],
+        ['Destroy 25% of the tissue', (S.lesion || 0) >= 25, (S.lesion || 0) / 25],
+        ['Make them ill \u2014 health under 85%', S.health < 85, (100 - S.health) / 15],
+        ['Shed from the surface to 100%', S.trans >= 100, S.trans / 100]
+      ];
+      let cur = steps.findIndex(x => !x[1]); if (cur < 0) cur = steps.length - 1;
+      const U = clamp(SC, 0.92, 1.2);                        // panel text stays readable on a phone
+      const key = [['You', COL.bug], ['Neutrophil', COL.neut], ['Antibody', COL.ab],
+                   ['Dead tissue', COL.necro], ['Free DNA', COL.dna]];
+      const bw = Math.min(252 * U, W - 24), bx0 = 12 * U, by0 = 12 * U, rh = 19 * U;
+      const krows = Math.ceil(key.length / 2), kh = 14 * U * krows + 12 * U;
+      ctx.fillStyle = 'rgba(3,6,14,.66)';
+      ctx.beginPath(); ctx.roundRect(bx0, by0, bw, 30 * U + rh * steps.length + kh, 11 * U); ctx.fill();
+      ctx.strokeStyle = 'rgba(120,150,200,.1)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.font = `800 ${Math.round(9.5 * U)}px Inter, sans-serif`;
+      ctx.fillStyle = 'rgba(150,170,210,.6)';
+      ctx.fillText('HOW YOU WIN', bx0 + 12 * U, by0 + 15 * U);
+      for (let i = 0; i < steps.length; i++) {
+        const [txt, done] = steps[i], yy = by0 + 32 * U + i * rh;
+        const now = i === cur;
+        ctx.fillStyle = done ? rgba(COL.bug, .85) : now ? rgba(COL.gold, .95) : 'rgba(150,170,210,.3)';
+        ctx.font = `700 ${Math.round(10.5 * U)}px Sora, sans-serif`;
+        ctx.fillText(done ? '\u2713' : now ? '\u25b8' : '\u00b7', bx0 + 12 * U, yy);
+        ctx.font = `${now ? 700 : 500} ${Math.round(10.5 * U)}px Inter, sans-serif`;
+        ctx.fillStyle = done ? 'rgba(120,200,175,.68)' : now ? '#f6e8bc' : 'rgba(150,170,210,.34)';
+        ctx.fillText(txt, bx0 + 27 * U, yy);
+        if (now) {                                           // how far through this step you are
+          const p2 = clamp(steps[i][2], 0, 1);
+          ctx.fillStyle = 'rgba(255,255,255,.08)';
+          ctx.fillRect(bx0 + 27 * U, yy + 4 * U, bw - 42 * U, 2 * U);
+          ctx.fillStyle = rgba(COL.gold, .8);
+          ctx.fillRect(bx0 + 27 * U, yy + 4 * U, (bw - 42 * U) * p2, 2 * U);
+        }
+      }
+      ctx.font = `600 ${Math.round(9 * U)}px Inter, sans-serif`;
+      const ky0 = by0 + 32 * U + rh * steps.length + 4 * U;
+      key.forEach(([nm, c], i) => {
+        const kx = bx0 + 12 * U + (i % 2) * (bw - 24 * U) / 2, yy = ky0 + Math.floor(i / 2) * 14 * U;
+        ctx.fillStyle = rgba(c, .85);
+        ctx.beginPath(); ctx.arc(kx + 3 * U, yy - 3 * U, 3 * U, 0, TAU); ctx.fill();
+        ctx.fillStyle = 'rgba(160,180,215,.45)';
+        ctx.fillText(nm, kx + 11 * U, yy);
+      });
+    }
+
     ctx.font = `700 ${Math.round(11.5 * SC)}px Sora, sans-serif`;
-    const lab = (txt, y, c) => { ctx.fillStyle = c; ctx.fillText(String(txt).toUpperCase(), 14 * SC, y); };
+    ctx.textAlign = 'right';                                 // out of the way of the win path
+    const lab = (txt, y, c) => { ctx.fillStyle = c; ctx.fillText(String(txt).toUpperCase(), W - 14 * SC, y); };
     lab(SCEN.zones[0], l0 - 12 * SC, rgba(COL.bug, .5));
     lab(SCEN.zones[2], l1 + 22 * SC, rgba(COL.bug, .5));
     lab(SCEN.zones[3], v + 22 * SC, rgba(COL.bloodHi, .6));
+    ctx.textAlign = 'left';
 
     ctx.textAlign = 'center';
     let fi = 0, stackY = 0;
@@ -1056,8 +1189,8 @@
       ctx.globalAlpha = Math.min(1, f.life * 1.9);
       ctx.font = `800 ${Math.round(15 * SC)}px Sora, sans-serif`;
       const w2 = ctx.measureText(f.txt).width + 26 * SC, h2 = 28 * SC;
-      const px = clamp(f.x, w2 / 2 + 6, Math.max(w2 / 2 + 6, W - w2 / 2 - 6));
-      if (fi === 0) stackY = clamp(f.y, 22, H - 124 * SC - 2 * 34 * SC);
+      const px = clamp(f.x - camX, w2 / 2 + 6, Math.max(w2 / 2 + 6, W - w2 / 2 - 6));
+      if (fi === 0) stackY = clamp(f.y, 22, Math.min(H - 124 * SC, barTop - 52 * SC) - 2 * 34 * SC);
       const py = stackY + (fi++) * 34 * SC;
       ctx.beginPath(); ctx.roundRect(px - w2 / 2, py - h2 / 2, w2, h2, 9 * SC);
       ctx.fillStyle = f.tone === 'bad' ? 'rgba(90,10,26,.86)' : 'rgba(6,50,40,.86)';
@@ -1127,7 +1260,7 @@
       if (coach) coachA = Math.min(1, coachA + dt * 2.2); else coachA = Math.max(0, coachA - dt * 2.5);
       if (S.intent && S.intent !== lastIntent) { lastIntent = S.intent; Snd.warn(); }
       harmT += dt;
-      if ((S.lesion || 0) > 4 && harmT > 4 && S.fr && S.fr[0] < .8) {
+      if ((S.lesion || 0) > 6 && harmT > 4 && S.fr && S.fr[0] < .8) {
         harmT = 0; const cc = centre();
         say('TISSUE DESTROYED  ' + Math.round(S.lesion) + '%', cc.x, clamp(cc.y + 56 * SC, 60, H - 110), 'harm', 'bad');
       }
