@@ -3,16 +3,17 @@
 (function (G) {
   const SC = G.RogueScenarios || (typeof require !== 'undefined' ? require('./scenarios.js') && G.RogueScenarios : null);
 
-  const DAY = 9;        // real seconds in one in-game day
+  const DAY = 19;       // real seconds in one in-game day
+  const BLOOD_POP = 6.8;  // how big you must be before a vessel wall will give
   const LIMIT = 14;     // days before the infection is called chronic
 
   // Active abilities. Times are real seconds, so the cooldown rings read true on screen.
   const ABIL = {
-    shield:  { dur: 6, cd: 15, key: '1', name: 'Biofilm Shield', eff: 'Halves growth. Blunts neutrophils and the drug wave for 6s.',
+    shield:  { dur: 12, cd: 26, key: '1', name: 'Biofilm Shield', eff: 'Halves growth. Blunts neutrophils and the drug wave for 6s.',
                bio: 'A biofilm is bacteria embedded in their own secreted matrix. It slows diffusion of antibiotic, hides surface targets from phagocytes, and pushes the cells inside into a slow-growing state that most drugs cannot touch.' },
-    antigen: { dur: 0, cd: 22, key: '2', name: 'Switch Antigens', eff: 'Clears bound antibody and resets adaptive targeting.',
+    antigen: { dur: 0, cd: 38, key: '2', name: 'Switch Antigens', eff: 'Clears bound antibody and resets adaptive targeting.',
                bio: 'Phase and antigenic variation flips which surface protein the cell makes. Antibody raised against the old coat no longer binds, and the classical complement pathway goes quiet with it.' },
-    burst:   { dur: 5, cd: 18, key: '3', name: 'Burst Divide', eff: 'Doubles growth and floods you with DNA. Spikes the fever.',
+    burst:   { dur: 10, cd: 32, key: '3', name: 'Burst Divide', eff: 'Doubles growth and floods you with DNA. Spikes the fever.',
                bio: 'Growing flat out is the most expensive thing a bacterium does, and the damage shows: more cells means more toxin, more wall fragments, and a bigger inflammatory answer from the host.' }
   };
 
@@ -251,11 +252,12 @@
     const sc = SC[scenId], org = ORGS[orgId];
     return {
       scen: scenId, org: orgId, t: 0, over: null, paused: false,
-      pop: 4, health: 100, damage: 0, trans: 0, dna: 8,
+      pop: 4, health: 100, damage: 0, lesion: 0, trans: 0, dna: 8,
       innate: 0.02, adaptive: 0, adaptiveLock: 0, c3b: 0, mac: 0,
       breach: 0, fr: [1, 0, 0], layer: 0, deepest: 0,
       traits: org.start.slice(), drugs: [], presented: false, cultures: 0, saidAb: false,
       dnaNeed: 10, draft: null, draws: 0,
+      toll: { innate: 0, mac: 0, adapt: 0, drug: 0, wash: 0 }, harm: 0,
       ab: { shield: { t: 0, cd: 0 }, antigen: { t: 0, cd: 0 }, burst: { t: 0, cd: 0 } },
       intent: null, waveT: 0, waveNext: 0, waveDrug: null, waves: 0,
       lisStage: -1, lisAt: 0, specAt: -1,
@@ -417,9 +419,9 @@
     }
 
     // the patient becomes ill enough to be seen — or simply enough time passes
-    if (!s.presented && !s.intent && (s.health < 96 || s.t > 2.2 * DAY)) {
+    if (!s.presented && !s.intent && (s.health < 96 || s.t > 2.0 * DAY)) {
       const sym = sc.symptoms[0][0];
-      s.intent = { kind: 'empiric', label: `${sym.toUpperCase()} → ${sc.empiric.map(d => DRUGS[d].name.toUpperCase()).join(' + ')}`, at: s.t + 1.3 * DAY };
+      s.intent = { kind: 'empiric', label: `${sym.toUpperCase()} → ${sc.empiric.map(d => DRUGS[d].name.toUpperCase()).join(' + ')}`, at: s.t + 1.05 * DAY };
       say(s, 'doctor', `The patient is unwell enough to seek help. ${sym}.`, 'The immune response you provoke is what the patient actually feels. Symptoms are the host\'s answer to you, not your doing directly.');
       emr(s, 'vital', `Presented to care. ${sym}. Observations taken.`, '');
     }
@@ -438,14 +440,14 @@
         const rows = org.ladder.map(d => { const e = efficacy(s, d); return `${DRUGS[d].name} ${e.e === 1 ? 'S' : e.e > 0 ? 'I' : 'R'}`; }).join(' · ');
         lis(s, 'sens', `Susceptibility panel final — ${rows}`, 'Each drug is grown against the isolate to find the minimum inhibitory concentration, then reported S, I or R against a breakpoint. Note what it cannot see: biofilm and persisters are tolerance, not resistance, and the panel still calls them susceptible.');
         const pick = bestDrugs(s, org, false);
-        s.intent = { kind: 'targeted', label: `SENSITIVITIES → ${(pick[0] ? DRUGS[pick[0]].name : org.ladder[org.ladder.length - 1] && DRUGS[org.ladder[org.ladder.length - 1]].name || 'SALVAGE').toUpperCase()}`, at: s.t + 0.55 * DAY };
+        s.intent = { kind: 'targeted', label: `SENSITIVITIES → ${(pick[0] ? DRUGS[pick[0]].name : org.ladder[org.ladder.length - 1] && DRUGS[org.ladder[org.ladder.length - 1]].name || 'SALVAGE').toUpperCase()}`, at: s.t + 0.48 * DAY };
       }
     }
 
     // sepsis forces a second agent without waiting for the laboratory
     if (s.presented && !s.intent && s.drugs.length === 1 && s.health < 45 && s.t > (s.escAt || 0)) {
       s.escAt = s.t + 3 * DAY;
-      s.intent = { kind: 'escalate', label: 'SEPSIS → BROADEN COVER', at: s.t + 0.9 * DAY };
+      s.intent = { kind: 'escalate', label: 'SEPSIS → BROADEN COVER', at: s.t + 0.72 * DAY };
       emr(s, 'vital', 'Deteriorating: hypotension and rising lactate. Sepsis pathway activated.', 'In septic shock every hour without an active agent costs survival, so cover is broadened immediately and narrowed later if the laboratory allows.');
     }
   }
@@ -495,7 +497,7 @@
     let wave = null;
     if (s.drugs.length) {
       if (s.waveT > 0) s.waveT = Math.max(0, s.waveT - dt);
-      if (s.t >= s.waveNext) { s.waveNext = s.t + 1.25 * DAY; s.waveT = 2.6; s.waves++; s.waveDrug = s.drugs[s.waves % s.drugs.length]; wave = s.waveDrug; }
+      if (s.t >= s.waveNext) { s.waveNext = s.t + 1.25 * DAY; s.waveT = 3.4; s.waves++; s.waveDrug = s.drugs[s.waves % s.drugs.length]; wave = s.waveDrug; }
     } else { s.waveT = 0; }
 
     const c5a = complement(s, inside);
@@ -513,7 +515,9 @@
 
     const guard = (has(s, 'biofilm') ? 0.6 : 1) * (1 - 0.45 * hunker);
     // phagocytosis needs a handle, so opsonisation drives most of the killing
-    const innateKill = 1.65 * s.innate * (0.25 + 1.15 * s.c3b) * (has(s, 'toxin') ? 0.55 : 1) * (has(s, 'nuclease') ? 0.8 : 1) * guard * inside;
+    // a neutrophil can only take a cell at the edge of a clump, so clustering is itself a defence
+    const clumped = org.shape === 'cluster' ? 1 - 0.07 * clamp(s.pop - 5, 0, 3) : 1;
+    const innateKill = 1.65 * s.innate * (0.25 + 1.15 * s.c3b) * (has(s, 'toxin') ? 0.55 : 1) * (has(s, 'nuclease') ? 0.8 : 1) * guard * clumped * inside;
     const macKill = 0.82 * s.mac * guard;
     const adaptKill = 0.5 * s.adaptive * guard * inside;
 
@@ -529,6 +533,8 @@
     // on an open surface you are not attacked, you are simply washed away
     const wash = sc.flow * 1.5 * s.fr[0] * (has(s, 'adhesin') ? 0.25 : 1) * (has(s, 'biofilm') ? 0.5 : 1);
 
+    s.toll.innate += innateKill * f; s.toll.mac += macKill * f; s.toll.adapt += adaptKill * f;
+    s.toll.drug += drugKill * f; s.toll.wash += wash * f;
     s.pop = Math.min(cap, s.pop + (growth - innateKill - macKill - adaptKill - drugKill - wash) * f);
 
     // breaching the barrier: pressing against it, helped by numbers and by sticking to it
@@ -548,19 +554,24 @@
     }
 
     const crowded = s.pop >= 7;
-    const dmg = Math.max(0, s.pop - 5) * 2.8 * (has(s, 'toxin') ? 1.6 : 1) * (has(s, 'qs') && crowded ? 1.5 : 1)
+    const dmg = Math.max(0, s.pop - 5) * 3.5 * (has(s, 'toxin') ? 1.6 : 1) * (has(s, 'qs') && crowded ? 1.5 : 1)
       * mixLayer(s.fr, 'dmg') * (1 + 0.6 * (env.push || 0)) * (1 + 0.8 * bursting);
     const sepsis = s.fr[2] > 0.3 && org.gram === '-' ? 3.2 : 0;
     const nephro = s.drugs.includes('colistin') ? 3 : 0;
+    // what you destroy locally accumulates as a lesion; the patient falls ill from the lesion,
+    // not from the colony directly, so there is a visible lag between invading and illness
+    s.lesion = clamp(s.lesion + (dmg - 1.6) * f, 0, 100);
+    const systemic = s.lesion * 0.3 + sepsis;
     const regen = 5 * (0.35 + 0.65 * (s.health / 100));
-    s.health = clamp(s.health - (dmg + sepsis + nephro - regen) * f, 0, 100);
+    s.harm = systemic + nephro - regen;          // net: what the host-health readout is doing
+    s.health = clamp(s.health - s.harm * f, 0, 100);
     s.damage = Math.max(s.damage * (1 - 0.1 * f), 100 - s.health);
     if (sepsis && rand(s) < 0.5 * f) say(s, 'host', 'Endotoxin in the blood: the patient is in septic shock.', 'Lipid A from the Gram-negative outer membrane triggers TLR4 and a cytokine storm. Killing the host this way ends your own chances with it.');
 
-    const symptomatic = 0.3 + 1.7 * clamp((100 - s.health) / 100, 0, 1);
+    const symptomatic = 0.3 + 1.1 * clamp((100 - s.health) / 100, 0, 1) + 0.9 * clamp(s.lesion / 100, 0, 1);
     if (s.pop > 5.2) s.trans = Math.min(100, s.trans + (s.pop - 5.2) * org.trans
       * (1 + (has(s, 'toxin') ? 0.5 : 0) + (has(s, 'adhesin') ? 0.3 : 0)) * (has(s, 'biofilm') ? 0.5 : 1)
-      * mixLayer(s.fr, 'shed') * symptomatic * 7.8 * f);
+      * mixLayer(s.fr, 'shed') * symptomatic * 9.2 * f);
 
     s.dna += Math.max(3, (s.pop - 3) * 1.7) * (1 + bursting) * f;
     if (!s.draft && s.dna >= s.dnaNeed) s.draft = draftCards(s);
@@ -595,6 +606,29 @@
     return { growth, innateKill, macKill, adaptKill, drugKill, wash, dmg, c5a, wave, shield, bursting };
   }
 
+  // What did the killing, and what would have answered it.
+  function postmortem(s) {
+    const org = ORGS[s.org], t = s.toll;
+    if (!s.over) return null;
+    if (s.over.kind === 'dead') return {
+      cause: 'You killed the patient',
+      text: `You took them from well to dead in ${day(s)} days${s.deepest === 2 ? ', with endotoxin loose in the blood' : ', all of it from the tissue'}, and you were only ${Math.round(s.trans)}% of the way to a new host. Virulence that outruns transmission is an evolutionary dead end — the strain dies with the person.`
+    };
+    const rows = [
+      ['neutrophils', t.innate, 'Phagocytes did most of the killing, and C3b is the handle they grip. A capsule buries it, factor H switches it off, and a leukocidin kills the cell that comes for you.'],
+      ['the membrane attack complex', t.mac, 'C5b-9 drilled straight through your outer membrane. Only Gram-negatives can be lysed this way; a long O-antigen holds the pore too far out to reach the membrane.'],
+      ['antibody', t.adapt, 'The adaptive response learned your surface and never forgot it. Switching antigens buys you days; it does not buy them twice.'],
+      ['antibiotics', t.drug, 'The drug did most of the killing. A resistance gene moves the MIC; biofilm and persisters do not — they simply let you wait the dose out.'],
+      ['being washed away', t.wash, `Nothing killed you. ${org.short} was simply flushed off the surface. Adhesins are what hold you there against flow.`]
+    ].sort((a, b) => b[1] - a[1]);
+    const total = rows.reduce((a, r) => a + r[1], 0);
+    if (total < 0.05) return null;                       // nothing has happened to you yet
+    const top = rows[0], pct = Math.round(top[1] / total * 100);
+    return s.over.win
+      ? { cause: `${pct}% of everything you lost, you lost to ${top[0]} — and you outgrew it anyway`, text: top[2] }
+      : { cause: `Lost mostly to ${top[0]} (${pct}% of your losses)`, text: top[2] };
+  }
+
   function resemblance(s) {
     const o = s.org, h = id => s.traits.includes(id);
     const nR = s.traits.filter(id => TRAIT[id].group === 'resist').length;
@@ -607,7 +641,7 @@
 
   G.RogueFlora = {
     ORGS, DRUGS, TRAITS, ANTIGEN_COST, DAY, LIMIT, LAYER,
-    ABIL, traitFor, canEvolve, locked, efficacy, fitness, capOf, stamp,
+    ABIL, BLOOD_POP, traitFor, canEvolve, locked, efficacy, fitness, capOf, stamp, postmortem,
     newGame, tick, buy, switchAntigens, geneOffer, takeGene, resemblance, day,
     abilityReady, useAbility, draftCards, draftPick, draftReroll, draftSkip
   };

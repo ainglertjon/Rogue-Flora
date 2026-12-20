@@ -5,7 +5,7 @@
   const SCENARIOS = {
     wound: {
       id: 'wound', name: 'Surgical wound', when: 'Day 3 after an operation',
-      lining: 'skin', lumen: 'air', flow: 0.25,
+      lining: 'skin', lumen: 'air', flow: 0.42,
       blurb: 'A clean incision closed three days ago. The dressing has been off for an hour.',
       how: 'Nothing arrives from outside. The skin around the cut carries its own flora, and a cut is a door.',
       bio: 'Most surgical-site infections are caused by the patient’s own skin flora, seeded at the time of the operation. That is why the skin is prepared with chlorhexidine and why prophylaxis is given in the hour before the knife, not after.',

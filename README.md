@@ -1,8 +1,8 @@
 # Rogue Flora
 
-A real-time game of within-host bacteriology. You are the bacterium. You have about two
-minutes inside one patient to reach a new host — while their immune system, a doctor and a
-hospital laboratory all work against you.
+A real-time game of within-host bacteriology. You are the bacterium. You have fourteen
+in-game days — about four minutes — inside one patient to reach a new host, while their immune
+system, a doctor and a hospital laboratory all work against you.
 
 **[Play it](https://ainglertjon.github.io/Rogue-Flora/)** · no install, no build step, one HTML file and two scripts.
 
@@ -45,6 +45,13 @@ them start with flora that were already on the person, given a breach or a devic
 - **Shuttle.** Tissue has food, room and the entire immune system. The blood is bigger still,
   sheds nothing and kills the patient. Transmission needs both: cells on the surface *and* a
   patient ill enough to cough, drain or leak. Getting ill is what you do in the tissue.
+- **Destroy tissue, then wait.** Crowding in the tissue destroys it, and the lesion is what
+  makes the patient ill — not the colony itself. So the **Tissue damage** meter moves long
+  before **Host health** does. That lag is the point: you can be at 10⁷ cells with a patient
+  who still looks well, which is roughly how an abscess behaves.
+- **Open a vessel.** Past about 10⁶·⁸ cells a vessel wall will give, and the scene says so.
+  The blood is the biggest space in the game and sheds nothing, so bacteraemia is a tool with
+  a bill attached — for a Gram-negative, endotoxin starts killing the host outright.
 - **Three abilities**, on cooldown: `1` biofilm shield, `2` switch antigens, `3` burst divide.
 - **Mutation draft.** Each time the DNA meter fills the game pauses and offers three real
   mutations from that organism's own biology, with the fitness cost stated. Reroll for 5 DNA.
@@ -82,7 +89,8 @@ switches when the laboratory tells them to switch.
 - Resistance also arrives horizontally — conjugation, transduction, transformation — as free
   DNA you choose to swim into.
 - Biofilm and persisters are **tolerance, not resistance**. They survive the wave and the
-  antibiogram still reports susceptible.
+  susceptibility report still comes back susceptible. ("Antibiogram" is reserved for the
+  unit- or hospital-level cumulative summary, not one isolate's panel.)
 - Fluoroquinolone resistance takes two steps: one QRDR mutation reports intermediate.
 - KPC and NDM are both carbapenemases and need different answers: avibactam inhibits KPC and
   does nothing to NDM, which in turn cannot touch aztreonam.
@@ -101,14 +109,15 @@ scripted opponent that shuttles, shields and drafts sensibly.
 
 | Pair | Win rate | Pair | Win rate |
 |---|---|---|---|
-| Wound / *S. aureus* | 78% | Vent / *P. aeruginosa* | 30% |
-| Wound / *S. epidermidis* | 74% | Cold / *S. pneumoniae* | 36% |
-| Vent / *S. aureus* | 38% | Catheter / *E. coli* | 25% |
-| Cold / *S. aureus* | 28% | Catheter / *P. aeruginosa* | 25% |
+| Wound / *S. aureus* | 69% | Cold / *S. aureus* | 46% |
+| Vent / *S. aureus* | 53% | Vent / *P. aeruginosa* | 45% |
+| Wound / *S. epidermidis* | 50% | Catheter / *P. aeruginosa* | 35% |
+| Cold / *S. pneumoniae* | 48% | Catheter / *E. coli* | 33% |
 
-Mean run length: 111 seconds. The Gram-negatives are harder for real reasons — flow washes
-them off, the membrane attack complex can actually lyse them, and endotoxin kills the patient
-they need alive.
+Overall 47%, mean run length 226 seconds. The Gram-negatives are harder for real reasons —
+flow washes them off, the membrane attack complex can actually lyse them, and endotoxin kills
+the patient they need alive. Losing is legible: the scene plays the ending out before the card
+appears, and the card names which of the five things that were killing you did the most of it.
 
 ## Running it
 

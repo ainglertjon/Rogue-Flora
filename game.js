@@ -104,7 +104,7 @@
 
   /* ======================= start screen ======================= */
   // difficulty from the balance sweep: 80 seeded games per pair under thoughtful play
-  const DIFF = { 'wound/saureus': 1, 'wound/sepi': 1, 'catheter/ecoli': 3, 'catheter/paer': 3, 'vent/paer': 2, 'vent/saureus': 2, 'cold/spneumo': 2, 'cold/saureus': 3 };
+  const DIFF = { 'wound/saureus': 1, 'wound/sepi': 2, 'catheter/ecoli': 3, 'catheter/paer': 3, 'vent/paer': 2, 'vent/saureus': 2, 'cold/spneumo': 2, 'cold/saureus': 2 };
   const DIFFN = ['', 'APPROACHABLE', 'TOUGH', 'BRUTAL'];
   function renderStart() {
     $('scens').innerHTML = Object.values(SCN).map(sc => `<button class="pickbtn" data-scen="${sc.id}">
@@ -154,7 +154,9 @@
     const stats = [
       ['Population', fmt(S.pop), (S.pop / 10) * 100, 'var(--bug)', ''],
       ['Transmission', Math.round(S.trans) + '%', S.trans, 'var(--gold)', ''],
-      ['Host health', Math.round(S.health) + '%', S.health, S.health < 35 ? 'var(--blood)' : 'var(--neut)', ''],
+      ['Tissue damage', Math.round(S.lesion || 0) + '%', S.lesion || 0, 'var(--necro)', ''],
+      ['Host health', Math.round(S.health) + '%' + (S.harm > 0.5 ? '  \u2193' + S.harm.toFixed(1) + '/day' : ''),
+        S.health, S.harm > 0.5 ? 'var(--blood)' : 'var(--neut)', ''],
       ['DNA', Math.floor(S.dna) + ' / ' + S.dnaNeed, (S.dna / S.dnaNeed) * 100, 'var(--drug2)', 'opt'],
       ['Day', C.day(S) + ' / ' + C.LIMIT, (S.t / (C.LIMIT * C.DAY)) * 100, 'var(--c3)', 'opt']
     ];
@@ -199,7 +201,7 @@
       const stages = ['the Gram stain', 'culture growth', 'organism identification', 'susceptibilities'];
       const prog = S.lisStage < 0 ? 'No specimen has been sent.' : S.lisStage >= 4 ? 'Panel reported.' : `In progress — awaiting ${stages[S.lisStage]}.`;
       b.innerHTML = `<h4>Laboratory information system</h4><p class="pend">${esc(prog)}</p>`
-        + (S.lisStage >= 4 ? `<h4>Antibiogram · isolate ${S.cultures}</h4><table><tr><th>Drug</th><th>Class</th><th>Result</th></tr>` + ORG.ladder.map(id => {
+        + (S.lisStage >= 4 ? `<h4>Susceptibility report (AST) · isolate ${S.cultures}</h4><table><tr><th>Drug</th><th>Class</th><th>Result</th></tr>` + ORG.ladder.map(id => {
           const e = C.efficacy(S, id), lab = e.e === 1 ? 'S' : e.e > 0 ? 'I' : 'R';
           return `<tr><td>${esc(C.DRUGS[id].name)}</td><td class="mut">${esc(C.DRUGS[id].cls)}</td><td><span class="sir ${lab}">${lab}</span> <span class="mut">${esc(e.why)}</span></td></tr>`;
         }).join('') + `</table><p class="pend">What the panel cannot see: biofilm and persister cells are tolerance, not resistance. They survive the drug and are still reported susceptible.</p>` : '')
@@ -276,7 +278,8 @@
   let bugs = [], clumps = [], neuts = [], abs = [], dnas = [], nets = [], pus = [], waves = [],
     frags = [], rings = [], floats = [], cells = [], rbc = [], motes = [], fibres = [];
   let rally = { x: 0, y: 0 }, drag = false, vOpen = 0, hole = null, holeOpen = 0, shake = 0, flash = 0;
-  const Z = { lin0: 0.17, lin1: 0.255, ves: 0.735 };
+  let cols = [], coach = '', coachA = 0, coachKey = '', overT = 0, turn = 0, harmT = 0;
+  const Z = { lin0: 0.155, lin1: 0.315, ves: 0.745 };
   const yL0 = () => H * Z.lin0, yL1 = () => H * Z.lin1, yV = () => H * Z.ves;
   const layerAt = y => y > yV() ? 2 : y > yL1() ? 1 : 0;
   const has = id => S.traits.includes(id);
@@ -296,6 +299,9 @@
     rbc = []; for (let i = 0; i < Math.round(W / 70); i++) rbc.push({ x: R(0, W), y: R(H * (Z.ves + .05), H * .97), v: R(14, 32), s: R(.85, 1.2), a: R(0, TAU) });
     motes = []; for (let i = 0; i < Math.round(W / 12); i++) motes.push({ x: R(0, W), y: R(0, H), r: R(.6, 2.1) * SC, v: R(2, 11), p: R(0, TAU) });
     fibres = []; for (let i = 0; i < Math.round(W / 36); i++) { const x = R(-40, W + 40), y = R(H * Z.lin1, H * Z.ves); fibres.push({ x, y, x2: x + R(-120, 120), y2: y + R(-34, 34), w: R(.4, 1.1) }); }
+    cols = [];
+    const ncol = Math.max(6, Math.round(W / (44 * SC)));
+    for (let i = 0; i < ncol; i++) cols.push({ x: i * W / ncol, w: W / ncol, i, j: R(-2.5, 2.5) * SC, v: Math.random(), u: Math.random(), z: Math.random(), gob: Math.random() < .2, sq: Math.random() });
     if (!rally.x) { rally.x = W / 2; rally.y = yL0() * 0.55; }
   }
   new ResizeObserver(size).observe(cv);
@@ -419,7 +425,23 @@
     } else if (alive.length > want + 1) {
       let far = null, fd = -1;
       for (const b of alive) { const d = Math.hypot(b.x - rally.x, b.y - rally.y); if (d > fd) { fd = d; far = b; } }
-      if (far) { far.st = 'fade'; far.t = 0; }
+      if (far) {
+        if (S.over && S.over.kind === 'cleared') { far.st = 'lyse'; far.t = 0; burst(far.x, far.y, COL.bugHi, 5, 2.2); if (Math.random() < .5) Snd.lyse(); }
+        else { far.st = 'fade'; far.t = 0; }
+      }
+    } else if (!motile && alive.length > 5 && !S.over) {
+      // non-motile organisms travel the only way they can: dying behind and growing ahead
+      const cc = centre();
+      if (Math.hypot(cc.x - rally.x, cc.y - rally.y) > 60 * SC) {
+        turn += dt * 9;
+        while (turn >= 1) {
+          turn -= 1;
+          let far = null, fd = -1;
+          for (const b of bugs) if (live(b) && b.born >= 1) { const d = Math.hypot(b.x - rally.x, b.y - rally.y); if (d > fd) { fd = d; far = b; } }
+          const near = bugs.find(b => live(b) && b.born >= 1);
+          if (far && near) { far.st = 'fade'; far.t = 0; bugs.push(newBug(near)); }
+        }
+      } else turn = 0;
     }
 
     if (ORG.shape === 'cluster') {
@@ -428,7 +450,7 @@
         if (!bugs.some(b => b.clump === c && b.st !== 'fade')) { clumps.splice(i, 1); continue; }
         const tg = route(c);
         const dx = tg.x - c.x, dy = tg.y - c.y, d = Math.hypot(dx, dy) || 1;
-        if (d > 120 * SC) { const st2 = Math.min(d, 13 * SC * dt); c.x += dx / d * st2; c.y += dy / d * st2; }
+        if (d > 70 * SC) { const st2 = Math.min(d, 34 * SC * dt); c.x += dx / d * st2; c.y += dy / d * st2; }
       }
     }
 
@@ -485,7 +507,7 @@
       if (S.breach >= 1) { holeOpen = 1; shake = 1; flash = .8; Snd.breach(); say('BARRIER BREACHED', hole, l1 + 26 * SC, 'stage'); }
     }
     const vp = clamp(vPress / Math.max(3, n * .3), 0, 1);
-    if (vp > 0 && S.pop > 7.6 && vOpen < 1) {
+    if (vp > 0 && S.pop > C.BLOOD_POP && vOpen < 1) {
       vOpen = clamp(vOpen + dt * vp * .3, 0, 1);
       if (vOpen >= 1) { shake = 1; Snd.breach(); say('INTO THE BLOODSTREAM', W / 2, v - 24 * SC, 'stage'); }
     }
@@ -583,13 +605,23 @@
     }
 
     // free DNA to swim into
-    if (dnas.length < 2 && S.pop > 4.6 && holeOpen >= 1 && Math.random() < dt * .22) {
+    if (dnas.length < 2 && S.pop > 4.6 && holeOpen >= 1 && Math.random() < dt * .3) {
       const off = C.geneOffer(S);
-      if (off) dnas.push({ x: R(W * .1, W * .9), y: R(l1 + 50 * SC, v - 40 * SC), off, a: R(0, TAU), life: 24 });
+      if (off) {
+        // a phage or a neighbouring cell comes to you; nothing here requires swimming
+        const cc = centre(), reach = motile ? 300 : 150;
+        dnas.push({
+          x: clamp(cc.x + R(-reach, reach) * SC, 20, W - 20),
+          y: clamp(cc.y + R(-reach * .55, reach * .55) * SC, l1 + 24 * SC, v - 24 * SC),
+          off, a: R(0, TAU), life: 30
+        });
+      }
     }
     for (let i = dnas.length - 1; i >= 0; i--) {
       const g = dnas[i]; g.life -= dt; g.a += dt * 1.1;
       if (g.life <= 0) { dnas.splice(i, 1); continue; }
+      const cc = centre(), gx = cc.x - g.x, gy = cc.y - g.y, gd = Math.hypot(gx, gy) || 1;
+      if (gd > 14 * SC) { g.x += gx / gd * 15 * SC * dt; g.y += gy / gd * 15 * SC * dt; }
       for (const b of bugs) if (live(b) && Math.hypot(b.x - g.x, b.y - g.y) < 20 * SC) {
         if (C.takeGene(S, g.off)) { say('ACQUIRED ' + g.off.gene.toUpperCase(), g.x, g.y - 24, 'hgt'); Snd.gene(); }
         dnas.splice(i, 1); break;
@@ -667,6 +699,83 @@
     }
   }
 
+  // one cell of a lining: a dim body, a glowing outline, an optional nucleus
+  function liCell(x, y, w, h, r, al, nuc, tint) {
+    const c = tint || COL.bug;
+    ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, Math.max(2, h), Math.min(r, h * .45));
+    ctx.fillStyle = rgba(c, .05 * al); ctx.fill();
+    ctx.strokeStyle = rgba(c, .32 * al); ctx.lineWidth = 1.1 * SC; ctx.stroke();
+    if (nuc) { ctx.beginPath(); ctx.ellipse(x + nuc[0], y + nuc[1], nuc[2], nuc[2] * (nuc[3] || 1), 0, 0, TAU); ctx.fillStyle = rgba(COL.bugHi, .26 * al); ctx.fill(); }
+  }
+  function drawLining(e, kind, l0, l1, t) {
+    const top = l0 + e.j, h = l1 - top, cx = e.x + e.w / 2;
+    const w = e.w * (.9 + e.u * .2), cw = w - 1.6 * SC;
+    const al = .88 + e.z * .12, jv = (e.v - .5), ju = (e.u - .5);
+    if (kind === 'skin') {
+      // stratified squamous: dividing basal cells, flattening as they rise, dead keratin plates on top
+      liCell(cx + ju * 3 * SC, top + h * (.86 + jv * .05), cw, h * (.26 + jv * .06), 5 * SC, al, [ju * 3 * SC, jv * 2 * SC, Math.min(5.5 * SC, h * .055) * (.85 + e.z * .3), 1.15]);
+      liCell(cx + w / 2, top + h * (.62 + ju * .04), cw, h * (.2 + ju * .05), 5 * SC, al, [jv * 3 * SC, 0, Math.min(4.6 * SC, h * .048), .95]);
+      if (e.i === 0) liCell(cx - w / 2, top + h * .62, cw, h * .2, 5 * SC, al, [0, 0, 4 * SC, .95]);
+      const gy = top + h * (.42 + jv * .04);
+      liCell(cx + jv * 2 * SC, gy, cw, h * .13, 4 * SC, al, null);
+      ctx.fillStyle = rgba(COL.bugHi, .34);   // keratohyalin granules
+      for (let k = -1; k <= 1; k++) { ctx.beginPath(); ctx.arc(cx + k * w * .2 + jv * 6 * SC, gy + (k ? 1.5 : -1.5) * SC, 1.4 * SC, 0, TAU); ctx.fill(); }
+      const nk = 4, kh = h * .3 / nk;          // anucleate keratin lamellae, flattened
+      for (let k = 0; k < nk; k++) liCell(cx + (k % 2 ? w / 2 : 0) + jv * 6 * SC, top + kh * (k + .5) + ju * 2 * SC, w + 3 * SC, Math.max(2.4 * SC, kh - 2.2 * SC), 1.6 * SC, .72 - k * .1, null, COL.pus);
+      if (e.sq > .74) {                        // a squame working loose
+        ctx.save(); ctx.translate(cx + (e.sq - .85) * 34 * SC, top - 6 * SC - e.sq * 5 * SC); ctx.rotate((e.sq - .85) * 2.2 + jv * .3);
+        liCell(0, 0, w * (.5 + e.u * .3), 3.6 * SC, 1.6 * SC, .6, null, COL.pus); ctx.restore();
+      }
+    } else if (kind === 'uro') {
+      // urothelium: small basal cells, an intermediate layer, domed umbrella cells with apical plaque
+      liCell(cx - cw * .01 + ju * 2 * SC, top + h * (.88 + jv * .04), cw * (.42 + e.z * .16), h * .19, 4 * SC, al, [0, 0, 3.2 * SC, 1]);
+      liCell(cx + cw * (.24 + ju * .06), top + h * (.88 - jv * .04), cw * (.42 + e.u * .16), h * .19, 4 * SC, al, [0, 0, 3.2 * SC, 1]);
+      liCell(cx + w / 2, top + h * (.64 + ju * .04), cw, h * (.22 + jv * .05), 5 * SC, al, [jv * 3 * SC, 0, 4.2 * SC, .95]);
+      if (e.i === 0) liCell(cx - w / 2, top + h * .64, cw, h * .22, 5 * SC, al, [0, 0, 4.4 * SC, .95]);
+      const uy = top + h * (.3 + jv * .04), uh = h * (.34 + e.z * .1);   // the umbrella cell
+      ctx.beginPath();
+      ctx.moveTo(cx - w / 2 + 1, uy + uh / 2);
+      ctx.quadraticCurveTo(cx - w / 2 + 1, uy - uh * .55, cx, uy - uh * .55);
+      ctx.quadraticCurveTo(cx + w / 2 - 1, uy - uh * .55, cx + w / 2 - 1, uy + uh / 2);
+      ctx.closePath();
+      ctx.fillStyle = rgba(COL.bug, .055); ctx.fill();
+      ctx.strokeStyle = rgba(COL.bug, .3); ctx.lineWidth = 1.1 * SC; ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(cx, uy + uh * .1, 5 * SC, 4 * SC, 0, 0, TAU); ctx.fillStyle = rgba(COL.bugHi, .24); ctx.fill();
+      ctx.beginPath();                          // the apical plaque: the bladder's waterproof lid
+      ctx.moveTo(cx - w / 2 + 2, uy - uh * .4);
+      ctx.quadraticCurveTo(cx, uy - uh * .72, cx + w / 2 - 2, uy - uh * .4);
+      ctx.strokeStyle = rgba(COL.bugHi, .5); ctx.lineWidth = 1.8 * SC; ctx.stroke();
+    } else {
+      // pseudostratified ciliated: tall columnar cells, staggered nuclei, goblet cells, a mucus blanket
+      liCell(cx + ju * 2 * SC, top + h * (.9 + jv * .03), cw * (.44 + e.z * .14), h * .15, 3 * SC, al, [0, 0, 2.8 * SC, 1]);
+      liCell(cx + cw * (.25 + ju * .06), top + h * (.9 - jv * .03), cw * (.44 + e.u * .14), h * .15, 3 * SC, al, [0, 0, 2.8 * SC, 1]);
+      if (e.gob) {                              // a goblet cell, full of mucin
+        const g = .9 + e.z * .25;
+        ctx.beginPath();
+        ctx.moveTo(cx - cw * .18, top + h * .84);
+        ctx.quadraticCurveTo(cx - cw * .46 * g, top + h * .36, cx - cw * .4 * g, top + h * .1);
+        ctx.lineTo(cx + cw * .4 * g, top + h * .1);
+        ctx.quadraticCurveTo(cx + cw * .46 * g, top + h * .36, cx + cw * .18, top + h * .84);
+        ctx.closePath();
+        ctx.fillStyle = rgba(COL.pus, .09); ctx.fill();
+        ctx.strokeStyle = rgba(COL.pus, .38); ctx.lineWidth = 1.1 * SC; ctx.stroke();
+        ctx.fillStyle = rgba(COL.pus, .28);
+        for (let k = 0; k < 6; k++) { ctx.beginPath(); ctx.arc(cx + ((k % 3) - 1) * cw * .22, top + h * (.22 + Math.floor(k / 3) * .22), 2.3 * SC, 0, TAU); ctx.fill(); }
+      } else {
+        liCell(cx + ju * 2 * SC, top + h * (.47 + jv * .03), cw, h * (.78 + ju * .06), 5 * SC, al, [jv * 2 * SC, jv * h * .22, 4.2 * SC, 1.1]);
+        ctx.strokeStyle = rgba(COL.bug, .48); ctx.lineWidth = 1.2 * SC;   // cilia, beating in a metachronal wave
+        for (let k = 0; k < 4; k++) {
+          const bx = cx - cw * .34 + k * cw * .23;
+          const ph = t * .006 - bx * .035 - k * .5;     // the wave travels along the airway
+          const bend = Math.sin(ph) * 7 * SC, tip = Math.sin(ph - .7) * 11 * SC;
+          ctx.beginPath(); ctx.moveTo(bx, top + h * .08);
+          ctx.quadraticCurveTo(bx + bend, top - h * .05, bx + tip, top - h * .18);
+          ctx.stroke();
+        }
+      }
+    }
+  }
+
   function drawNeut(x) {
     const r = 21 * SC, a = x.st === 'dying' ? Math.max(0, 1 - x.t / 32) : 1;
     if (a <= 0) return;
@@ -716,8 +825,36 @@
     }
     ctx.font = `800 ${Math.round(18 * SC)}px Sora, sans-serif`; ctx.textAlign = 'center';
     ctx.fillStyle = rgba(COL.drugHi, .85);
-    ctx.fillText(C.DRUGS[w.d].name.toUpperCase() + ' WAVE', W / 2, w.y + span * .92);
+    ctx.textAlign = 'left';
+    ctx.fillText(C.DRUGS[w.d].name.toUpperCase() + ' WAVE', 16 * SC, w.y + span * .92);
+    ctx.textAlign = 'center';
     ctx.textAlign = 'left'; ctx.globalAlpha = 1;
+  }
+
+  // the one thing worth doing right now, in a line
+  function advice() {
+    if (S.over) return ['', ''];
+    const open = holeOpen >= 1;
+    if (S.drugs.length && S.waveT <= 0 && S.waveNext - S.t < 2.2 && C.abilityReady(S, 'shield'))
+      return ['wave', 'A dose is coming — press [1] to pull the biofilm over the colony'];
+    if (S.adaptive > .5 && C.abilityReady(S, 'antigen'))
+      return ['ab', 'Antibody has learned your surface — press [2] to switch antigens'];
+    if (S.health < 32)
+      return ['kill', 'You are killing them. A dead host takes you with it — come up and ease off.'];
+    if (!open && S.pop < 5.5)
+      return ['grow', 'Out here nothing can touch you, but nothing spreads either. Grow.'];
+    if (!open)
+      return ['breach', 'Enough of you now. Steer into the lining and lean on it.'];
+    const inside = S.fr ? S.fr[1] + S.fr[2] : 0;
+    if (S.health > 88 && inside < .5 && S.trans < 99)
+      return ['deep', 'A well patient sheds nothing. Go down into the tissue and make them ill.'];
+    if (inside > .5 && (S.lesion || 0) < 5 && S.trans < 99)
+      return ['harm', 'Nothing is being destroyed yet. Damage needs crowding in the tissue, or a toxin.'];
+    if (S.health > 90 && (S.lesion || 0) >= 5)
+      return ['lag', 'Tissue is going. Illness follows the lesion, not the colony — hold the ground.'];
+    if (S.health < 88 && S.fr && S.fr[0] < .4 && S.trans < 99)
+      return ['shed', `They are ill. Come back up to the ${String(SCEN.zones[0]).toLowerCase()} and shed.`];
+    return ['', ''];
   }
 
   function centre() {
@@ -737,6 +874,12 @@
     g.addColorStop(Z.ves - .01, '#0a0812'); g.addColorStop(Z.ves, '#1a0616'); g.addColorStop(1, '#2a0820');
     ctx.fillStyle = g; ctx.fillRect(-20, -20, W + 40, H + 40);
 
+    {
+      const lu = ctx.createLinearGradient(0, 0, 0, l0);
+      if (SCEN.lumen === 'urine') { lu.addColorStop(0, 'rgba(180,140,36,.05)'); lu.addColorStop(1, 'rgba(210,166,46,.17)'); }
+      else { lu.addColorStop(0, 'rgba(70,120,185,.03)'); lu.addColorStop(1, 'rgba(90,150,210,.09)'); }
+      ctx.fillStyle = lu; ctx.fillRect(0, 0, W, l0);
+    }
     for (const m of motes) {
       const c = m.y > v ? COL.bloodHi : m.y > l1 ? COL.net : COL.bug;
       ctx.fillStyle = rgba(c, .1 + .12 * Math.sin(m.p)); ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, TAU); ctx.fill();
@@ -766,24 +909,30 @@
     ctx.save();
     if (open) { ctx.beginPath(); ctx.rect(-10, l0 - 40, W + 20, l1 - l0 + 80); ctx.rect(hole - 30 * SC, l0 - 50, 60 * SC, l1 - l0 + 100); ctx.clip('evenodd'); }
     const lg = ctx.createLinearGradient(0, l0, 0, l1);
-    lg.addColorStop(0, rgba(COL.bug, .055)); lg.addColorStop(.5, rgba(COL.net, .08)); lg.addColorStop(1, rgba(COL.bug, .04));
-    ctx.fillStyle = lg; ctx.fillRect(0, l0, W, l1 - l0);
-    ctx.strokeStyle = rgba(COL.bug, .28); ctx.lineWidth = 1.4 * SC;
-    for (const yy of [l0, l1]) { ctx.beginPath(); for (let i = 0; i <= 60; i++) { const u = i / 60, px = u * W, py = yy + Math.sin(u * 13 + (yy === l0 ? 0 : 2)) * 3 * SC; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); } ctx.stroke(); }
-    const step = 42 * SC;
-    for (let x = 0; x < W; x += step) {
-      ctx.strokeStyle = rgba(COL.bug, .17); ctx.lineWidth = 1 * SC;
-      ctx.beginPath(); ctx.moveTo(x, l0 + 2); ctx.lineTo(x + Math.sin(x * .05) * 3, l1 - 2); ctx.stroke();
-      if (SCEN.lining === 'cili') {
-        ctx.strokeStyle = rgba(COL.bug, .22);
-        for (let k = 0; k < 3; k++) { const cx2 = x + 8 + k * 10 * SC; ctx.beginPath(); ctx.moveTo(cx2, l0); ctx.lineTo(cx2 + Math.sin(t * .004 + cx2) * 5 * SC, l0 - 9 * SC); ctx.stroke(); }
-      }
+    lg.addColorStop(0, rgba(COL.bug, .035)); lg.addColorStop(.6, rgba(COL.net, .055)); lg.addColorStop(1, rgba(COL.bug, .03));
+    ctx.fillStyle = lg; ctx.fillRect(0, l0 - 4, W, l1 - l0 + 8);
+    if (SCEN.lining === 'cili') {   // the mucus blanket the escalator carries
+      const mg = ctx.createLinearGradient(0, l0 - 22 * SC, 0, l0 + 2);
+      mg.addColorStop(0, rgba(COL.pus, 0)); mg.addColorStop(1, rgba(COL.pus, .1));
+      ctx.fillStyle = mg; ctx.fillRect(0, l0 - 22 * SC, W, 24 * SC);
     }
+    for (const e of cols) drawLining(e, SCEN.lining, l0, l1, t);
+    ctx.strokeStyle = rgba(COL.bug, .3); ctx.lineWidth = 1.4 * SC;   // basement membrane
+    ctx.beginPath(); for (let i = 0; i <= 60; i++) { const u = i / 60, px = u * W, py = l1 + Math.sin(u * 13 + 2) * 2.5 * SC; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); } ctx.stroke();
     ctx.restore();
     if (open) {
       haze(COL.blood, hole, (l0 + l1) / 2, 60 * SC, .5);
-      ctx.strokeStyle = rgba(COL.bloodHi, .5); ctx.lineWidth = 2 * SC;
-      ctx.beginPath(); ctx.moveTo(hole - 30 * SC, l0); ctx.lineTo(hole - 24 * SC, l1); ctx.moveTo(hole + 30 * SC, l0); ctx.lineTo(hole + 24 * SC, l1); ctx.stroke();
+      ctx.strokeStyle = rgba(COL.bloodHi, .45); ctx.lineWidth = 1.8 * SC;
+      for (const sgn of [-1, 1]) {      // ragged torn margins
+        ctx.beginPath(); ctx.moveTo(hole + sgn * 31 * SC, l0 - 3 * SC);
+        for (let k = 1; k <= 6; k++) {
+          const u = k / 6;
+          ctx.lineTo(hole + sgn * (31 - 8 * u) * SC + sgn * Math.sin(k * 2.3 + hole) * 4 * SC, l0 + (l1 - l0 + 6 * SC) * u - 3 * SC);
+        }
+        ctx.stroke();
+      }
+      ctx.fillStyle = rgba(COL.bloodHi, .3);
+      for (let k = 0; k < 7; k++) { const u = k / 7; ctx.beginPath(); ctx.arc(hole + (u < .5 ? -1 : 1) * (26 + (k % 3) * 3) * SC, l0 + (l1 - l0) * ((k * 0.17) % 1), 1.8 * SC, 0, TAU); ctx.fill(); }
     } else if (holeOpen > 0) {
       const p = .55 + .45 * Math.sin(t * .007);
       haze(COL.gold, hole, (l0 + l1) / 2, 48 * SC, p * .5);
@@ -827,6 +976,14 @@
       const p = .5 + .5 * Math.sin(t * .006);
       ctx.strokeStyle = rgba(COL.bloodHi, vOpen * p); ctx.lineWidth = 4 * SC; ctx.setLineDash([9, 7]);
       ctx.beginPath(); ctx.moveTo(W * .25, v); ctx.lineTo(W * .25 + W * .5 * vOpen, v); ctx.stroke(); ctx.setLineDash([]);
+    } else if (vOpen <= 0 && S.pop > C.BLOOD_POP && !S.over && holeOpen >= 1) {
+      const p = .5 + .5 * Math.sin(t * .0045);
+      ctx.strokeStyle = rgba(COL.bloodHi, .2 + .3 * p); ctx.lineWidth = 2 * SC; ctx.setLineDash([14, 10]);
+      ctx.beginPath(); ctx.moveTo(2, v + 2); ctx.lineTo(W - 2, v + 2); ctx.stroke(); ctx.setLineDash([]);
+      ctx.font = `800 ${Math.round(11.5 * SC)}px Sora, sans-serif`; ctx.textAlign = 'center';
+      ctx.fillStyle = rgba(COL.bloodHi, .45 + .4 * p);
+      ctx.fillText('VESSEL WALL — BIG ENOUGH TO FORCE IT. THE BLOOD SHEDS NOTHING AND SEPSIS KILLS.', W / 2, v + 18 * SC);
+      ctx.textAlign = 'left';
     }
 
     for (const n of nets) {
@@ -876,6 +1033,17 @@
       ctx.stroke();
     }
 
+    if (coachA > 0.01 && coach) {
+      ctx.font = `600 ${Math.round(13.5 * SC)}px Inter, sans-serif`; ctx.textAlign = 'center';
+      const cy = H - 92 * SC;
+      ctx.globalAlpha = coachA * .9;
+      ctx.fillStyle = 'rgba(4,6,14,.72)';
+      const cwid = ctx.measureText(coach).width + 30 * SC;
+      ctx.beginPath(); ctx.roundRect(W / 2 - cwid / 2, cy - 15 * SC, cwid, 28 * SC, 14 * SC); ctx.fill();
+      ctx.fillStyle = rgba(COL.bugHi, .85); ctx.fillText(coach, W / 2, cy + 5 * SC);
+      ctx.globalAlpha = 1; ctx.textAlign = 'left';
+    }
+
     ctx.font = `700 ${Math.round(11.5 * SC)}px Sora, sans-serif`;
     const lab = (txt, y, c) => { ctx.fillStyle = c; ctx.fillText(String(txt).toUpperCase(), 14 * SC, y); };
     lab(SCEN.zones[0], l0 - 12 * SC, rgba(COL.bug, .5));
@@ -883,13 +1051,14 @@
     lab(SCEN.zones[3], v + 22 * SC, rgba(COL.bloodHi, .6));
 
     ctx.textAlign = 'center';
-    let fi = 0;
+    let fi = 0, stackY = 0;
     for (const f of floats) {
       ctx.globalAlpha = Math.min(1, f.life * 1.9);
       ctx.font = `800 ${Math.round(15 * SC)}px Sora, sans-serif`;
       const w2 = ctx.measureText(f.txt).width + 26 * SC, h2 = 28 * SC;
       const px = clamp(f.x, w2 / 2 + 6, Math.max(w2 / 2 + 6, W - w2 / 2 - 6));
-      const py = clamp(f.y + (fi++) * 34 * SC, 22, H - 44);
+      if (fi === 0) stackY = clamp(f.y, 22, H - 124 * SC - 2 * 34 * SC);
+      const py = stackY + (fi++) * 34 * SC;
       ctx.beginPath(); ctx.roundRect(px - w2 / 2, py - h2 / 2, w2, h2, 9 * SC);
       ctx.fillStyle = f.tone === 'bad' ? 'rgba(90,10,26,.86)' : 'rgba(6,50,40,.86)';
       ctx.fill();
@@ -903,6 +1072,30 @@
     vg2.addColorStop(0, 'rgba(0,0,0,0)'); vg2.addColorStop(1, 'rgba(0,0,0,.55)');
     ctx.fillStyle = vg2; ctx.fillRect(0, 0, W, H);
     if (flash > 0) { ctx.fillStyle = `rgba(255,255,255,${(flash * .12).toFixed(3)})`; ctx.fillRect(0, 0, W, H); }
+
+    if (S.over) {
+      const k = S.over.kind, u = clamp(overT / 3.2, 0, 1);
+      if (k === 'dead') {                       // the host stops, and everything in it with them
+        ctx.fillStyle = `rgba(26,2,10,${(u * .68).toFixed(3)})`; ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = rgba(COL.bloodHi, .5 * u); ctx.lineWidth = 2 * SC;   // a flatline across the vessel
+        ctx.beginPath(); ctx.moveTo(0, v + (H - v) * .5); ctx.lineTo(W * u, v + (H - v) * .5); ctx.stroke();
+      } else if (k === 'cleared') {
+        ctx.fillStyle = `rgba(2,10,20,${(u * .5).toFixed(3)})`; ctx.fillRect(0, 0, W, H);
+      } else {
+        ctx.fillStyle = `rgba(4,6,14,${(u * .38).toFixed(3)})`; ctx.fillRect(0, 0, W, H);
+      }
+      const words = k === 'dead' ? 'THE PATIENT DIED' : k === 'cleared' ? 'YOUR COLONY IS GONE'
+        : S.over.win ? (k === 'spread' ? 'TRANSMITTED TO A NEW HOST' : 'ENTRENCHED — CHRONIC INFECTION') : 'NEITHER SIDE WON';
+      ctx.globalAlpha = clamp((overT - .35) * 1.3, 0, 1) * .95;
+      ctx.textAlign = 'center';
+      ctx.font = `800 ${Math.round(34 * SC)}px Sora, sans-serif`;
+      ctx.fillStyle = S.over.win ? rgba(COL.bugHi, 1) : rgba(COL.bloodHi, 1);
+      ctx.fillText(words, W / 2, H * .44);
+      ctx.font = `600 ${Math.round(13 * SC)}px Inter, sans-serif`;
+      ctx.fillStyle = 'rgba(220,230,250,.6)';
+      ctx.fillText(k === 'cleared' ? 'watch the last of them lyse' : k === 'dead' ? 'and your lineage with them' : '', W / 2, H * .44 + 28 * SC);
+      ctx.textAlign = 'left'; ctx.globalAlpha = 1;
+    }
     ctx.restore();
   }
 
@@ -913,17 +1106,33 @@
     const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
     if (!S) return;
     const paused = S.paused || !!S.draft || $('start').classList.contains('on');
-    if (!paused && !S.over) {
+    if (S.over) {
+      overT += dt;
+      update(dt);                                   // the colony plays out its own ending
+      if (overT > (S.over.win ? 1.6 : 3.8) && showEnd && !$('end').classList.contains('on')) endScreen();
+      draw(now); return;
+    }
+    if (!paused) {
       keySteer(dt);
       const env = update(dt);
       const r = C.tick(S, dt, env);
       if (r && r.wave) waves.push({ d: r.wave, p: 0, dur: 2.6, y: yV(), hit: 0 });
       if (S.ab.shield.t <= 0) Snd.stopHum();
       hudT += dt;
-      if (hudT > 0.18) { hudT = 0; renderHud(); renderAbil(); if ($('lab').classList.contains('on')) renderLab(); }
+      if (hudT > 0.18) {
+        hudT = 0; renderHud(); renderAbil(); if ($('lab').classList.contains('on')) renderLab();
+        const a = advice();
+        if (a[0] !== coachKey) { coachKey = a[0]; coach = a[1]; coachA = a[1] ? 0.01 : 0; }
+      }
+      if (coach) coachA = Math.min(1, coachA + dt * 2.2); else coachA = Math.max(0, coachA - dt * 2.5);
       if (S.intent && S.intent !== lastIntent) { lastIntent = S.intent; Snd.warn(); }
+      harmT += dt;
+      if ((S.lesion || 0) > 4 && harmT > 4 && S.fr && S.fr[0] < .8) {
+        harmT = 0; const cc = centre();
+        say('TISSUE DESTROYED  ' + Math.round(S.lesion) + '%', cc.x, clamp(cc.y + 56 * SC, 60, H - 110), 'harm', 'bad');
+      }
       if (S.draft && S.draft !== lastDraft) { lastDraft = S.draft; renderDraft(); }
-      if (S.over) { Snd.stopHum(); renderHud(); renderAbil(); renderLab(); endScreen(); save(); }
+      if (S.over) { Snd.stopHum(); overT = 0; coach = ''; coachA = 0; coachKey = ''; renderHud(); renderAbil(); renderLab(); save(); if (!S.over.win) Snd.lyse(); }
     }
     draw(now);
   }
@@ -934,8 +1143,9 @@
     const o = S.over;
     $('endt').textContent = o.title.toUpperCase();
     $('endt').style.color = o.win ? 'var(--bug)' : 'var(--blood2)';
+    const pm = C.postmortem(S);
     $('endr').textContent = 'Your strain resembles ' + C.resemblance(S);
-    $('endx').textContent = o.text;
+    $('endx').innerHTML = esc(o.text) + (pm ? `<br><br><b style="color:${o.win ? 'var(--bug)' : 'var(--blood2)'}">${esc(pm.cause)}.</b> ${esc(pm.text)}` : '');
     $('endstats').innerHTML = [[C.day(S), 'days'], [Math.round(S.trans) + '%', 'transmission'],
       [S.traits.filter(t => (C.TRAITS.find(x => x.id === t) || {}).group === 'resist').length, 'resistance genes'],
       [Math.round(100 - S.health) + '%', 'harm to the patient'], [S.cultures, 'cultures reported']]
