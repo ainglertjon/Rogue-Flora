@@ -22,6 +22,7 @@ Pick a pathogen (*S. aureus*, uropathogenic *E. coli*, *P. aeruginosa* or *S. pn
 - **Tolerance vs. resistance.** Persisters and biofilm survive drugs without changing the MIC.
 - **The virulence–transmission trade-off.** A pathogen that kills its host too early goes extinct with it.
 - **Invasion and its cost.** You start on a body surface, cross the epithelial barrier (a population bottleneck) into deep tissue, and can spill into the bloodstream, which sheds little and risks sepsis.
+- **Site-specific histology.** Each barrier is drawn as the tissue it is: stratified squamous epidermis with a keratin layer, bladder urothelium sealed by umbrella cells, and ciliated airway epithelium with goblet cells and a mucus blanket. Dead neutrophils accumulate as pus.
 - **A live antibiogram** of your current strain.
 
 The numbers are game simplifications (one turn is a day, and population is counted in powers of ten), but the mechanisms, genes and drug classes are real.
