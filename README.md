@@ -37,5 +37,3 @@ To publish it with GitHub Pages: Settings → Pages → Deploy from branch → `
 - `engine.js` — game rules (no DOM; can run under Node)
 - `game.js` — interface and the canvas microscope view
 - `index.html` — page and styles
-
-The game page itself is titled *Colony*.

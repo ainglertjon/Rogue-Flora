@@ -1,6 +1,6 @@
-// Colony — interface and microscope view.
+// Rogue Flora — interface and microscope view.
 {
-  const C = window.Colony, $ = id => document.getElementById(id);
+  const C = window.RogueFlora, $ = id => document.getElementById(id);
   const esc = x => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const sup = n => String(n).split('').map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'['0123456789'.indexOf(c)] || c).join('');
   const cells = p => { if (p <= 0) return '0'; const e = Math.floor(p), m = Math.pow(10, p - e); return `${m.toFixed(1)} × 10${sup(e)}`; };

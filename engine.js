@@ -1,4 +1,4 @@
-// Colony — game engine. Pure rules, no DOM. Loaded by index.html and testable in Node.
+// Rogue Flora — game engine. Pure rules, no DOM. Loaded by index.html and testable in Node.
 // Population is log10(colony-forming units). One turn = 1 day.
 (function (G) {
   // micro: cell dimensions in µm, division geometry, motility — used for drawing and for the field notes.
@@ -390,5 +390,5 @@
     return h('pbp2a') && h('erm') ? 'Multidrug-resistant pneumococcus, like serotype 19A' : h('pbp2a') ? 'Penicillin-nonsusceptible pneumococcus' : 'A classic encapsulated pneumococcus';
   }
 
-  G.Colony = { ORGS, DRUGS, TRAITS, ANTIGEN_COST, traitFor, canEvolve, locked, efficacy, fitness, newGame, step, buy, invade, canInvade, capOf, switchAntigens, resolveOffer, resemblance, day };
+  G.RogueFlora = { ORGS, DRUGS, TRAITS, ANTIGEN_COST, traitFor, canEvolve, locked, efficacy, fitness, newGame, step, buy, invade, canInvade, capOf, switchAntigens, resolveOffer, resemblance, day };
 })(typeof window !== 'undefined' ? window : globalThis);
