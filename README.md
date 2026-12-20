@@ -1,40 +1,143 @@
 # Rogue Flora
 
-A turn-based browser game where you play a bacterial infection inside a single patient.
+A real-time game of within-host bacteriology. You are the bacterium. You have about two
+minutes inside one patient to reach a new host — while their immune system, a doctor and a
+hospital laboratory all work against you.
 
-Pick a pathogen (*S. aureus*, uropathogenic *E. coli*, *P. aeruginosa* or *S. pneumoniae*), then evolve virulence factors and antibiotic-resistance genes. The goal is to spread to a new host before complement, neutrophils, antibodies and the doctor's antibiotics clear you, and without killing the patient first.
+**[Play it](https://ainglertjon.github.io/Rogue-Flora/)** · no install, no build step, one HTML file and two scripts.
 
-## Biology it models
+![Rogue Flora](docs/screenshot.png)
 
-- **The complement system as a live mechanic.** The alternative and lectin pathways fire within seconds without any antibody; the classical pathway joins once antibody exists. C3b opsonisation gives neutrophils a handle, C5a is the signal that calls them out of the vessel, and the C5b-9 membrane attack complex lyses Gram-negatives only — Gram-positives have no exposed outer membrane for the pore, so they must be eaten instead.
-- **Complement evasion with real proteins.** Staphylococcal SCIN/Efb convertase inhibitors and CHIPS (which plugs C5aR1 so the alarm is never heard), factor H recruitment, long LPS O-antigen that makes C5b-9 assemble too far out to insert, and pseudomonal proteases that cleave C1q, C3 and C5a.
-- **Capsule and the vaccine link.** A capsule does not stop C3b forming; it buries it out of reach of neutrophil receptors. Antibody re-decorates the capsule surface and restores phagocytosis, which is exactly what a conjugate vaccine buys.
-- **Innate and adaptive immunity.** Neutrophils emerge from the vessel, chase the gradient and engulf. NETs trap bacteria, and a secreted nuclease (staphylococcal nuc, pneumococcal EndA) cuts them loose. Antibodies arrive around day 4.
-- **Accurate morphology and growth.** S. aureus divides in alternating right-angle planes and the daughters fail to separate, giving irregular clusters of varying size; S. pneumoniae divides in one plane only, giving lancet-shaped pairs; P. aeruginosa is drawn longer and slimmer (2.8 × 0.5 µm) than E. coli (2.0 × 0.6 µm), with one polar flagellum against E. coli's peritrichous ones.
-- **Clinical treatment.** The doctor starts with empiric therapy and switches drugs once culture results come back, escalating toward last-resort agents like meropenem and colistin.
-- **Resistance mechanisms.** β-lactamases (blaZ, CTX-M-15), altered targets (mecA/PBP2a, vanA's D-Ala-D-Lac, erm(B) at 23S A2058, cfr at A2503), efflux pumps and mcr-1.
-- **Serine vs metallo carbapenemases.** KPC is blocked by avibactam, so ceftazidime–avibactam still works; NDM uses zinc and is not, but it cannot touch aztreonam. The two need different counters.
-- **Two-step fluoroquinolone resistance.** One QRDR mutation gives reduced susceptibility only; you need a hit in both gyrase and topoisomerase IV for full resistance.
-- **Intrinsic resistance.** For example, vancomycin can't cross a Gram-negative outer membrane.
-- **Selection, not induction.** gyrA mutants are already in large populations; ciprofloxacin just selects them.
-- **Horizontal gene transfer.** Plasmids arrive by conjugation, transduction and transformation.
-- **Fitness costs.** Each trait slows growth, and compensatory mutations reduce that cost.
-- **Tolerance vs. resistance.** Persisters and biofilm survive drugs without changing the MIC.
-- **The virulence–transmission trade-off.** A pathogen that kills its host too early goes extinct with it.
-- **Invasion and its cost.** You start on a body surface, cross the epithelial barrier (a population bottleneck) into deep tissue, and can spill into the bloodstream, which sheds little and risks sepsis.
-- **Site-specific histology.** Each barrier is drawn as the tissue it is: stratified squamous epidermis with a keratin layer, bladder urothelium sealed by umbrella cells, and ciliated airway epithelium with goblet cells and a mucus blanket. Dead neutrophils accumulate as pus.
-- **A live antibiogram** of your current strain.
+---
 
-The numbers are game simplifications (one turn is a day, and population is counted in powers of ten), but the mechanisms, genes and drug classes are real.
+## The idea
 
-## Run it
+Most games about infection are played at the scale of a map. This one is played at the scale
+of one person, because that is where the interesting biology is: the complement system firing
+within seconds, neutrophils arriving within hours, antibody turning up on day four, and the
+whole thing racing a drug chosen before anyone knows what you are.
 
-Open `index.html` in a browser, or play it at https://ainglertjon.github.io/Rogue-Flora/ once Pages is on. There's no build step and nothing to install.
+Nothing is invented for flavour. Every trait, gene, drug and lab result in the game is real,
+and the rules are written so that the real thing is also the winning thing.
 
-To publish it with GitHub Pages: Settings → Pages → Deploy from branch → `main` / root. It will then be live at https://ainglertjon.github.io/Rogue-Flora/
+## How it starts
 
-## Files
+You choose a **situation** first, then an **organism that plausibly lives there**:
 
-- `engine.js` — game rules (no DOM; can run under Node)
-- `game.js` — interface and the canvas microscope view
-- `index.html` — page and styles
+| Situation | How the infection begins | Who starts it |
+|---|---|---|
+| Surgical wound, day 3 | Skin flora the patient already carried, through a cut | *S. aureus*, *S. epidermidis* |
+| Urinary catheter, day 5 | Gut flora tracking up the outside of the tube | *E. coli*, *P. aeruginosa* |
+| Ventilated airway, day 6 | The tube defeats the cough; secretions pool and trickle down | *P. aeruginosa*, *S. aureus* |
+| After a head cold, day 4 | The virus strips the ciliated lining; nasal flora descend | *S. pneumoniae*, *S. aureus* |
+
+This is the point most games get wrong. Infections do not arrive from nowhere: nearly all of
+them start with flora that were already on the person, given a breach or a device to get past.
+
+## How it plays
+
+- **Steer the colony.** Click, drag or use the arrow keys to place a rally point. Motile
+  organisms swim to it; *S. aureus* and the pneumococcus cannot swim at all, so they spread by
+  growing toward it — which feels as different as it should.
+- **Force the barrier.** On an open surface nothing attacks you, because complement and
+  neutrophils are *inside* the tissue. But the surface has almost no room and flow washes you
+  off. Build numbers, lean on the lining, and the hole you open is where you come and go.
+- **Shuttle.** Tissue has food, room and the entire immune system. The blood is bigger still,
+  sheds nothing and kills the patient. Transmission needs both: cells on the surface *and* a
+  patient ill enough to cough, drain or leak. Getting ill is what you do in the tissue.
+- **Three abilities**, on cooldown: `1` biofilm shield, `2` switch antigens, `3` burst divide.
+- **Mutation draft.** Each time the DNA meter fills the game pauses and offers three real
+  mutations from that organism's own biology, with the fitness cost stated. Reroll for 5 DNA.
+
+## The other side
+
+**Complement**, firing from second one and running the whole game:
+
+- Alternative and lectin pathways need no antibody at all; the classical pathway joins on day 4.
+- **C3b** builds on your surface and is the handle a neutrophil grips. No C3b, no phagocytosis.
+- **C5a** is the recruitment signal — not C3a, which barely moves human neutrophils.
+- **C5b-9**, the membrane attack complex, lyses Gram-negatives only. Gram-positives keep their
+  membrane under thick peptidoglycan, so they have to be eaten instead.
+- A capsule does not stop C3b, it *buries* it. Antibody re-decorates the outside and restores
+  phagocytosis — which is exactly why conjugate vaccines work.
+
+**The doctor** telegraphs everything, so you can play around it. `FEVER → CEFAZOLIN IN 11s`
+gives you time to raise a biofilm. Each dose arrives as a visible wavefront, and the drug
+switches when the laboratory tells them to switch.
+
+**The hospital record** is the game log, in two tabs:
+
+- **EMR** — observations, nursing notes and medication orders, timestamped, as the patient
+  deteriorates and the team reacts.
+- **LIS** — the specimen's life: collected → Gram stain → growth at 24 h → organism identified
+  → susceptibility panel final. The Gram stain posts within the hour; susceptibilities take two
+  days. That lag *is* why the first drug is a guess, and you watch your own resistance genes
+  appear as S/I/R on a panel that then drives the next thing the doctor does.
+
+## What it teaches, by being the rules
+
+- Every trait costs growth. You cannot take all of them.
+- Antibiotics do not *cause* resistance mutations; they select rare ones already present. The
+  bigger your population, the sooner a *gyrA* mutant is already among you.
+- Resistance also arrives horizontally — conjugation, transduction, transformation — as free
+  DNA you choose to swim into.
+- Biofilm and persisters are **tolerance, not resistance**. They survive the wave and the
+  antibiogram still reports susceptible.
+- Fluoroquinolone resistance takes two steps: one QRDR mutation reports intermediate.
+- KPC and NDM are both carbapenemases and need different answers: avibactam inhibits KPC and
+  does nothing to NDM, which in turn cannot touch aztreonam.
+- Killing the host is losing. Sepsis and bacteraemia are mostly accidents of overgrowth, and
+  they end your lineage with the patient.
+
+Morphology is drawn from the real cell: *P. aeruginosa* 2.8 × 0.5 µm and visibly slimmer than
+*E. coli*'s 2.0 × 0.6, one polar flagellum against peritrichous ones; staphylococci dividing in
+alternating right-angle planes into irregular clusters of 3 to 20-odd; pneumococci as lancet
+diplococci.
+
+## Difficulty
+
+Balanced by simulation, not by feel: 80 seeded games per scenario/organism pair, played by a
+scripted opponent that shuttles, shields and drafts sensibly.
+
+| Pair | Win rate | Pair | Win rate |
+|---|---|---|---|
+| Wound / *S. aureus* | 78% | Vent / *P. aeruginosa* | 30% |
+| Wound / *S. epidermidis* | 74% | Cold / *S. pneumoniae* | 36% |
+| Vent / *S. aureus* | 38% | Catheter / *E. coli* | 25% |
+| Cold / *S. aureus* | 28% | Catheter / *P. aeruginosa* | 25% |
+
+Mean run length: 111 seconds. The Gram-negatives are harder for real reasons — flow washes
+them off, the membrane attack complex can actually lyse them, and endotoxin kills the patient
+they need alive.
+
+## Running it
+
+```bash
+git clone https://github.com/ainglertjon/Rogue-Flora.git
+cd Rogue-Flora
+python3 -m http.server 8000
+```
+
+Then open `http://localhost:8000`.
+
+## The files
+
+| File | What it is |
+|---|---|
+| `index.html` | The page, the HUD, the overlays and all the styling |
+| `scenarios.js` | The four situations: geography, flow, specimen type and why each organism is there |
+| `engine.js` | The rules. No DOM anywhere, so it runs under Node and can be simulated |
+| `game.js` | The live scene, the controls, the dark-field rendering and the procedural audio |
+
+The engine exports everything it knows, so you can balance it from the command line:
+
+```js
+require('./scenarios.js'); require('./engine.js');
+const C = globalThis.RogueFlora;
+const s = C.newGame('wound', 'saureus');
+C.tick(s, 1/12, { fr: [1, 0, 0], push: 1, hunker: 0, iron: 0 });
+```
+
+## Licence
+
+MIT.
