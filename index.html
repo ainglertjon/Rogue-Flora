@@ -24,6 +24,10 @@ header .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;justi
 header h1{font-size:clamp(32px,5vw,48px)}
 header p{margin:6px 0 0;max-width:62ch;color:#e6d9f2}
 #who{font-weight:600;color:#fff}#who i{font-weight:500}
+.hd{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+#restart{background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.38);min-height:40px;padding:8px 14px;font-size:15px}
+#restart:hover{background:rgba(255,255,255,.26)}
+#back{margin-top:14px}
 main .wrap{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:20px;align-items:stretch}
 @media(max-width:860px){main .wrap{grid-template-columns:minmax(0,1fr)}}
 #stage{position:relative;min-width:0;min-height:0;border-radius:16px;overflow:hidden;background:light-dark(#fdeef3,#0b0610);aspect-ratio:16/10;box-shadow:0 1px 0 light-dark(rgba(255,255,255,.9),rgba(255,255,255,.06)) inset,0 18px 40px -18px rgba(40,8,50,.5);outline:1px solid light-dark(rgba(90,30,80,.14),rgba(255,255,255,.09));outline-offset:-1px}
@@ -136,7 +140,7 @@ footer{font-size:13px;color:var(--mute)}
 <body>
 <header class="band"><div class="wrap">
   <div><h1>Rogue Flora</h1><p>Play as a bacterial infection inside one patient. Evolve, dodge the immune system and the doctor's antibiotics, and spread to a new host.</p></div>
-  <div id="who">Choose a pathogen</div>
+  <div class="hd"><div id="who">Choose a pathogen</div><button id="restart" hidden>New game</button></div>
 </div></header>
 
 <main class="band"><div class="wrap">
@@ -169,6 +173,7 @@ footer{font-size:13px;color:var(--mute)}
   <h2>Choose your pathogen</h2>
   <p>You land on a body surface as about 10,000 cells. Each turn is one day. Grow, invade deeper tissue, and reach 100% transmission before complement, neutrophils, antibodies (from day 4) and the doctor's antibiotics finish you.</p>
   <div class="orgs" id="orgs"></div>
+  <button id="back" class="ghost" hidden>Back to the current game</button>
   <ul class="steps">
     <li>Grow to a million cells on the surface, then invade deeper, where you shed far more.</li>
     <li>Evolve or take up resistance genes as the doctor changes drugs.</li>

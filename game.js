@@ -55,6 +55,7 @@
   function render() {
     if (!S) return;
     const o = C.ORGS[S.org], gramNeg = o.gram === '-';
+    $('restart').hidden = false;
     $('who').innerHTML = `<i>${esc(o.short)}</i> · ${esc(o.route[S.stage])} · Day ${C.day(S.turn)} of 14`;
     $('route').innerHTML = route(o);
     $('meters').innerHTML = [
@@ -153,9 +154,19 @@
   $('antigen').addEventListener('click', () => { if (C.switchAntigens(S)) { for (const a of abs) { a.bug = null; a.gone = 1; } render(); save(); } });
   $('shop').addEventListener('click', e => { const b = e.target.closest('[data-buy]'); if (b && C.buy(S, b.dataset.buy)) { render(); save(); } });
   $('offer').addEventListener('click', e => { if (e.target.id === 'take' || e.target.id === 'skip') { C.resolveOffer(S, e.target.id === 'take'); render(); save(); } });
-  $('again').addEventListener('click', () => { $('end').classList.remove('on'); $('start').classList.add('on'); });
+  // the pathogen chooser doubles as "new game": it can be opened at any time, and backed out of if a game is running
+  function chooser(on) {
+    if (on) setPlay(false);
+    $('end').classList.remove('on'); $('start').classList.toggle('on', on);
+    $('back').hidden = !S;
+    if (on) ($('orgs').querySelector('button, [data-org]') || $('back')).focus?.(); else if (S && S.over && showEnd) $('end').classList.add('on');
+  }
+  $('again').addEventListener('click', () => chooser(true));
+  $('restart').addEventListener('click', () => chooser(true));
+  $('back').addEventListener('click', () => chooser(false));
   $('stay').addEventListener('click', () => { showEnd = false; $('end').classList.remove('on'); });
   addEventListener('keydown', e => {
+    if (e.key === 'Escape' && $('start').classList.contains('on') && S) { chooser(false); return; }
     if (e.key === 'Escape' && $('end').classList.contains('on')) $('stay').click();
     if (e.key === ' ' && !/BUTTON|INPUT|TEXTAREA|A/.test(e.target.tagName) && !$('start').classList.contains('on') && !$('end').classList.contains('on')) { e.preventDefault(); advance(); }
   });
