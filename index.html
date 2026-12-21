@@ -158,10 +158,13 @@
   #endx{text-align:center;color:var(--mut);max-width:620px;margin:0 auto;line-height:1.6}
 
   @media(max-width:760px){
-    #stats{gap:13px} .st b{font-size:14px} .st span{font-size:8.5px;letter-spacing:.11em}
+    /* a phone shows every readout, on its own row: nothing the player needs is dropped */
+    #stats{display:grid;grid-template-columns:repeat(4,1fr);gap:5px 10px;overflow:visible;
+      flex:1 1 100%;order:3;justify-content:stretch}
+    .st b{font-size:14px} .st span{font-size:8.5px;letter-spacing:.09em}
+    .st i{height:2px;margin-top:3px}
     #brand{font-size:13px;letter-spacing:.1em} #intent{font-size:10.5px;padding:6px 9px}
     .hb{padding:6px 8px;font-size:11px} .ab{width:85px} #hud{padding:7px 9px;gap:6px;flex-wrap:wrap}
-    .st.opt{display:none}
   }
   @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 #err{display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:min(560px,86%);

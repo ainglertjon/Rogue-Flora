@@ -46,6 +46,23 @@ them start with flora that were already on the person, given a breach or a devic
 - **Spend the tissue and move on.** Host cells you crowd go necrotic and turn ochre, and dead
   tissue feeds nobody — growth falls where you have already been, so the colony has to travel.
   The trail of dead tissue behind you is the map of where you have been.
+- **You leave infection behind you.** Cells the advance outruns do not vanish; they settle where
+  they are and keep eating that tissue. A cell leaves the board only when something kills it, and
+  it leaves by the death that killed it — engulfed by a neutrophil, burst by the drug, lysed by
+  complement, or washed off the surface. What you see is what the population bar says.
+- **Find a vessel.** Blood is not a river under the floor; it is a tree threaded through the
+  tissue — veins rising from below, venules branching off them, capillaries, and a superficial
+  plexus arcading just under the lining (the lining itself is avascular, as skin and airway
+  epithelium really are). Some stretches of tissue have no vessel at all. A closed vessel wall is
+  something you cannot pass.
+- **Perfusion is the whole game in tissue.** Neutrophils leave the circulation at post-capillary
+  venules, complement and antibody are plasma proteins, the antibiotic arrives in the blood — and
+  so does your food. The **Blood supply** readout is how well perfused the ground under you is.
+  Sit on a vessel and you grow fast with the immune system on top of you; hide in an avascular
+  pocket and almost nothing reaches you, including dinner. Under a drug you cannot resist, six
+  days in avascular tissue leaves you at 10⁷·⁵ and six days on the vessels leaves you at
+  10⁴·³ — three logs, and the reason a bone, a valve, a prosthesis and the dead centre of an
+  abscess all need weeks of drugs or a surgeon.
 - **Force the barrier.** On an open surface nothing attacks you, because complement and
   neutrophils are *inside* the tissue. But the surface has almost no room and flow washes you
   off. Build numbers, lean on the lining, and the hole you open is where you come and go.
@@ -56,8 +73,9 @@ them start with flora that were already on the person, given a breach or a devic
   makes the patient ill — not the colony itself. So the **Tissue damage** meter moves long
   before **Host health** does. That lag is the point: you can be at 10⁷ cells with a patient
   who still looks well, which is roughly how an abscess behaves.
-- **Open a vessel, and seed.** Past about 10⁶·⁸ cells a vessel wall will give. Getting into
-  the blood does not *move* you — it scatters you. Almost every circulating cell is cleared,
+- **Open a vessel, and seed.** Past about 10⁶·⁸ cells a vessel wall will give — thin walls give
+  first, so a capillary tears far more easily than a vein. Cells swept through the tear ride the
+  circulation, and getting into the blood does not *move* you — it scatters you. Almost every circulating cell is cleared,
   but one lodges somewhere distant and starts a **second focus** there, while the focus you
   came from carries on growing. The blood also sheds nothing to the next host, and for a
   Gram-negative endotoxin starts killing the patient outright, so bacteraemia is a tool with a
@@ -133,15 +151,17 @@ scripted opponent that shuttles, shields and drafts sensibly.
 
 | Pair | Win rate | Pair | Win rate |
 |---|---|---|---|
-| Wound / *S. aureus* | 69% | Cold / *S. aureus* | 46% |
-| Vent / *S. aureus* | 53% | Vent / *P. aeruginosa* | 45% |
+| Wound / *S. aureus* | 69% | Cold / *S. aureus* | 51% |
+| Vent / *S. aureus* | 54% | Vent / *P. aeruginosa* | 49% |
+| Cold / *S. pneumoniae* | 51% | Catheter / *E. coli* | 36% |
 | Wound / *S. epidermidis* | 50% | Catheter / *P. aeruginosa* | 35% |
-| Cold / *S. pneumoniae* | 48% | Catheter / *E. coli* | 33% |
 
-Overall 47%, mean run length 226 seconds. A second sweep in which the same opponent dips into
-the circulation to seed metastatic foci wins 52% over 207 seconds, and loses a handful of games
-to killing the patient — so the blood is a real line of play, slightly better and slightly
-riskier, rather than either a trap or a shortcut.
+Overall 49%, mean run length 224 seconds. A second sweep in which the same opponent dips into
+the circulation to seed metastatic foci wins 55% over 206 seconds, and loses games to killing
+the patient — so the blood is a real line of play, better and riskier, rather than either a
+trap or a shortcut. Perfusion cuts both ways and the sweep says so: played end to end, an
+avascular pocket and a vessel-rich one both land at 49%, the first slower and safer, the second
+faster and more exposed.
 
 The Gram-negatives are harder for real reasons —
 flow washes them off, the membrane attack complex can actually lyse them, and endotoxin kills

@@ -16,33 +16,33 @@
   //   shed  does this site reach the outside world at all
   const METS = {
     saureus: [
-      { key: 'bone',  name: 'Vertebral bone', organ: 'BONE',  room: .5, dmg: .55, kill: 1.1, shed: 0,
+      { key: 'bone',  name: 'Vertebral bone', organ: 'BONE',  perf: 0.14, room: .5, dmg: .55, kill: 1.1, shed: 0,
         dx: 'Vertebral osteomyelitis', bio: 'S. aureus bacteraemia seeds bone more than any other organism. Vertebral bodies have sluggish end-arteriolar flow, so circulating cocci settle there. Bone is walled off from both phagocytes and most antibiotics, which is why osteomyelitis is treated for six weeks, not one.' },
-      { key: 'valve', name: 'Aortic valve',   organ: 'VALVE', room: .35, dmg: .3, kill: 2.6, shed: 0,
+      { key: 'valve', name: 'Aortic valve',   organ: 'VALVE', perf: 0.07, room: .35, dmg: .3, kill: 2.6, shed: 0,
         dx: 'Infective endocarditis', bio: 'A heart valve has no blood supply of its own, so no neutrophil can be delivered into the vegetation you build on it. You sit in the bloodstream and are almost untouchable — and every heartbeat throws septic emboli downstream. Endocarditis is what makes S. aureus bacteraemia lethal.' }
     ],
     sepi: [
-      { key: 'line',  name: 'Catheter tip',   organ: 'LINE',  room: .55, dmg: .2, kill: .5, shed: 0,
+      { key: 'line',  name: 'Catheter tip',   organ: 'LINE',  perf: 0.1, room: .55, dmg: .2, kill: .5, shed: 0,
         dx: 'Line-associated infection', bio: 'S. epidermidis does nothing to healthy tissue, but it lives on plastic. On a catheter it builds a biofilm no immune cell can enter and no drug can clear at achievable doses — which is why the line usually has to come out.' },
-      { key: 'valve', name: 'Prosthetic valve', organ: 'VALVE', room: .3, dmg: .25, kill: 1.6, shed: 0,
+      { key: 'valve', name: 'Prosthetic valve', organ: 'VALVE', perf: 0.07, room: .3, dmg: .25, kill: 1.6, shed: 0,
         dx: 'Prosthetic valve endocarditis', bio: 'On a prosthetic valve the same harmless skin commensal becomes a surgical emergency. Devices have no living surface to defend themselves with.' }
     ],
     ecoli: [
-      { key: 'kidney', name: 'Renal pelvis',  organ: 'KIDNEY', room: .55, dmg: .8, kill: 1.6, shed: .5,
+      { key: 'kidney', name: 'Renal pelvis',  organ: 'KIDNEY', perf: 0.88, room: .55, dmg: .8, kill: 1.6, shed: .5,
         dx: 'Pyelonephritis', bio: 'E. coli reaches the kidney by climbing the ureter, not through the blood — P-fimbriae grip the uroepithelium against the flow of urine. Once in the renal pelvis you are in highly vascular tissue, and from there the blood is a short step.' },
-      { key: 'liver', name: 'Portal liver',   organ: 'LIVER',  room: .4, dmg: .5, kill: 1.9, shed: 0,
+      { key: 'liver', name: 'Portal liver',   organ: 'LIVER',  perf: 0.8, room: .4, dmg: .5, kill: 1.9, shed: 0,
         dx: 'Pyogenic liver abscess', bio: 'Kupffer cells line the hepatic sinusoids and strip most bacteria out of portal blood. A capsule is what lets a strain survive that filter long enough to form an abscess instead of being cleared by it.' }
     ],
     paer: [
-      { key: 'skin', name: 'Dermal vessel',   organ: 'SKIN',   room: .35, dmg: .9, kill: 1.3, shed: .6,
+      { key: 'skin', name: 'Dermal vessel',   organ: 'SKIN',   perf: 0.45, room: .35, dmg: .9, kill: 1.3, shed: .6,
         dx: 'Ecthyma gangrenosum', bio: 'Pseudomonas invades the walls of small dermal vessels and destroys them, leaving a black necrotic ulcer over a bloodless patch of skin. It is almost pathognomonic of pseudomonal bacteraemia in a neutropenic patient.' },
-      { key: 'lung', name: 'Alveolar bed',    organ: 'LUNG',   room: .6, dmg: .75, kill: 1.5, shed: 1.1,
+      { key: 'lung', name: 'Alveolar bed',    organ: 'LUNG',   perf: 0.92, room: .6, dmg: .75, kill: 1.5, shed: 1.1,
         dx: 'Haematogenous pneumonia', bio: 'The whole cardiac output passes through the lung, so it catches more circulating bacteria than any other organ. It is also the one metastatic site that sheds: a focus here coughs you out towards the next host.' }
     ],
     spneumo: [
-      { key: 'mening', name: 'Meninges',      organ: 'BRAIN',  room: .3, dmg: .35, kill: 3.2, shed: 0,
+      { key: 'mening', name: 'Meninges',      organ: 'BRAIN',  perf: 0.3, room: .3, dmg: .35, kill: 3.2, shed: 0,
         dx: 'Pneumococcal meningitis', bio: 'Pneumococcus crosses the blood–brain barrier by binding the platelet-activating-factor receptor on endothelium. The cerebrospinal fluid has almost no complement and no resident phagocytes, so you grow unopposed — and most of the damage is the inflammation that follows, not you.' },
-      { key: 'ear',   name: 'Middle ear',     organ: 'EAR',    room: .35, dmg: .4, kill: .6, shed: .8,
+      { key: 'ear',   name: 'Middle ear',     organ: 'EAR',    perf: 0.35, room: .35, dmg: .4, kill: .6, shed: .8,
         dx: 'Otitis media', bio: 'The middle ear is reached up the eustachian tube from the nasopharynx. It is a closed box: pressure builds, the drum bulges, and a perforation vents you back to the outside.' }
     ]
   };
@@ -533,6 +533,11 @@
     s.fr = env.fr; s.layer = env.fr[2] > 0.3 ? 2 : env.fr[1] > 0.4 ? 1 : 0;
     s.deepest = Math.max(s.deepest, s.layer);
     const inside = env.fr[1] + env.fr[2];
+    // Everything that comes for you arrives in the blood — phagocytes, complement, antibody,
+    // the drug — and so does your food. Where no vessel runs, none of it reaches you.
+    const perf = clamp(env.perf === undefined ? 1 : env.perf, 0, 1);
+    const deliver = 0.18 + 0.82 * perf;                  // immune and drug delivery
+    const feed = 0.45 + 0.55 * perf;                     // nutrient and oxygen supply
 
     // Getting into the blood does not move you: it scatters you. Almost every cell in the
     // circulation is cleared, but a few lodge somewhere distant and start a second focus
@@ -597,9 +602,9 @@
     // phagocytosis needs a handle, so opsonisation drives most of the killing
     // a neutrophil can only take a cell at the edge of a clump, so clustering is itself a defence
     const clumped = org.shape === 'cluster' ? 1 - 0.07 * clamp(s.pop - 5, 0, 3) : 1;
-    const innateKill = 1.65 * s.innate * (0.25 + 1.15 * s.c3b) * (has(s, 'toxin') ? 0.55 : 1) * (has(s, 'nuclease') ? 0.8 : 1) * guard * clumped * inside;
-    const macKill = 0.82 * s.mac * guard;
-    const adaptKill = 0.5 * s.adaptive * guard * inside;
+    const innateKill = 1.65 * s.innate * (0.25 + 1.15 * s.c3b) * (has(s, 'toxin') ? 0.55 : 1) * (has(s, 'nuclease') ? 0.8 : 1) * guard * clumped * inside * deliver;
+    const macKill = 0.82 * s.mac * guard * deliver;
+    const adaptKill = 0.5 * s.adaptive * guard * inside * deliver;
 
     if (s.adaptiveLock > 0) s.adaptiveLock -= dt;
     else if (s.t >= 4 * DAY) s.adaptive = Math.min(1, s.adaptive + 0.2 * f);
@@ -608,14 +613,21 @@
     for (const d of s.drugs) drugKill += DRUGS[d].k * 1.9 * efficacy(s, d).e;
     // most of the dose lands in the wavefront, not between doses
     drugKill *= mixLayer(s.fr, 'drug') * (has(s, 'biofilm') ? 0.35 : 1) * (has(s, 'persister') ? 0.6 : 1)
-      * (1 - 0.6 * hunker) * (s.waveT > 0 ? 2.3 : 0.5);
+      * (1 - 0.6 * hunker) * (s.waveT > 0 ? 2.3 : 0.5) * deliver;
 
     // on an open surface you are not attacked, you are simply washed away
     const wash = sc.flow * 1.5 * s.fr[0] * (has(s, 'adhesin') ? 0.25 : 1) * (has(s, 'biofilm') ? 0.5 : 1);
 
     s.toll.innate += innateKill * f; s.toll.mac += macKill * f; s.toll.adapt += adaptKill * f;
     s.toll.drug += drugKill * f; s.toll.wash += wash * f;
-    s.pop = Math.min(cap, s.pop + (growth - innateKill - macKill - adaptKill - drugKill - wash) * f);
+    s.pop = Math.min(cap, s.pop + (growth * (env.fr[0] + (1 - env.fr[0]) * feed) - innateKill - macKill - adaptKill - drugKill - wash) * f);
+    s.perf = perf;
+    s.loss = { innate: innateKill, mac: macKill, adapt: adaptKill, drug: drugKill, wash: wash };
+    if (perf < 0.3 && inside > 0.5 && !s.saidPerf && s.t > DAY) {
+      s.saidPerf = true;
+      say(s, 'immune', 'There is almost no blood supply here. Nothing can reach you — and nothing feeds you either.',
+        'Delivery is the whole story in tissue. Neutrophils leave the circulation at post-capillary venules, complement and antibody are plasma proteins, and an antibiotic can only reach a focus the blood reaches. That is why bone, a heart valve, a biofilm on plastic and the dead centre of an abscess all need weeks of drugs or a surgeon: not because the organism is resistant, but because the dose never arrives. The price you pay for hiding there is that your food does not arrive either.');
+    }
 
     // breaching the barrier: pressing against it, helped by numbers and by sticking to it
     if (env.push && s.breach < 1) {
@@ -684,7 +696,7 @@
     }
     if (s.over) say(s, s.over.win ? 'win' : 'lose', s.over.title + '. ' + s.over.text, '');
 
-    return { growth, innateKill, macKill, adaptKill, drugKill, wash, dmg, c5a, wave, shield, bursting, seed: seeded };
+    return { growth, innateKill, macKill, adaptKill, drugKill, wash, dmg, c5a, wave, shield, bursting, seed: seeded, loss: s.loss, perf };
   }
 
   // What did the killing, and what would have answered it.
