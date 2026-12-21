@@ -5,6 +5,47 @@
 
   const DAY = 19;       // real seconds in one in-game day
   const BLOOD_POP = 6.8;  // how big you must be before a vessel wall will give
+
+  // Where each organism actually goes when it gets into the blood. These are the
+  // classic metastatic complications, not inventions: S. aureus seeds bone and
+  // heart valve, E. coli ascends to the kidney, Pseudomonas lands in skin and lung,
+  // and pneumococcus crosses into the meninges.
+  //   room  extra capacity this focus adds (log10 cells)
+  //   dmg   how fast it destroys tissue, relative to the primary focus
+  //   kill  host health lost per day while it is active
+  //   shed  does this site reach the outside world at all
+  const METS = {
+    saureus: [
+      { key: 'bone',  name: 'Vertebral bone', organ: 'BONE',  room: .5, dmg: .55, kill: 1.1, shed: 0,
+        dx: 'Vertebral osteomyelitis', bio: 'S. aureus bacteraemia seeds bone more than any other organism. Vertebral bodies have sluggish end-arteriolar flow, so circulating cocci settle there. Bone is walled off from both phagocytes and most antibiotics, which is why osteomyelitis is treated for six weeks, not one.' },
+      { key: 'valve', name: 'Aortic valve',   organ: 'VALVE', room: .35, dmg: .3, kill: 2.6, shed: 0,
+        dx: 'Infective endocarditis', bio: 'A heart valve has no blood supply of its own, so no neutrophil can be delivered into the vegetation you build on it. You sit in the bloodstream and are almost untouchable — and every heartbeat throws septic emboli downstream. Endocarditis is what makes S. aureus bacteraemia lethal.' }
+    ],
+    sepi: [
+      { key: 'line',  name: 'Catheter tip',   organ: 'LINE',  room: .55, dmg: .2, kill: .5, shed: 0,
+        dx: 'Line-associated infection', bio: 'S. epidermidis does nothing to healthy tissue, but it lives on plastic. On a catheter it builds a biofilm no immune cell can enter and no drug can clear at achievable doses — which is why the line usually has to come out.' },
+      { key: 'valve', name: 'Prosthetic valve', organ: 'VALVE', room: .3, dmg: .25, kill: 1.6, shed: 0,
+        dx: 'Prosthetic valve endocarditis', bio: 'On a prosthetic valve the same harmless skin commensal becomes a surgical emergency. Devices have no living surface to defend themselves with.' }
+    ],
+    ecoli: [
+      { key: 'kidney', name: 'Renal pelvis',  organ: 'KIDNEY', room: .55, dmg: .8, kill: 1.6, shed: .5,
+        dx: 'Pyelonephritis', bio: 'E. coli reaches the kidney by climbing the ureter, not through the blood — P-fimbriae grip the uroepithelium against the flow of urine. Once in the renal pelvis you are in highly vascular tissue, and from there the blood is a short step.' },
+      { key: 'liver', name: 'Portal liver',   organ: 'LIVER',  room: .4, dmg: .5, kill: 1.9, shed: 0,
+        dx: 'Pyogenic liver abscess', bio: 'Kupffer cells line the hepatic sinusoids and strip most bacteria out of portal blood. A capsule is what lets a strain survive that filter long enough to form an abscess instead of being cleared by it.' }
+    ],
+    paer: [
+      { key: 'skin', name: 'Dermal vessel',   organ: 'SKIN',   room: .35, dmg: .9, kill: 1.3, shed: .6,
+        dx: 'Ecthyma gangrenosum', bio: 'Pseudomonas invades the walls of small dermal vessels and destroys them, leaving a black necrotic ulcer over a bloodless patch of skin. It is almost pathognomonic of pseudomonal bacteraemia in a neutropenic patient.' },
+      { key: 'lung', name: 'Alveolar bed',    organ: 'LUNG',   room: .6, dmg: .75, kill: 1.5, shed: 1.1,
+        dx: 'Haematogenous pneumonia', bio: 'The whole cardiac output passes through the lung, so it catches more circulating bacteria than any other organ. It is also the one metastatic site that sheds: a focus here coughs you out towards the next host.' }
+    ],
+    spneumo: [
+      { key: 'mening', name: 'Meninges',      organ: 'BRAIN',  room: .3, dmg: .35, kill: 3.2, shed: 0,
+        dx: 'Pneumococcal meningitis', bio: 'Pneumococcus crosses the blood–brain barrier by binding the platelet-activating-factor receptor on endothelium. The cerebrospinal fluid has almost no complement and no resident phagocytes, so you grow unopposed — and most of the damage is the inflammation that follows, not you.' },
+      { key: 'ear',   name: 'Middle ear',     organ: 'EAR',    room: .35, dmg: .4, kill: .6, shed: .8,
+        dx: 'Otitis media', bio: 'The middle ear is reached up the eustachian tube from the nasopharynx. It is a closed box: pressure builds, the drum bulges, and a perforation vents you back to the outside.' }
+    ]
+  };
   const LIMIT = 14;     // days before the infection is called chronic
 
   // Active abilities. Times are real seconds, so the cooldown rings read true on screen.
@@ -255,6 +296,7 @@
       pop: 4, health: 100, damage: 0, lesion: 0, trans: 0, dna: 8,
       innate: 0.02, adaptive: 0, adaptiveLock: 0, c3b: 0, mac: 0,
       breach: 0, fr: [1, 0, 0], layer: 0, deepest: 0,
+      seeds: [], seedP: 0, bactT: 0, bcDrawn: 0, bcPos: false,
       traits: org.start.slice(), drugs: [], presented: false, cultures: 0, saidAb: false,
       dnaNeed: 10, draft: null, draws: 0,
       toll: { innate: 0, mac: 0, adapt: 0, drug: 0, wash: 0 }, harm: 0,
@@ -463,11 +505,18 @@
     drug: [0.25, 1, 1.15],
     food: [0.55, 1, 1.1]
   };
+  // the metastatic foci this game has established, and what they add up to
+  function seedsOf(s) {
+    const list = METS[s.org] || [];
+    return (s.seeds || []).map(k => list.find(m => m.key === k)).filter(Boolean);
+  }
+  function seedSum(s, k) { let t = 0; for (const m of seedsOf(s)) t += m[k]; return t; }
+
   const mixLayer = (fr, k) => fr[0] * LAYER[k][0] + fr[1] * LAYER[k][1] + fr[2] * LAYER[k][2];
   function capOf(s) {
     const c = ORGS[s.org].cap, fr = s.fr;
     const cells = fr[0] * Math.pow(10, LAYER.cap[0]) + fr[1] * Math.pow(10, c + LAYER.cap[1]) + fr[2] * Math.pow(10, c + LAYER.cap[2]);
-    return Math.log10(Math.max(10, cells));
+    return Math.log10(Math.max(10, cells * (1 + seedSum(s, 'room'))));
   }
 
   // env, from the scene each tick:
@@ -484,6 +533,37 @@
     s.fr = env.fr; s.layer = env.fr[2] > 0.3 ? 2 : env.fr[1] > 0.4 ? 1 : 0;
     s.deepest = Math.max(s.deepest, s.layer);
     const inside = env.fr[1] + env.fr[2];
+
+    // Getting into the blood does not move you: it scatters you. Almost every cell in the
+    // circulation is cleared, but a few lodge somewhere distant and start a second focus
+    // there, while the one you came from carries on growing. That is metastatic infection.
+    let seeded = null;
+    const mets = METS[s.org] || [];
+    // blood cultures: the lab sees bacteraemia before anyone sees a metastatic focus
+    if (env.fr[2] > 0.03 && !s.bcDrawn) {
+      s.bcDrawn = s.t;
+      lis(s, 'collected', 'Blood culture \u00d7 2 sets collected, peripheral and from the line.',
+        'Two sets from separate sites is the standard, because one positive bottle can be a skin contaminant and two matching sets usually cannot. Volume matters more than anything else: bacteraemia is often only one to ten colony-forming units per millilitre.');
+      emr(s, 'order', 'Blood cultures \u00d7 2 ordered \u2014 rigors and fever spike.', '');
+    }
+    if (s.bcDrawn && !s.bcPos && s.t - s.bcDrawn > 0.55 * DAY) {
+      s.bcPos = true;
+      lis(s, 'positive', `Blood culture: BOTTLE FLAGGED POSITIVE \u2014 ${GRAM_TXT[org.gram][org.shape]} on direct smear.`,
+        'A positive blood culture changes everything about the patient\u2019s management: it means organisms are circulating, not just sitting in a wound. The first clue is the Gram stain off the flagged bottle, hours before the organism is named.');
+      emr(s, 'note', 'Bacteraemia confirmed. Source control and echocardiography requested; antibiotics escalated.', '');
+    }
+    if (env.fr[2] > 0.05 && s.pop > BLOOD_POP && s.seeds.length < mets.length) {
+      s.bactT += dt;
+      s.seedP += env.fr[2] * (0.55 + 0.45 * clamp(s.pop - BLOOD_POP, 0, 2))
+        * (has(s, 'adhesin') ? 1.3 : 1) * (has(s, 'capsule') ? 1.25 : 1) * f * 1.7;
+      if (s.seedP >= 1) {
+        s.seedP = 0;
+        seeded = mets[s.seeds.length];
+        s.seeds.push(seeded.key);
+        say(s, 'host', `A circulating cell has lodged in the ${seeded.name.toLowerCase()}. ${seeded.dx}.`, seeded.bio);
+        emr(s, 'note', `${seeded.dx} \u2014 new focus at the ${seeded.name.toLowerCase()}, presumed haematogenous from the ${String(sc.zones[2]).toLowerCase()}.`, '');
+      }
+    }
 
     // active abilities run on real seconds
     for (const k in s.ab) { if (s.ab[k].t > 0) s.ab[k].t = Math.max(0, s.ab[k].t - dt); if (s.ab[k].cd > 0) s.ab[k].cd = Math.max(0, s.ab[k].cd - dt); }
@@ -555,13 +635,14 @@
 
     const crowded = s.pop >= 7;
     const dmg = Math.max(0, s.pop - 5) * 3.5 * (has(s, 'toxin') ? 1.6 : 1) * (has(s, 'qs') && crowded ? 1.5 : 1)
-      * mixLayer(s.fr, 'dmg') * (1 + 0.6 * (env.push || 0)) * (1 + 0.8 * bursting);
+      * mixLayer(s.fr, 'dmg') * (1 + 0.6 * (env.push || 0)) * (1 + 0.8 * bursting)
+      * (1 + seedSum(s, 'dmg'));
     const sepsis = s.fr[2] > 0.3 && org.gram === '-' ? 3.2 : 0;
     const nephro = s.drugs.includes('colistin') ? 3 : 0;
     // what you destroy locally accumulates as a lesion; the patient falls ill from the lesion,
     // not from the colony directly, so there is a visible lag between invading and illness
     s.lesion = clamp(s.lesion + (dmg - 1.6) * f, 0, 100);
-    const systemic = s.lesion * 0.3 + sepsis;
+    const systemic = s.lesion * 0.3 + sepsis + seedSum(s, 'kill');
     const regen = 5 * (0.35 + 0.65 * (s.health / 100));
     s.harm = systemic + nephro - regen;          // net: what the host-health readout is doing
     s.health = clamp(s.health - s.harm * f, 0, 100);
@@ -571,7 +652,7 @@
     const symptomatic = 0.3 + 1.1 * clamp((100 - s.health) / 100, 0, 1) + 0.9 * clamp(s.lesion / 100, 0, 1);
     if (s.pop > 5.2) s.trans = Math.min(100, s.trans + (s.pop - 5.2) * org.trans
       * (1 + (has(s, 'toxin') ? 0.5 : 0) + (has(s, 'adhesin') ? 0.3 : 0)) * (has(s, 'biofilm') ? 0.5 : 1)
-      * mixLayer(s.fr, 'shed') * symptomatic * 9.2 * f);
+      * (mixLayer(s.fr, 'shed') + 0.26 * seedSum(s, 'shed')) * symptomatic * 9.2 * f);
 
     s.dna += Math.max(3, (s.pop - 3) * 1.7) * (1 + bursting) * f;
     if (!s.draft && s.dna >= s.dnaNeed) s.draft = draftCards(s);
@@ -588,7 +669,7 @@
       if (band) emr(s, 'vital', note, band === 1 ? 'Fever is the host\'s doing, not yours: pyrogenic cytokines reset the hypothalamic set point. It is also the signal that brings the doctor.' : '');
     }
 
-    if (before.deepest < 2 && s.deepest === 2) say(s, 'host', 'You have reached the bloodstream.', 'Bacteraemia is usually a dead end for the pathogen: blood sheds almost nothing to the next host, and sepsis can kill this one. Most invasive disease is an accident of overgrowth.');
+    if (before.deepest < 2 && s.deepest === 2) say(s, 'host', 'You have reached the bloodstream. Hold here and a cell will lodge somewhere distant.', 'The blood itself sheds nothing to the next host and sepsis can kill this one, so bacteraemia looks like a dead end. What it buys you is distance: a few circulating cells survive the spleen and the liver, lodge in a distant organ and start a second focus there. The one you came from does not move — metastatic infection adds sites, it does not relocate.');
     if (s.t >= 4 * DAY && !s.saidAb) { s.saidAb = true; say(s, 'immune', 'Day 4: antibodies arrive, and the classical pathway switches on with them.', 'Antibody takes days because rare B-cell clones must be found and expanded. It then does two jobs at once: it opsonises you directly, and its clustered tails let C1q dock and fire complement from the top of any capsule.'); }
     if (org.gram === '-' && s.mac > 0.25 && !has(s, 'oag') && rand(s) < 0.12 * f) say(s, 'immune', 'Membrane attack complexes are drilling through your outer membrane.', 'C5b-9 assembles a ring that punches through a lipid bilayer. Gram-negatives have an exposed outer membrane and pop; Gram-positives keep theirs under thick peptidoglycan, so they have to be eaten instead.');
     if (before.pop < 6 && s.pop >= 6 && s.deepest === 0) say(s, 'grow', 'A million cells on the surface. Enough to force the barrier, if you press on it.', '');
@@ -603,16 +684,20 @@
     }
     if (s.over) say(s, s.over.win ? 'win' : 'lose', s.over.title + '. ' + s.over.text, '');
 
-    return { growth, innateKill, macKill, adaptKill, drugKill, wash, dmg, c5a, wave, shield, bursting };
+    return { growth, innateKill, macKill, adaptKill, drugKill, wash, dmg, c5a, wave, shield, bursting, seed: seeded };
   }
 
   // What did the killing, and what would have answered it.
   function postmortem(s) {
     const org = ORGS[s.org], t = s.toll;
     if (!s.over) return null;
+    const mets = seedsOf(s);
+    const spread = mets.length
+      ? ` You seeded ${mets.length === 1 ? 'one distant focus' : mets.length + ' distant foci'} from the bloodstream: ${mets.map(m => m.dx.toLowerCase()).join(' and ')}. The focus you started in never moved — metastatic infection adds sites, it does not relocate.`
+      : '';
     if (s.over.kind === 'dead') return {
       cause: 'You killed the patient',
-      text: `You took them from well to dead in ${day(s)} days${s.deepest === 2 ? ', with endotoxin loose in the blood' : ', all of it from the tissue'}, and you were only ${Math.round(s.trans)}% of the way to a new host. Virulence that outruns transmission is an evolutionary dead end — the strain dies with the person.`
+      text: `You took them from well to dead in ${day(s)} days${s.deepest === 2 ? ', with endotoxin loose in the blood' : ', all of it from the tissue'}, and you were only ${Math.round(s.trans)}% of the way to a new host. Virulence that outruns transmission is an evolutionary dead end — the strain dies with the person.` + spread
     };
     const rows = [
       ['neutrophils', t.innate, 'Phagocytes did most of the killing, and C3b is the handle they grip. A capsule buries it, factor H switches it off, and a leukocidin kills the cell that comes for you.'],
@@ -625,8 +710,8 @@
     if (total < 0.05) return null;                       // nothing has happened to you yet
     const top = rows[0], pct = Math.round(top[1] / total * 100);
     return s.over.win
-      ? { cause: `${pct}% of everything you lost, you lost to ${top[0]} — and you outgrew it anyway`, text: top[2] }
-      : { cause: `Lost mostly to ${top[0]} (${pct}% of your losses)`, text: top[2] };
+      ? { cause: `${pct}% of everything you lost, you lost to ${top[0]} — and you outgrew it anyway`, text: top[2] + spread }
+      : { cause: `Lost mostly to ${top[0]} (${pct}% of your losses)`, text: top[2] + spread };
   }
 
   function resemblance(s) {
@@ -641,7 +726,7 @@
 
   G.RogueFlora = {
     ORGS, DRUGS, TRAITS, ANTIGEN_COST, DAY, LIMIT, LAYER,
-    ABIL, BLOOD_POP, traitFor, canEvolve, locked, efficacy, fitness, capOf, stamp, postmortem,
+    ABIL, BLOOD_POP, METS, seedsOf, seedSum, traitFor, canEvolve, locked, efficacy, fitness, capOf, stamp, postmortem,
     newGame, tick, buy, switchAntigens, geneOffer, takeGene, resemblance, day,
     abilityReady, useAbility, draftCards, draftPick, draftReroll, draftSkip
   };

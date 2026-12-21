@@ -29,7 +29,8 @@
     box-shadow:0 1px 0 rgba(255,255,255,.04) inset;position:relative;z-index:6}
   #brand{font:800 17px/1 Sora,sans-serif;letter-spacing:.14em;flex:0 0 auto;
     background:linear-gradient(90deg,var(--bug2),var(--bug));-webkit-background-clip:text;background-clip:text;color:transparent}
-  #stats{display:flex;gap:22px;flex:1 1 auto;justify-content:center;flex-wrap:nowrap;overflow:hidden}
+  #stats{display:flex;gap:clamp(8px,1.15vw,20px);flex:1 1 auto;justify-content:center;flex-wrap:nowrap;overflow:hidden;min-width:0}
+  .st{min-width:0}
   .st{min-width:0}
   .st span{display:block;font:600 9.5px/1 Inter,sans-serif;letter-spacing:.17em;color:var(--dim);text-transform:uppercase;white-space:nowrap}
   .st b{display:block;font:500 17px/1.25 var(--mono);white-space:nowrap}
@@ -163,6 +164,10 @@
     .st.opt{display:none}
   }
   @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#err{display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:min(560px,86%);
+  padding:16px 20px;border-radius:12px;background:rgba(26,2,10,.94);border:1px solid var(--blood2);
+  color:#ffd9e2;font:600 13px/1.5 Inter,sans-serif;text-align:center;z-index:40}
+#err.on{display:block}
 </style>
 </head>
 <body>
@@ -181,6 +186,7 @@
 
 <main id="stage">
   <canvas id="scene"></canvas>
+  <div id="err"></div>
   <div id="abil" hidden></div>
 </main>
 

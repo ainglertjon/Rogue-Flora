@@ -49,18 +49,33 @@ them start with flora that were already on the person, given a breach or a devic
 - **Force the barrier.** On an open surface nothing attacks you, because complement and
   neutrophils are *inside* the tissue. But the surface has almost no room and flow washes you
   off. Build numbers, lean on the lining, and the hole you open is where you come and go.
-- **Shuttle.** Tissue has food, room and the entire immune system. The blood is bigger still,
-  sheds nothing and kills the patient. Transmission needs both: cells on the surface *and* a
-  patient ill enough to cough, drain or leak. Getting ill is what you do in the tissue.
+- **Shuttle.** Tissue has food, room and the entire immune system. Transmission needs both:
+  cells on the surface *and* a patient ill enough to cough, drain or leak. Getting ill is what
+  you do in the tissue.
 - **Destroy tissue, then wait.** Crowding in the tissue destroys it, and the lesion is what
   makes the patient ill — not the colony itself. So the **Tissue damage** meter moves long
   before **Host health** does. That lag is the point: you can be at 10⁷ cells with a patient
   who still looks well, which is roughly how an abscess behaves.
-- **Open a vessel.** Past about 10⁶·⁸ cells a vessel wall will give, and the scene says so.
-  The blood is the biggest space in the game and sheds nothing, so bacteraemia is a tool with
-  a bill attached — for a Gram-negative, endotoxin starts killing the host outright. It is also
-  **transport**: in the vessel you travel sideways roughly seven times faster than you can crawl
-  through tissue, which is how you reach fresh ground once a region is spent.
+- **Open a vessel, and seed.** Past about 10⁶·⁸ cells a vessel wall will give. Getting into
+  the blood does not *move* you — it scatters you. Almost every circulating cell is cleared,
+  but one lodges somewhere distant and starts a **second focus** there, while the focus you
+  came from carries on growing. The blood also sheds nothing to the next host, and for a
+  Gram-negative endotoxin starts killing the patient outright, so bacteraemia is a tool with a
+  bill attached.
+- **Metastatic foci.** Each organism seeds the places it really seeds, named on the board with
+  its real diagnosis: *S. aureus* into vertebral bone and the aortic valve (osteomyelitis,
+  endocarditis), *S. epidermidis* onto the catheter tip and a prosthetic valve, *E. coli* up to
+  the renal pelvis and into the portal liver, *P. aeruginosa* into dermal vessels and the
+  alveolar bed (ecthyma gangrenosum, haematogenous pneumonia), *S. pneumoniae* into the meninges
+  and the middle ear. Every focus adds room to grow and destroys its own tissue; some of them
+  kill fast (a valve, the meninges) and only a few reach the outside world and shed at all (the
+  lung, the kidney, the ear). **Click** a focus, or press `F`, to take the reins there — the
+  one you leave goes on growing without you. A simulated player that uses the blood this way
+  wins 52% of the time against 47% for one that never leaves the tissue, a little faster, and
+  occasionally kills the patient doing it.
+- **Blood cultures.** The moment cells are circulating the LIS draws two sets, and the bottle
+  flags positive about half a day later with a Gram stain off the direct smear — hours before
+  the organism is named. That is what turns a wound infection into a different illness.
 - **Three abilities**, on cooldown: `1` biofilm shield, `2` switch antigens, `3` burst divide.
 - **Mutation draft.** Each time the DNA meter fills the game pauses and offers three real
   mutations from that organism's own biology, with the fitness cost stated. Reroll for 5 DNA.
@@ -123,7 +138,12 @@ scripted opponent that shuttles, shields and drafts sensibly.
 | Wound / *S. epidermidis* | 50% | Catheter / *P. aeruginosa* | 35% |
 | Cold / *S. pneumoniae* | 48% | Catheter / *E. coli* | 33% |
 
-Overall 47%, mean run length 226 seconds. The Gram-negatives are harder for real reasons —
+Overall 47%, mean run length 226 seconds. A second sweep in which the same opponent dips into
+the circulation to seed metastatic foci wins 52% over 207 seconds, and loses a handful of games
+to killing the patient — so the blood is a real line of play, slightly better and slightly
+riskier, rather than either a trap or a shortcut.
+
+The Gram-negatives are harder for real reasons —
 flow washes them off, the membrane attack complex can actually lyse them, and endotoxin kills
 the patient they need alive. Losing is legible: the scene plays the ending out before the card
 appears, and the card names which of the five things that were killing you did the most of it.

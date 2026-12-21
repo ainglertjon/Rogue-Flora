@@ -155,7 +155,8 @@
       ['Population', fmt(S.pop), (S.pop / 10) * 100, 'var(--bug)', ''],
       ['Transmission', Math.round(S.trans) + '%', S.trans, 'var(--gold)', ''],
       ['Tissue damage', Math.round(S.lesion || 0) + '%', S.lesion || 0, 'var(--necro)', ''],
-      ['Host health', Math.round(S.health) + '%' + (S.harm > 0.5 ? '  \u2193' + S.harm.toFixed(1) + '/day' : ''),
+    ...(foci.filter(f => !f.gone).length > 1 ? [['Foci', String(foci.filter(f => !f.gone).length), Math.min(100, foci.filter(f => !f.gone).length * 34), 'var(--gold)', '']] : []),
+      ['Host health', Math.round(S.health) + '%' + (S.harm > 0.5 ? ' \u2193' + S.harm.toFixed(1) + '/d' : ''),
         S.health, S.harm > 0.5 ? 'var(--blood)' : 'var(--neut)', ''],
       ['DNA', Math.floor(S.dna) + ' / ' + S.dnaNeed, (S.dna / S.dnaNeed) * 100, 'var(--drug2)', 'opt'],
       ['Day', C.day(S) + ' / ' + C.LIMIT, (S.t / (C.LIMIT * C.DAY)) * 100, 'var(--c3)', 'opt']
@@ -279,9 +280,15 @@
   let WW = 0, camX = 0, camT = 0, barTop = 1e9;
   const visible = (x, pad) => x > camX - (pad || 80) && x < camX + W + (pad || 80);
   let bugs = [], clumps = [], neuts = [], abs = [], dnas = [], nets = [], pus = [], waves = [],
-    frags = [], rings = [], floats = [], cells = [], rbc = [], motes = [], fibres = [];
+    frags = [], rings = [], floats = [], cells = [], rbc = [], motes = [], fibres = [], seedFx = [];
+  // Every focus of infection on the board. foci[0] is the one you started in; the rest
+  // were seeded from the bloodstream and go on growing wherever they landed.
+  let foci = [], active = 0;
   let rally = { x: 0, y: 0 }, drag = false, vOpen = 0, hole = null, holeOpen = 0, shake = 0, flash = 0;
+  const focOf = b => foci[b.f] || foci[0] || { r: rally };
+  const ralOf = b => focOf(b).r;
   let cols = [], coach = '', coachA = 0, coachKey = '', overT = 0, turn = 0, harmT = 0;
+  let camLock = 0, camLockX = 0;                           // the camera goes to watch a seeding
   let spent = 0, spentT = 0, spentSaid = 0, necroSaid = false;
   const Z = { lin0: 0.155, lin1: 0.315, ves: 0.745 };
   const yL0 = () => H * Z.lin0, yL1 = () => H * Z.lin1, yV = () => H * Z.ves;
@@ -314,23 +321,25 @@
   }
   new ResizeObserver(size).observe(cv);
 
-  function newBug(mom) {
+  function newBug(mom, fi) {
+    const f = mom ? mom.f : (fi === undefined ? 0 : fi);
+    const rl = (foci[f] || { r: { x: WW / 2, y: yL0() * .55 } }).r;
     const b = {
-      x: mom ? mom.x : WW / 2 + R(-40, 40), y: mom ? mom.y : yL0() * R(.35, .8),
+      x: mom ? mom.x : rl.x + R(-40, 40), y: mom ? mom.y : rl.y + R(-26, 26),
       a: mom ? mom.a + (ORG.shape === 'cluster' ? 1.5708 : R(-.5, .5)) : R(0, TAU),
       st: 'live', t: 0, born: mom ? 0 : 1, mom: mom || null, c3: 0, ab: 0, idx: 0, clump: null,
-      wob: R(0, TAU), ph: R(0, TAU), sq: 0, by: null
+      wob: R(0, TAU), ph: R(0, TAU), sq: 0, by: null, f: f
     };
     if (ORG.shape === 'cluster') {
       // a full clump does not grow wider: the next cell starts a new one, beside the rally point
-      let cl = clumps.find(c => c.n < c.cap && Math.hypot(c.x - rally.x, c.y - rally.y) < 190 * SC);
+      let cl = clumps.find(c => c.f === f && c.n < c.cap && Math.hypot(c.x - rl.x, c.y - rl.y) < 190 * SC);
       if (!cl) {
-        let x = rally.x + R(-120, 120) * SC, y = rally.y + R(-70, 70) * SC;
+        let x = rl.x + R(-120, 120) * SC, y = rl.y + R(-70, 70) * SC;
         for (let tries = 0; tries < 8; tries++) {
           if (!clumps.some(c => Math.hypot(c.x - x, c.y - y) < 46 * SC)) break;
-          x = rally.x + R(-150, 150) * SC; y = rally.y + R(-90, 90) * SC;
+          x = rl.x + R(-150, 150) * SC; y = rl.y + R(-90, 90) * SC;
         }
-        cl = { x: clamp(x, 20, Math.max(20, WW - 20)), y: clamp(y, 12, Math.max(12, H - 12)), n: 0, cap: Math.round(3 + Math.pow(Math.random(), 1.6) * 19) };
+        cl = { f: f, x: clamp(x, 20, Math.max(20, WW - 20)), y: clamp(y, 12, Math.max(12, H - 12)), n: 0, cap: Math.round(3 + Math.pow(Math.random(), 1.6) * 19) };
         clumps.push(cl);
       }
       b.clump = cl; b.idx = cl.n++;
@@ -346,6 +355,37 @@
     if (floats.length > 2) floats.shift();
     floats.push({ txt, x, y, kind, tone: tone || 'good', life: 1.5 });
   }
+  // One cell leaves in the blood and lodges somewhere far away. The focus it came
+  // from does not move: this is seeding, not migration.
+  function seedFocus(m) {
+    const names = SCEN.spread || SCEN.zones, nreg = Math.max(1, names.length), band = WW / nreg;
+    const home = Math.floor(clamp(foci[0].r.x, 0, WW - 1) / band);
+    const used = foci.filter(f => !f.gone).map(f => Math.floor(clamp(f.px, 0, WW - 1) / band));
+    let reg = -1, bd = -1;
+    for (let i = 0; i < nreg; i++) {
+      if (used.includes(i)) continue;
+      const d = Math.abs(i - home) + (i > home ? 0.5 : 0);      // downstream for preference
+      if (d > bd) { bd = d; reg = i; }
+    }
+    if (reg < 0) reg = (home + 2) % nreg;
+    const px = (reg + .5) * band;
+    const src = centreOf(active);
+    seedFx.push({ x0: src.x, x1: px, y: yV() + (H - yV()) * .45, p: 0, m, reg, px });
+    Snd.breach(); shake = Math.max(shake, .7);
+    say('CARRIED AWAY IN THE BLOOD', clamp(src.x, 40, WW - 40), yV() - 20 * SC, 'stage');
+  }
+  function landSeed(fx) {
+    if (!S || S.over) return;
+    const m = fx.m, l1 = yL1(), v = yV();
+    const f = { id: foci.length, key: m.key, name: m.name, organ: m.organ, dx: m.dx, met: m, px: fx.px, born: 0, empty: 0,
+      r: { x: fx.px, y: l1 + (v - l1) * .46 } };
+    foci.push(f);
+    for (let i = 0; i < 5; i++) bugs.push(newBug(null, f.id));
+    shake = 1; flash = .7; Snd.breach();
+    camLockX = fx.px; camLock = 2.6; renderHud();
+    say('NEW FOCUS \u00b7 ' + String(m.organ || m.name).toUpperCase() + ' \u00b7 CLICK TO STEER IT', fx.px, f.r.y - 66 * SC, 'stage');
+    burst(fx.px, f.r.y, COL.bugHi, 16, 3.2);
+  }
   function burst(x, y, c, n, sp) {
     for (let i = 0; i < n; i++) { const a = R(0, TAU), v = R(.4, sp || 2.6); frags.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, c }); }
     if (frags.length > 300) frags.splice(0, frags.length - 300);
@@ -353,28 +393,54 @@
 
   function resetScene() {
     bugs = []; clumps = []; neuts = []; abs = []; dnas = []; nets = []; pus = []; waves = [];
-    frags = []; rings = []; floats = []; vOpen = 0; hole = null; holeOpen = 0; shake = 0; flash = 0;
+    broke = ''; try { const el = $('err'); if (el) el.classList.remove('on'); } catch (x) { }
+    frags = []; rings = []; floats = []; seedFx = []; vOpen = 0; hole = null; holeOpen = 0; shake = 0; flash = 0;
     rally.x = 0;
     size();
     for (const c of cells) c.d = 0;
-    rally.x = WW / 2; rally.y = yL0() * 0.55;
+    rally = { x: WW / 2, y: yL0() * 0.55 };
+    foci = [{ id: 0, key: 'primary', name: String(SCEN.zones[0]), organ: '', dx: '', r: rally, born: 0, px: WW / 2 }];
+    active = 0;
     camX = clamp(rally.x - W / 2, 0, Math.max(0, WW - W));
-    spent = 0; spentT = 0; spentSaid = -99; necroSaid = false; camT = 0; overT = 0;
-    for (let i = 0; i < 6; i++) bugs.push(newBug(null));
+    spent = 0; spentT = 0; spentSaid = -99; necroSaid = false; camT = 0; overT = 0; camLock = 0;
+    for (let i = 0; i < 6; i++) bugs.push(newBug(null, 0));
   }
 
   /* ======================= input ======================= */
-  function at(e) {
+  function at(e, pick) {
     const r = cv.getBoundingClientRect(), t = e.touches ? e.touches[0] : e;
-    rally.x = clamp(t.clientX - r.left + camX, 6, WW - 6); rally.y = clamp(t.clientY - r.top, 6, H - 6);
+    const wx = clamp(t.clientX - r.left + camX, 6, WW - 6), wy = clamp(t.clientY - r.top, 6, H - 6);
+    // a click near another focus takes the reins there; the one you left keeps growing
+    if (pick && foci.length > 1) {
+      let best = active, bd = 1e9;
+      for (let i = 0; i < foci.length; i++) {
+        if (foci[i].gone) continue;
+        const c = centreOf(i), d = Math.hypot(c.x - wx, (c.y - wy) * .55);
+        if (d < bd) { bd = d; best = i; }
+      }
+      if (best !== active) {
+        active = best; rally = foci[active].r;
+        say('NOW STEERING \u00b7 ' + String(foci[active].name).toUpperCase(), centreOf(active).x, clamp(centreOf(active).y - 64 * SC, 40, H - 150), 'switch');
+      }
+    }
+    const rl = (foci[active] || { r: rally }).r;
+    rl.x = wx; rl.y = wy; rally = rl;
   }
-  cv.addEventListener('pointerdown', e => { drag = true; at(e); try { cv.setPointerCapture(e.pointerId); } catch (x) { } Snd.boot(); });
+  cv.addEventListener('pointerdown', e => { drag = true; at(e, true); try { cv.setPointerCapture(e.pointerId); } catch (x) { } Snd.boot(); });
   cv.addEventListener('pointermove', e => { if (drag || e.pointerType === 'mouse') at(e); });
   addEventListener('pointerup', () => { drag = false; });
-  cv.addEventListener('touchmove', e => { at(e); e.preventDefault(); }, { passive: false });
+  cv.addEventListener('touchmove', e => { at(e, false); e.preventDefault(); }, { passive: false });
   addEventListener('keydown', e => {
     if (/INPUT|TEXTAREA/.test(e.target.tagName)) return;
     const k = e.key.toLowerCase(); keys[k] = true;
+    if (k === 'f' && foci.filter(x => !x.gone).length > 1 && S && !S.over) {   // not Tab: that belongs to the keyboard user
+      e.preventDefault();
+      do { active = (active + 1) % foci.length; } while (foci[active].gone && active !== 0);
+      rally = foci[active].r;
+      const c = centreOf(active);
+      say('NOW STEERING \u00b7 ' + String(foci[active].name).toUpperCase(), c.x, clamp(c.y - 64 * SC, 40, H - 150), 'switch');
+      return;
+    }
     if (k === '1' || k === '2' || k === '3') { e.preventDefault(); ability(['shield', 'antigen', 'burst'][+k - 1]); }
     else if (k === 'p' || k === ' ') { e.preventDefault(); togglePause(); }
     else if (k === 'l') openLab(!$('lab').classList.contains('on'));
@@ -399,20 +465,30 @@
   /* ======================= movement ======================= */
   function route(b) {
     const l0 = yL0(), l1 = yL1(), v = yV();
-    const bl = layerAt(b.y), al = layerAt(rally.y);
+    const rl = ralOf(b);
+    const bl = layerAt(b.y), al = layerAt(rl.y);
     const open = holeOpen >= 1 && hole !== null;
-    const hx = hole === null ? rally.x : hole;
+    const hx = hole === null ? rl.x : hole;
     if (bl === 0 && al > 0) {
       if (open) return Math.abs(b.x - hx) > 26 * SC ? { x: hx, y: l0 - 8 * SC } : { x: hx, y: l1 + 14 * SC };
-      return { x: rally.x, y: l0 - 6 * SC };               // press on the barrier instead
+      return { x: rl.x, y: l0 - 6 * SC };                  // press on the barrier instead
     }
     if (bl > 0 && al === 0) {
       if (open) return b.y > l1 + 6 ? { x: hx, y: l1 + 8 * SC } : { x: hx, y: l0 - 10 * SC };
-      return { x: rally.x, y: l1 + 10 * SC };
+      return { x: rl.x, y: l1 + 10 * SC };
     }
-    if (bl === 1 && al === 2 && vOpen < 1) return { x: rally.x, y: v - 8 * SC };
-    if (bl === 2 && al < 2 && vOpen < 1) return { x: rally.x, y: v + 8 * SC };
-    return { x: rally.x, y: rally.y };
+    if (bl === 1 && al === 2 && vOpen < 1) return { x: rl.x, y: v - 8 * SC };
+    if (bl === 2 && al < 2 && vOpen < 1) return { x: rl.x, y: v + 8 * SC };
+    return { x: rl.x, y: rl.y };
+  }
+
+  // how many of the living cells belong to each focus, and how many should
+  const focCounts = () => { const c = foci.map(() => 0); for (const b of bugs) if (live(b)) c[b.f] = (c[b.f] || 0) + 1; return c; };
+  const focWeights = () => foci.map(f => f.gone ? 0 : (f.met ? 0.45 + f.met.room : 1));
+  function centreOf(fi) {
+    let x = 0, y = 0, n = 0;
+    for (const b of bugs) if (live(b) && b.f === fi) { x += b.x; y += b.y; n++; }
+    return n ? { x: x / n, y: y / n, n } : { x: (foci[fi] || foci[0]).r.x, y: (foci[fi] || foci[0]).r.y, n: 0 };
   }
 
   function update(dt) {
@@ -422,33 +498,44 @@
 
     const want = S.pop <= 0 ? 0 : Math.round(clamp((S.pop - 3.1) * 17, 3, 130));
     const alive = bugs.filter(live);
+    // the colony is shared out between the foci, so each one grows where it stands
+    const cnts = focCounts(), wts = focWeights(), wsum = wts.reduce((a, x) => a + x, 0) || 1;
+    let grF = 0, grGap = -1e9, shF = 0, shGap = -1e9;
+    for (let i = 0; i < foci.length; i++) {
+      const tgt = want * wts[i] / wsum, gap = tgt - cnts[i];
+      if (gap > grGap && (cnts[i] > 0 || i === 0)) { grGap = gap; grF = i; }
+      if (-gap > shGap && cnts[i] > 0) { shGap = -gap; shF = i; }
+    }
+    const grR = (foci[grF] || foci[0]).r, shR = (foci[shF] || foci[0]).r;
     if (alive.length < want && alive.length) {
       let mom = null, best = 1e9;
-      for (const b of alive) { if (b.born < 1) continue; const d = Math.hypot(b.x - rally.x, b.y - rally.y); if (d < best) { best = d; mom = b; } }
-      const src = motile ? alive[Math.floor(Math.random() * alive.length)] : mom;
+      for (const b of alive) { if (b.born < 1 || b.f !== grF) continue; const d = Math.hypot(b.x - grR.x, b.y - grR.y); if (d < best) { best = d; mom = b; } }
+      const pool = alive.filter(b => b.f === grF);
+      const src = motile ? (pool.length ? pool[Math.floor(Math.random() * pool.length)] : null) : mom;
       if (src) {
         const kid = newBug(src); src.sq = 1;
-        if (!motile && mom) { const an = Math.atan2(rally.y - mom.y, rally.x - mom.x) + R(-.8, .8); kid.x = mom.x + Math.cos(an) * 10 * SC; kid.y = mom.y + Math.sin(an) * 10 * SC; }
+        if (!motile && mom) { const an = Math.atan2(grR.y - mom.y, grR.x - mom.x) + R(-.8, .8); kid.x = mom.x + Math.cos(an) * 10 * SC; kid.y = mom.y + Math.sin(an) * 10 * SC; }
         bugs.push(kid);
         if (Math.random() < .3) Snd.divide();
       }
     } else if (alive.length > want + 1) {
       let far = null, fd = -1;
-      for (const b of alive) { const d = Math.hypot(b.x - rally.x, b.y - rally.y); if (d > fd) { fd = d; far = b; } }
+      for (const b of alive) { if (b.f !== shF) continue; const d = Math.hypot(b.x - shR.x, b.y - shR.y); if (d > fd) { fd = d; far = b; } }
+      if (!far) for (const b of alive) { const d = Math.hypot(b.x - shR.x, b.y - shR.y); if (d > fd) { fd = d; far = b; } }
       if (far) {
         if (S.over && S.over.kind === 'cleared') { far.st = 'lyse'; far.t = 0; burst(far.x, far.y, COL.bugHi, 5, 2.2); if (Math.random() < .5) Snd.lyse(); }
         else { far.st = 'fade'; far.t = 0; }
       }
     } else if (!motile && alive.length > 5 && !S.over) {
       // non-motile organisms travel the only way they can: dying behind and growing ahead
-      const cc = centre();
-      if (Math.hypot(cc.x - rally.x, cc.y - rally.y) > 60 * SC) {
+      const cc = centreOf(active), ar = (foci[active] || foci[0]).r;
+      if (Math.hypot(cc.x - ar.x, cc.y - ar.y) > 60 * SC) {
         turn += dt * 9;
         while (turn >= 1) {
           turn -= 1;
           let far = null, fd = -1;
-          for (const b of bugs) if (live(b) && b.born >= 1) { const d = Math.hypot(b.x - rally.x, b.y - rally.y); if (d > fd) { fd = d; far = b; } }
-          const near = bugs.find(b => live(b) && b.born >= 1);
+          for (const b of bugs) if (live(b) && b.born >= 1 && b.f === active) { const d = Math.hypot(b.x - ar.x, b.y - ar.y); if (d > fd) { fd = d; far = b; } }
+          const near = bugs.find(b => live(b) && b.born >= 1 && b.f === active);
           if (far && near) { far.st = 'fade'; far.t = 0; bugs.push(newBug(near)); }
         }
       } else turn = 0;
@@ -469,9 +556,11 @@
 
     let press = 0, pressX = 0, vPress = 0, iron = 0;
     const cnt = [0, 0, 0];
-    const cc0 = centre(), nearCells = [];                    // only the tissue the colony can reach
+    const hubs = foci.map((f, i) => centreOf(i));            // only the tissue some focus can reach
+    const nearCells = [];
     for (const c of cells)
-      if (Math.abs(c.x - cc0.x) < 320 * SC && Math.abs(c.y - cc0.y) < 260 * SC) nearCells.push(c);
+      for (const h of hubs)
+        if (Math.abs(c.x - h.x) < 320 * SC && Math.abs(c.y - h.y) < 260 * SC) { nearCells.push(c); break; }
     for (let i = bugs.length - 1; i >= 0; i--) {
       const b = bugs[i]; b.t += dt * 60; b.wob += dt * 2.6; b.ph += dt * 1.7;
       b.sq = Math.max(0, b.sq - dt * 3.4);
@@ -508,13 +597,36 @@
       b.x = clamp(b.x, 5, WW - 5); b.y = clamp(b.y, 5, H - 5);
 
       const L = layerAt(b.y); cnt[L]++;
-      if (L === 0 && rally.y > l0 && b.y > l0 - 20 * SC) { press++; pressX += b.x; }
+      const brl = ralOf(b);
+      if (L === 0 && brl.y > l0 && b.y > l0 - 20 * SC) { press++; pressX += b.x; }
       if (L === 1) { for (const c of nearCells) if (c.d < 1 && Math.abs(c.x - b.x) < c.r && Math.abs(c.y - b.y) < c.r * c.k) { iron++; c.d = Math.min(1, c.d + dt * (has('toxin') ? .34 : .16)); break; } }
-      if (L === 1 && rally.y > v && b.y > v - 22 * SC) vPress++;
+      if (L === 1 && brl.y > v && b.y > v - 22 * SC) vPress++;
       if (S.mac > .14 && L > 0 && Math.random() < dt * .3 * S.mac) { b.st = 'mac'; b.t = 0; rings.push({ x: b.x, y: b.y, r: 2, k: 'mac' }); }
     }
     const n = Math.max(1, cnt[0] + cnt[1] + cnt[2]);
     const fr = [cnt[0] / n, cnt[1] / n, cnt[2] / n];
+
+    if (!S.over) {
+      const cnt2 = focCounts();
+      for (let i = 1; i < foci.length; i++) {
+        const f = foci[i];
+        if (f.gone) continue;
+        f.born += dt;
+        f.empty = cnt2[i] ? 0 : f.empty + dt;
+        if (f.born > 4 && f.empty > 3) {
+          f.gone = true;
+          const at = S.seeds.indexOf(f.key); if (at >= 0) S.seeds.splice(at, 1);
+          if (active === i) { active = 0; rally = foci[0].r; }
+          say('FOCUS CLEARED \u00b7 ' + String(f.organ || f.name).toUpperCase(), f.px, f.r.y - 50 * SC, 'stage', 'bad');
+          renderHud();
+        }
+      }
+    }
+    for (let i = seedFx.length - 1; i >= 0; i--) {
+      const fx = seedFx[i];
+      fx.p += dt / .85;
+      if (fx.p >= 1) { seedFx.splice(i, 1); landSeed(fx); }
+    }
 
     // forcing the barrier open
     const push = clamp(press / Math.max(4, n * .32), 0, 1);
@@ -536,7 +648,7 @@
     // neutrophils: out of the vessel, up the C5a gradient
     const wantN = Math.round(S.innate * 13);
     const liveN = neuts.filter(x => x.st !== 'dying').length;
-    if (liveN < wantN) neuts.push({ x: clamp(centre().x + R(-.55, .55) * W, 20, WW - 20), y: v + 18, st: 'exit', tgt: null, ate: 0, t: 0, cool: R(0, 40), wob: R(0, TAU), ruf: R(0, TAU), face: 0 });
+    if (liveN < wantN) neuts.push({ x: clamp(centreOf(pickFoc()).x + R(-.4, .4) * W, 20, WW - 20), y: v + 18, st: 'exit', tgt: null, ate: 0, t: 0, cool: R(0, 40), wob: R(0, TAU), ruf: R(0, TAU), face: 0 });
     let over = liveN - wantN;
     for (const x of neuts) if (over > 0 && x.st === 'seek') { x.st = 'dying'; x.t = 0; over--; }
     const shielded = S.ab.shield.t > 0 || has('biofilm');
@@ -588,7 +700,7 @@
     const wantA = Math.round(S.adaptive * 17);
     let liveA = 0;
     for (const a of abs) if (!a.gone) liveA++;
-    while (liveA < wantA) { abs.push({ x: clamp(centre().x + R(-.6, .6) * W, 10, WW - 10), y: R(v * .8, v), a: R(0, TAU), gone: 0, stuck: null }); liveA++; }
+    while (liveA < wantA) { abs.push({ x: clamp(centreOf(pickFoc()).x + R(-.45, .45) * W, 10, WW - 10), y: R(v * .8, v), a: R(0, TAU), gone: 0, stuck: null }); liveA++; }
     let overA = liveA - wantA;
     for (let i = abs.length - 1; i >= 0; i--) {
       const a = abs[i];
@@ -598,7 +710,9 @@
       if (a.stuck && live(a.stuck)) { a.x += (a.stuck.x - a.x) * clamp(dt * 3, 0, 1); a.y += (a.stuck.y - a.y) * clamp(dt * 3, 0, 1); a.a += dt * .4; }
       else {
         a.stuck = null; a.a += dt * .7;
-        const cc = centre(), dx = cc.x - a.x, dy = cc.y - a.y, dd = Math.hypot(dx, dy) || 1;
+        let cc = centre(), bd = 1e9;
+        for (let fi = 0; fi < foci.length; fi++) { const h = centreOf(fi); if (!h.n) continue; const d = Math.hypot(h.x - a.x, h.y - a.y); if (d < bd) { bd = d; cc = h; } }
+        const dx = cc.x - a.x, dy = cc.y - a.y, dd = Math.hypot(dx, dy) || 1;
         a.x += (dx / dd * 26 * SC + Math.sin(a.a) * 12 * SC) * dt;
         a.y += (dy / dd * 26 * SC + Math.cos(a.a * .8) * 9 * SC) * dt;
         a.y = clamp(a.y, l1 - 20 * SC, H - 10);
@@ -678,9 +792,17 @@
 
     // the window follows the colony through the body
     {
-      const cc = centre();
-      const want = clamp(cc.x * .62 + rally.x * .38 - W / 2, 0, Math.max(0, WW - W));
-      camX += (want - camX) * Math.min(1, dt * (reduced ? 6 : 2.4));
+      const cc = centreOf(active);
+      let want = clamp(cc.x * .62 + rally.x * .38 - W / 2, 0, Math.max(0, WW - W));
+      if (camLock > 0) camLock -= dt;
+      if (seedFx.length) {                                  // ride along with the cell in the blood
+        const fx = seedFx[0];
+        camLockX = fx.x0 + (fx.x1 - fx.x0) * fx.p;
+        want = clamp(camLockX - W / 2, 0, Math.max(0, WW - W));
+      } else if (camLock > 0) {
+        want = clamp(camLockX - W / 2, 0, Math.max(0, WW - W));
+      }
+      camX += (want - camX) * Math.min(1, dt * (reduced ? 6 : (seedFx.length || camLock > 0 ? 4.2 : 2.4)));
       camT += dt;
     }
 
@@ -897,8 +1019,12 @@
     const inside = S.fr ? S.fr[1] + S.fr[2] : 0;
     if (S.health > 88 && inside < .5 && S.trans < 99)
       return ['deep', 'A well patient sheds nothing. Go down into the tissue and make them ill.'];
+    if (S.fr && S.fr[2] > .05 && C.seedsOf(S).length < (C.METS[S.org] || []).length)
+      return ['seed', 'You are in the circulation. Hold here and a cell will lodge somewhere distant.'];
+    if (foci.filter(f => !f.gone).length > 1 && centreOf(active).n && focCounts()[active] < 4)
+      return ['tend', 'This focus is nearly gone. Click the other one to steer it instead.'];
     if (inside > .5 && spent > .62 && S.pop >= C.BLOOD_POP)
-      return ['ride', 'This ground is dead. Drop into the vessel \u2014 the blood will carry you somewhere fresh.'];
+      return ['ride', 'This ground is dead. Drop into the vessel and seed a second focus somewhere else.'];
     if (inside > .5 && spent > .62)
       return ['spent', 'This ground is dead and feeds nothing. Drag the colony sideways into fresh tissue.'];
     if (inside > .5 && (S.lesion || 0) < 3 && S.trans < 99)
@@ -911,9 +1037,19 @@
   }
 
   function centre() {
+    const c = centreOf(active);
+    if (c.n) return c;
     let x = 0, y = 0, n = 0;
     for (const b of bugs) if (live(b)) { x += b.x; y += b.y; n++; }
     return n ? { x: x / n, y: y / n } : { x: camX + W / 2, y: yL0() };
+  }
+  // an immune cell is recruited to one focus, chosen by how much is growing there
+  function pickFoc() {
+    const c = focCounts(), t = c.reduce((a, x) => a + x, 0);
+    if (!t) return active;
+    let r = Math.random() * t;
+    for (let i = 0; i < c.length; i++) { r -= c[i]; if (r <= 0) return i; }
+    return active;
   }
 
   function draw(t) {
@@ -958,7 +1094,10 @@
       ctx.restore();
       if (d > .25) haze(COL.necro, c.x, c.y, c.r * 1.4, d * .3);
     }
-    if (S.innate > .12) { const cc = centre(); haze(COL.neut, cc.x, cc.y, W * (.14 + S.innate * .26), .18 + S.innate * .2); }
+    if (S.innate > .12) for (let fi = 0; fi < foci.length; fi++) {
+      const h = centreOf(fi); if (!h.n) continue;
+      haze(COL.neut, h.x, h.y, W * (.12 + S.innate * .2), .16 + S.innate * .18);
+    }
     for (const u of pus) { ctx.fillStyle = rgba(COL.pus, .13); ctx.beginPath(); ctx.arc(u.x, u.y, u.r, 0, TAU); ctx.fill(); }
 
     {
@@ -973,6 +1112,7 @@
           ctx.setLineDash([]);
         }
         if (!visible(cx, band / 2 + 40)) continue;
+        if (foci.some(f => f.id && !f.gone && Math.floor(clamp(f.px, 0, WW - 1) / band) === i)) continue;  // the organ names it instead
         const ly = l1 + 54 * SC;
         ctx.font = `800 ${Math.round(23 * SC)}px Sora, sans-serif`;
         ctx.fillStyle = 'rgba(165,195,240,.26)';
@@ -984,6 +1124,36 @@
       ctx.textAlign = 'left';
     }
 
+
+    // every seeded focus: a branch off the vessel, up into the organ it landed in
+    for (let fi = 1; fi < foci.length; fi++) {
+      const f = foci[fi];
+      if (f.gone || !visible(f.px, 150)) continue;
+      const rx = 74 * SC, ry = 52 * SC, top = f.r.y + ry;
+      ctx.strokeStyle = rgba(COL.blood, .55); ctx.lineWidth = 7 * SC; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(f.px, v + 6 * SC);
+      ctx.bezierCurveTo(f.px, v - (v - top) * .45, f.px + 16 * SC, top + (v - top) * .45, f.px, top);
+      ctx.stroke();
+      ctx.strokeStyle = rgba(COL.bloodHi, .35); ctx.lineWidth = 1.8 * SC; ctx.stroke();
+      ctx.lineCap = 'butt';
+      haze(COL.blood, f.px, (v + top) / 2, 34 * SC, .22);
+      // the organ itself, named above and diagnosed below, clear of the colony inside it
+      ctx.save();
+      ctx.translate(f.px, f.r.y);
+      ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, TAU);
+      ctx.fillStyle = rgba(COL.necro, .07); ctx.fill();
+      ctx.strokeStyle = rgba(COL.necro, .45); ctx.lineWidth = 1.5 * SC; ctx.setLineDash([7 * SC, 5 * SC]);
+      ctx.stroke(); ctx.setLineDash([]);
+      ctx.textAlign = 'center';
+      ctx.font = `800 ${Math.round(12.5 * SC)}px Sora, sans-serif`;
+      ctx.fillStyle = rgba(COL.gold, .8);
+      ctx.fillText(String(f.organ || f.name).toUpperCase().split('').join('\u2009'), 0, -ry - 14 * SC);
+      ctx.font = `700 ${Math.round(9 * SC)}px Inter, sans-serif`;
+      ctx.fillStyle = rgba(COL.necro, .72);
+      ctx.fillText(String(f.dx || '').toUpperCase(), 0, ry + 17 * SC);
+      ctx.textAlign = 'left';
+      ctx.restore();
+    }
 
     // the lining, with a hole cut where you forced it
     const open = holeOpen >= 1 && hole !== null;
@@ -1064,7 +1234,7 @@
       ctx.beginPath(); ctx.moveTo(camX + 2, v + 2); ctx.lineTo(camX + W - 2, v + 2); ctx.stroke(); ctx.setLineDash([]);
       ctx.font = `800 ${Math.round(11.5 * SC)}px Sora, sans-serif`; ctx.textAlign = 'center';
       ctx.fillStyle = rgba(COL.bloodHi, .45 + .4 * p);
-      ctx.fillText('VESSEL WALL — BIG ENOUGH TO FORCE IT. THE BLOOD SHEDS NOTHING AND SEPSIS KILLS.', camX + W / 2, v + 18 * SC);
+      ctx.fillText('VESSEL WALL — BIG ENOUGH TO FORCE IT. THE BLOOD SEEDS A SECOND FOCUS, AND SEPSIS KILLS.', camX + W / 2, v + 18 * SC);
       ctx.textAlign = 'left';
     }
 
@@ -1102,17 +1272,39 @@
     for (const f of frags) { ctx.globalAlpha = Math.max(0, f.life); ctx.fillStyle = rgba(f.c, .9); ctx.beginPath(); ctx.arc(f.x, f.y, 1.8 * SC, 0, TAU); ctx.fill(); }
     ctx.globalAlpha = 1;
 
+    // a cell being carried off to somewhere distant
+    for (const fx of seedFx) {
+      const x = fx.x0 + (fx.x1 - fx.x0) * fx.p, a = Math.sin(Math.PI * Math.min(1, fx.p));
+      ctx.strokeStyle = rgba(COL.bugHi, .5 * a); ctx.lineWidth = 2.4 * SC;
+      ctx.beginPath(); ctx.moveTo(x - (fx.x1 - fx.x0) * .09, fx.y); ctx.lineTo(x, fx.y); ctx.stroke();
+      ctx.fillStyle = rgba(COL.bugHi, .95 * a);
+      ctx.beginPath(); ctx.arc(x, fx.y, 3.6 * SC, 0, TAU); ctx.fill();
+      haze(COL.bugHi, x, fx.y, 26 * SC, .5 * a);
+      ctx.strokeStyle = rgba(COL.gold, .4 * a); ctx.lineWidth = 1.4 * SC; ctx.setLineDash([4 * SC, 6 * SC]);
+      ctx.beginPath(); ctx.arc(fx.x1, fx.y, (10 + 16 * fx.p) * SC, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+    }
+
     if (!S.over) {
       const p = .5 + .5 * Math.sin(t * .005);
-      ctx.strokeStyle = rgba(COL.bugHi, .32 + .3 * p); ctx.lineWidth = 1.5 * SC;
-      ctx.beginPath(); ctx.arc(rally.x, rally.y, 15 * SC, 0, TAU); ctx.stroke();
-      ctx.beginPath(); ctx.arc(rally.x, rally.y, 7 * SC, 0, TAU); ctx.stroke();
-      ctx.beginPath();
-      for (const pr of [[-26, -16], [16, 26]]) {
-        ctx.moveTo(rally.x + pr[0] * SC, rally.y); ctx.lineTo(rally.x + pr[1] * SC, rally.y);
-        ctx.moveTo(rally.x, rally.y + pr[0] * SC); ctx.lineTo(rally.x, rally.y + pr[1] * SC);
+      for (let fi = 0; fi < foci.length; fi++) {
+        const f = foci[fi], on = fi === active, rl = f.r;
+        if (f.gone || !visible(rl.x, 140)) continue;
+        ctx.strokeStyle = rgba(on ? COL.bugHi : COL.bug, on ? .32 + .3 * p : .16); ctx.lineWidth = (on ? 1.5 : 1.1) * SC;
+        ctx.beginPath(); ctx.arc(rl.x, rl.y, 15 * SC, 0, TAU); ctx.stroke();
+        ctx.beginPath(); ctx.arc(rl.x, rl.y, 7 * SC, 0, TAU); ctx.stroke();
+        ctx.beginPath();
+        for (const pr of [[-26, -16], [16, 26]]) {
+          ctx.moveTo(rl.x + pr[0] * SC, rl.y); ctx.lineTo(rl.x + pr[1] * SC, rl.y);
+          ctx.moveTo(rl.x, rl.y + pr[0] * SC); ctx.lineTo(rl.x, rl.y + pr[1] * SC);
+        }
+        ctx.stroke();
+        if (fi && !on) {
+          ctx.font = `700 ${Math.round(9 * SC)}px Inter, sans-serif`; ctx.textAlign = 'center';
+          ctx.fillStyle = rgba(COL.bug, .4);
+          ctx.fillText('CLICK TO STEER', rl.x, rl.y + 40 * SC);
+          ctx.textAlign = 'left';
+        }
       }
-      ctx.stroke();
     }
 
     ctx.restore();                                           // back onto the window
@@ -1234,8 +1426,23 @@
 
   /* ======================= the clock ======================= */
   let last = 0, hudT = 0, lastIntent = null, lastDraft = null;
+  // If anything in a frame throws, rAF keeps firing but nothing is painted, so the game
+  // looks frozen with no clue why. Say so on screen instead, once, and keep going.
+  let broke = '';
   function loop(now) {
     requestAnimationFrame(loop);
+    try { frame(now); } catch (err) {
+      if (!broke) {
+        broke = (err && err.message) || String(err);
+        console.error('rogue-flora frame error', err);
+        try {
+          const el = $('err');
+          if (el) { el.textContent = 'The scene hit an error and stopped drawing: ' + broke; el.classList.add('on'); }
+        } catch (x) { }
+      }
+    }
+  }
+  function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
     if (!S) return;
     const paused = S.paused || !!S.draft || $('start').classList.contains('on');
@@ -1250,6 +1457,7 @@
       const env = update(dt);
       const r = C.tick(S, dt, env);
       if (r && r.wave) waves.push({ d: r.wave, p: 0, dur: 2.6, y: yV(), hit: 0 });
+    if (r && r.seed) seedFocus(r.seed);
       if (S.ab.shield.t <= 0) Snd.stopHum();
       hudT += dt;
       if (hudT > 0.18) {
@@ -1321,6 +1529,9 @@
     $('sound').setAttribute('aria-pressed', on ? 'true' : 'false');
     $('sound').textContent = on ? 'Sound on' : 'Sound';
   });
+
+  // a read-only peek at the running game, for debugging and automated play-throughs
+  window.rogueFlora = () => ({ S, foci, active, vOpen, holeOpen, bugs: bugs.filter(live).length, error: broke });
 
   function save() { if (window.claude && window.claude.hot && window.claude.hot.snapshot) window.claude.hot.snapshot(() => ({ S, showEnd })); }
   function boot(d) {
