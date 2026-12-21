@@ -76,7 +76,7 @@
       id: 'sepi', name: 'Staphylococcus epidermidis', short: 'S. epidermidis', gram: '+', shape: 'cluster',
       micro: { size: '0.9 µm cocci', arrange: 'Clusters, usually smaller than S. aureus', planes: 'Alternating right-angle planes', motility: 'Non-motile; colonises by sticking and building matrix', doubling: '1–2 h on a plastic surface' },
       home: 'The most abundant bacterium on human skin',
-      cap: 9.0, base: 1.1, trans: 1.9, swim: 0,
+      cap: 9.0, base: 1.1, trans: 2.7, swim: 0,
       start: ['biofilm'], intrinsic: ['colistin', 'aztreo'],
       ladder: ['amox', 'cefazolin', 'vanc', 'linezolid'],
       toxin: 'Phenol-soluble modulins (PSMs)',
@@ -88,7 +88,7 @@
       id: 'ecoli', name: 'Escherichia coli (uropathogenic)', short: 'E. coli', gram: '-', shape: 'rod',
       micro: { size: '2.0 × 0.6 µm rods', arrange: 'Singles and pairs', planes: 'Binary fission across the midcell', motility: 'Flagella all over for run-and-tumble; type 1 fimbriae (FimH) grip the bladder lining', doubling: '20 min in broth, roughly 15 h in the wild' },
       home: 'The large intestine of every human',
-      cap: 9.5, base: 1.35, trans: 2.5, swim: 1,
+      cap: 9.5, base: 1.6, trans: 3.1, swim: 1,
       start: [], intrinsic: ['vanc', 'linezolid', 'azithro'],
       ladder: ['amox', 'ceftriaxone', 'cipro', 'gent', 'mero', 'cza', 'aztreo', 'colistin'],
       toxin: 'α-hemolysin (HlyA)',
@@ -100,7 +100,7 @@
       id: 'paer', name: 'Pseudomonas aeruginosa', short: 'P. aeruginosa', gram: '-', shape: 'rod',
       micro: { size: '2.8 × 0.5 µm rods', arrange: 'Singles and pairs', planes: 'Binary fission across the midcell', motility: 'One polar flagellum for swimming, polar type IV pili for twitching', doubling: '2 h in cystic-fibrosis sputum' },
       home: 'Damp surfaces, sink traps and hospital equipment',
-      cap: 9.7, base: 1.32, trans: 2.4, swim: 1.25,
+      cap: 9.7, base: 1.45, trans: 2.8, swim: 1.25,
       start: ['efflux'], intrinsic: ['amox', 'cefazolin', 'ceftriaxone', 'azithro', 'vanc', 'linezolid'],
       ladder: ['cipro', 'gent', 'mero', 'cza', 'aztreo', 'colistin'],
       toxin: 'Exotoxin A',
@@ -325,6 +325,13 @@
   }
 
   // ---- the mutation draft: three cards whenever the DNA meter fills ----
+  // which of the drugs running now this trait would blunt, if any
+  function answers(s, id) {
+    if (!s.drugs.length) return null;
+    for (const d of s.drugs) { const e0 = efficacy(s, d).e; if (e0 <= 0) continue;
+      const u = Object.assign({}, s, { traits: s.traits.concat(id) }); if (efficacy(u, d).e < e0) return d; }
+    return null;
+  }
   function draftCards(s) {
     const org = ORGS[s.org];
     const pool = TRAITS.filter(t => !has(s, t.id) && canEvolve(org, t.id) && !locked(s, t.id));
@@ -338,8 +345,10 @@
     }
     if (!weighted.length) return null;
     const out = [];
+    // when a drug is working on you, one card on the table always answers it
+    const ans = pool.map(t => t.id).filter(id => answers(s, id));
     for (let i = 0; i < 3 && weighted.length; i++) {
-      const id = weighted[Math.floor(rand(s) * weighted.length)];
+      const id = i === 0 && ans.length ? ans[Math.floor(rand(s) * ans.length)] : weighted[Math.floor(rand(s) * weighted.length)];
       out.push(id);
       for (let j = weighted.length - 1; j >= 0; j--) if (weighted[j] === id) weighted.splice(j, 1);
     }
@@ -497,6 +506,7 @@
   // Each layer is a different bargain. Surface: safe and sheds, but no room to grow and
   // flow washes you off. Tissue: food and room, and everything that kills you. Blood:
   // biggest of all, sheds nothing, and takes the patient down with you.
+  const SHED = 3;               // transmission rate; tuned by simulation, see the README
   const LAYER = {
     cap: [7.8, 0, 0.3],       // added to the organism's cap (surface is absolute)
     shed: [1, 0.22, 0],
@@ -523,6 +533,7 @@
   //   fr      fraction of the colony in [surface, tissue, blood]
   //   push    0..1, how hard the player is pressing into the barrier or host cells
   //   hunker  0..1, the player has stopped and gone dormant
+  //   hold    0..1, how much of the surface population is touching the lining, not floating
   //   iron    0..1, how much iron the colony is sitting on (released by killing host cells)
   function tick(s, dt, env) {
     if (s.over || dt <= 0) return null;
@@ -589,7 +600,9 @@
     const cap = capOf(s);
     const crowd = clamp(1 - Math.pow(s.pop / cap, 4), 0, 1);
     const iron = has(s, 'sidero') ? 1 : 0.72 + 0.28 * clamp(env.iron || 0, 0, 1);
-    const growth = org.base * 1.7 * fitness(s) * iron * crowd * mixLayer(s.fr, 'food')
+    // a few founders on open surface are not short of food; a crowd of them is
+    const founders = 0.4 * clamp(6.2 - s.pop, 0, 1) * s.fr[0];
+    const growth = org.base * 2.1 * fitness(s) * iron * crowd * (mixLayer(s.fr, 'food') + founders)
       * (has(s, 'biofilm') ? 0.8 : 1) * (has(s, 'adhesin') ? 1.1 : 1) * (1 - 0.85 * (env.hunker || 0))
       * (1 - 0.5 * shield) * (1 + 1.5 * bursting);
 
@@ -603,20 +616,22 @@
     // a neutrophil can only take a cell at the edge of a clump, so clustering is itself a defence
     const clumped = org.shape === 'cluster' ? 1 - 0.07 * clamp(s.pop - 5, 0, 3) : 1;
     const innateKill = 1.65 * s.innate * (0.25 + 1.15 * s.c3b) * (has(s, 'toxin') ? 0.55 : 1) * (has(s, 'nuclease') ? 0.8 : 1) * guard * clumped * inside * deliver;
-    const macKill = 0.82 * s.mac * guard * deliver;
+    const macKill = 0.4 * s.mac * guard * deliver;
     const adaptKill = 0.5 * s.adaptive * guard * inside * deliver;
 
     if (s.adaptiveLock > 0) s.adaptiveLock -= dt;
     else if (s.t >= 4 * DAY) s.adaptive = Math.min(1, s.adaptive + 0.2 * f);
 
     let drugKill = 0;
-    for (const d of s.drugs) drugKill += DRUGS[d].k * 1.9 * efficacy(s, d).e;
+    for (const d of s.drugs) drugKill += DRUGS[d].k * 1.5 * efficacy(s, d).e;
     // most of the dose lands in the wavefront, not between doses
     drugKill *= mixLayer(s.fr, 'drug') * (has(s, 'biofilm') ? 0.35 : 1) * (has(s, 'persister') ? 0.6 : 1)
       * (1 - 0.6 * hunker) * (s.waveT > 0 ? 2.3 : 0.5) * deliver;
 
     // on an open surface you are not attacked, you are simply washed away
-    const wash = sc.flow * 1.5 * s.fr[0] * (has(s, 'adhesin') ? 0.25 : 1) * (has(s, 'biofilm') ? 0.5 : 1);
+    // — unless you are touching the lining. Attachment is what makes a coloniser.
+    const hold = clamp(env.hold || 0, 0, 1);
+    const wash = sc.flow * 2.8 * s.fr[0] * (1 - 0.9 * hold) * (has(s, 'adhesin') ? 0.25 : 1) * (has(s, 'biofilm') ? 0.5 : 1);
 
     s.toll.innate += innateKill * f; s.toll.mac += macKill * f; s.toll.adapt += adaptKill * f;
     s.toll.drug += drugKill * f; s.toll.wash += wash * f;
@@ -646,7 +661,7 @@
     }
 
     const crowded = s.pop >= 7;
-    const dmg = Math.max(0, s.pop - 5) * 3.5 * (has(s, 'toxin') ? 1.6 : 1) * (has(s, 'qs') && crowded ? 1.5 : 1)
+    const dmg = Math.max(0, s.pop - 5) * 4 * (has(s, 'toxin') ? 1.6 : 1) * (has(s, 'qs') && crowded ? 1.5 : 1)
       * mixLayer(s.fr, 'dmg') * (1 + 0.6 * (env.push || 0)) * (1 + 0.8 * bursting)
       * (1 + seedSum(s, 'dmg'));
     const sepsis = s.fr[2] > 0.3 && org.gram === '-' ? 3.2 : 0;
@@ -664,7 +679,7 @@
     const symptomatic = 0.3 + 1.1 * clamp((100 - s.health) / 100, 0, 1) + 0.9 * clamp(s.lesion / 100, 0, 1);
     if (s.pop > 5.2) s.trans = Math.min(100, s.trans + (s.pop - 5.2) * org.trans
       * (1 + (has(s, 'toxin') ? 0.5 : 0) + (has(s, 'adhesin') ? 0.3 : 0)) * (has(s, 'biofilm') ? 0.5 : 1)
-      * (mixLayer(s.fr, 'shed') + 0.26 * seedSum(s, 'shed')) * symptomatic * 9.2 * f);
+      * (mixLayer(s.fr, 'shed') + 0.26 * seedSum(s, 'shed')) * symptomatic * SHED * f);
 
     s.dna += Math.max(3, (s.pop - 3) * 1.7) * (1 + bursting) * f;
     if (!s.draft && s.dna >= s.dnaNeed) s.draft = draftCards(s);
@@ -740,6 +755,6 @@
     ORGS, DRUGS, TRAITS, ANTIGEN_COST, DAY, LIMIT, LAYER,
     ABIL, BLOOD_POP, METS, seedsOf, seedSum, traitFor, canEvolve, locked, efficacy, fitness, capOf, stamp, postmortem,
     newGame, tick, buy, switchAntigens, geneOffer, takeGene, resemblance, day,
-    abilityReady, useAbility, draftCards, draftPick, draftReroll, draftSkip
+    answers, abilityReady, useAbility, draftCards, draftPick, draftReroll, draftSkip
   };
 })(typeof window !== 'undefined' ? window : globalThis);

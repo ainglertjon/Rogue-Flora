@@ -101,6 +101,8 @@
   .g-resist::after{background:radial-gradient(120% 70% at 50% 0,rgba(168,85,247,.3),transparent 70%)}
   .g-complement::after,.g-evade::after{background:radial-gradient(120% 70% at 50% 0,rgba(53,224,176,.26),transparent 70%)}
   .g-survive::after{background:radial-gradient(120% 70% at 50% 0,rgba(255,138,43,.26),transparent 70%)}
+  .mcard .ans{position:absolute;top:-11px;left:50%;transform:translateX(-50%);z-index:2;white-space:nowrap;padding:5px 11px;border-radius:7px;
+    background:var(--drug2);color:#12061f;font:700 11.5px/1 Inter,sans-serif}
   .mcard:hover{transform:translateY(-4px)}
   .mcard .ic{width:62px;height:62px;margin:0 auto 12px}
   .mcard b{display:block;font:700 19px/1.2 Sora,sans-serif;margin-bottom:6px}
@@ -124,6 +126,7 @@
     transition:transform .26s cubic-bezier(.4,0,.2,1);background:rgba(6,9,19,.97);border-left:1px solid var(--line);
     display:flex;flex-direction:column;backdrop-filter:blur(16px)}
   #lab.on{transform:none}
+  #labnote{margin:0;padding:8px 18px;font:500 12px/1.4 Inter,sans-serif;color:var(--mut)}
   #labhd{display:flex;align-items:center;gap:4px;padding:10px 12px;border-bottom:1px solid var(--line)}
   .tab{padding:8px 14px;border-radius:8px;font:700 11.5px/1 Sora,sans-serif;letter-spacing:.13em;color:var(--dim)}
   .tab[aria-selected=true]{background:rgba(53,224,176,.14);color:var(--bug)}
@@ -158,6 +161,13 @@
   #endx{text-align:center;color:var(--mut);max-width:620px;margin:0 auto;line-height:1.6}
 
   @media(max-width:760px){
+    .mcard{display:grid;grid-template-columns:46px 1fr;column-gap:14px;text-align:left;padding:14px;align-items:start}
+    .mcard .ic{width:46px;height:46px;margin:0;grid-row:1/5}
+    .mcard b{font-size:17px;margin-bottom:3px}
+    .mcard .gene{margin-bottom:5px}
+    .mcard p{min-height:0}
+    .mcard .cost{justify-self:start;margin-top:8px}
+    .mcard .ans{left:auto;right:12px;transform:none}
     /* a phone shows every readout, on its own row: nothing the player needs is dropped */
     #stats{display:grid;grid-template-columns:repeat(4,1fr);gap:5px 10px;overflow:visible;
       flex:1 1 100%;order:3;justify-content:stretch}
@@ -201,6 +211,7 @@
     <button class="tab" id="tab-bio" aria-selected="false">Biology</button>
     <button id="labclose" aria-label="Close">×</button>
   </div>
+  <p id="labnote">Game paused while you read</p>
   <div id="labbody"></div>
 </aside>
 

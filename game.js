@@ -225,7 +225,7 @@
   function openLab(on) {
     $('lab').classList.toggle('on', on);
     $('labbtn').setAttribute('aria-pressed', on ? 'true' : 'false');
-    if (on) renderLab();
+    if (on) { renderLab(); Snd.stopHum(); }
   }
   for (const t of ['emr', 'lis', 'bio']) $('tab-' + t).addEventListener('click', () => {
     labTab = t;
@@ -262,7 +262,8 @@
       const cls = pc >= 12 ? 'c-red' : pc > 0 ? 'c-amb' : 'c-ok';
       const cost = pc > 0 ? `−${pc}% growth speed` : id === 'biofilm' ? 'Slower spread' : 'No fitness cost';
       const tint = t.group === 'resist' ? 'var(--drug2)' : t.group === 'survive' ? 'var(--neut)' : 'var(--bug)';
-      return `<button class="mcard g-${t.group}" data-pick="${id}">
+      const ans = C.answers(S, id);                          // the drug this card would blunt, right now
+      return `<button class="mcard g-${t.group}" data-pick="${id}">${ans ? `<em class="ans">Answers ${esc(C.DRUGS[ans].name)}</em>` : ''}
         <svg class="ic" viewBox="0 0 62 62" style="color:${tint}" aria-hidden="true">${TICON[id] || GICON[t.group]}</svg>
         <b>${esc(t.name)}</b><span class="gene">${esc(t.gene || '—')}</span>
         <p>${esc(t.eff)}</p><span class="cost ${cls}">${esc(cost)}</span></button>`;
@@ -291,7 +292,7 @@
   let rally = { x: 0, y: 0 }, drag = false, vOpen = 0, hole = null, holeOpen = 0, shake = 0, flash = 0;
   const focOf = b => foci[b.f] || foci[0] || { r: rally };
   const ralOf = b => focOf(b).r;
-  let vessels = [], segs = [], PG = null, vesLayer = null, perfNow = 1, perfT = 0, perfSaid = 0, nearVes = null;
+  let vessels = [], segs = [], PG = null, vesLayer = null, perfNow = 1, holdNow = 1, perfT = 0, perfSaid = 0, nearVes = null;
   let cols = [], coach = '', coachA = 0, coachKey = '', overT = 0, turn = 0, harmT = 0;
   let camLock = 0, camLockX = 0;                           // the camera goes to watch a seeding
   let spent = 0, spentT = 0, spentSaid = 0, necroSaid = false;
@@ -309,6 +310,8 @@
     W = r.width; H = r.height; cv.width = Math.round(W * d); cv.height = Math.round(H * d);
     ctx.setTransform(d, 0, 0, d, 0, 0);
     SC = clamp(W / 1000, 0.62, 1.25); PX = 19 * SC;
+    // a phone needs headroom: the win panel sits over the lumen, and must not cover the colony
+    if (W < 620) { Z.lin0 = 0.225; Z.lin1 = 0.335; } else { Z.lin0 = 0.115; Z.lin1 = 0.245; }
     WW = W * WORLD;
     cells = [];
     const nc = Math.max(5, Math.round(WW / (104 * SC))), nr = Math.max(3, Math.round(H * (1 - Z.lin1) / (92 * SC)));
@@ -320,7 +323,7 @@
     cols = [];
     const ncol = Math.max(6, Math.round(WW / (44 * SC)));
     for (let i = 0; i < ncol; i++) cols.push({ x: i * WW / ncol, w: WW / ncol, i, j: R(-2.5, 2.5) * SC, v: Math.random(), u: Math.random(), z: Math.random(), gob: Math.random() < .2, sq: Math.random() });
-    if (!rally.x) { rally.x = WW / 2; rally.y = yL0() * 0.55; }
+    if (!rally.x) { rally.x = WW / 2; rally.y = yL0() - 14 * SC; }
     camX = clamp(rally.x - W / 2, 0, Math.max(0, WW - W));
     const ab = $('abil').getBoundingClientRect();            // keep text clear of the ability bar
     barTop = ab.height ? Math.max(0, ab.top - r.top) : H;
@@ -490,6 +493,7 @@
           if (!clumps.some(c => Math.hypot(c.x - x, c.y - y) < 46 * SC)) break;
           x = rl.x + R(-150, 150) * SC; y = rl.y + R(-90, 90) * SC;
         }
+        if (rl.y < yL0() && rl.y > yL0() - 40 * SC) y = yL0() - R(12, 34) * SC;   // settled on the lining
         cl = { f: f, x: clamp(x, 20, Math.max(20, WW - 20)), y: clamp(y, 12, Math.max(12, H - 12)), n: 0, cap: Math.round(3 + Math.pow(Math.random(), 1.6) * 19) };
         clumps.push(cl);
       }
@@ -593,7 +597,7 @@
     rally.x = 0;
     size();
     for (const c of cells) c.d = 0;
-    rally = { x: WW / 2, y: yL0() * 0.55 };
+    rally = { x: WW / 2, y: yL0() - 14 * SC };
     foci = [{ id: 0, key: 'primary', name: String(SCEN.zones[0]), organ: '', dx: '', r: rally, born: 0, px: WW / 2 }];
     active = 0;
     camX = clamp(rally.x - W / 2, 0, Math.max(0, WW - W));
@@ -746,11 +750,11 @@
         if (d > 70 * SC) {
           const st2 = Math.min(d, (c.inVes ? 210 : 34) * SC * dt);
           c.x += dx / d * st2; c.y += dy / d * st2;
-        }
+        } else if (c.y < yL0() && tg.y < yL0() && Math.abs(dy) > 16 * SC) c.y += Math.sign(dy) * 24 * SC * dt;   // sink onto it, or lift off
       }
     }
 
-    let press = 0, pressX = 0, vPress = 0, iron = 0;
+    let press = 0, pressX = 0, vPress = 0, iron = 0, held = 0;
     const cnt = [0, 0, 0];
     const hubs = foci.map((f, i) => centreOf(i));            // only the tissue some focus can reach
     const nearCells = [];
@@ -827,6 +831,7 @@
 
       const L = layerAt(b.y, b); cnt[L]++;
       const brl = ralOf(b);
+      if (L === 0) held += clamp(1 - (l0 - b.y - 24 * SC) / (26 * SC), 0, 1);
       if (L === 0 && brl.y > l0 && b.y > l0 - 20 * SC) { press++; pressX += b.x; }
       if (L === 1) { for (const c of nearCells) if (c.d < 1 && Math.abs(c.x - b.x) < c.r && Math.abs(c.y - b.y) < c.r * c.k) { iron++; c.d = Math.min(1, c.d + dt * (has('toxin') ? .34 : .16)); break; } }
       if (S.mac > .14 && L > 0 && Math.random() < dt * .3 * S.mac) { b.st = 'mac'; b.t = 0; rings.push({ x: b.x, y: b.y, r: 2, k: 'mac' }); }
@@ -858,6 +863,7 @@
 
     // forcing the barrier open
     const push = clamp(press / Math.max(4, n * .32), 0, 1);
+    holdNow = cnt[0] ? held / cnt[0] : 1;
     if (push > 0 && holeOpen < 1) {
       const cx = pressX / Math.max(1, press);
       if (hole === null || Math.abs(cx - hole) > 110 * SC) hole = cx;
@@ -1035,7 +1041,7 @@
     for (let i = rings.length - 1; i >= 0; i--) { const r = rings[i]; r.r += (r.k === 'mac' ? 50 : 110) * SC * dt; if (r.r > (r.k === 'mac' ? 20 : 30) * SC) rings.splice(i, 1); }
     for (let i = frags.length - 1; i >= 0; i--) { const f = frags[i]; f.x += f.vx; f.y += f.vy; f.vy += .05; f.life -= dt * 1.5; if (f.life <= 0) frags.splice(i, 1); }
     for (let i = floats.length - 1; i >= 0; i--) { floats[i].y -= dt * 20; floats[i].life -= dt * .62; if (floats[i].life <= 0) floats.splice(i, 1); }
-    for (const m of motes) { m.pf = m.y > yL1() && visible(m.x, 40) ? perfAt(m.x, m.y) : 1; m.x += m.v * dt * (m.y > yL1() ? 1 + 2.4 * m.pf : 1); m.y += Math.sin(m.p += dt * .7) * 5 * dt; if (m.x > WW + 5) m.x = -5; }
+    for (const m of motes) { m.pf = m.y > yL1() && visible(m.x, 40) ? perfAt(m.x, m.y) : 1; m.x += m.y < yL0() ? (m.v + 150 * SCEN.flow * SC * clamp((yL0() - m.y) / (60 * SC), .1, 1)) * dt : m.v * dt * (m.y > yL1() ? 1 + 2.4 * m.pf : 1); m.y += Math.sin(m.p += dt * .7) * 5 * dt; if (m.x > WW + 5) m.x = -5; }
     for (const r of rbc) { if (r.v.x1 < camX - 40 || r.v.x0 > camX + W + 40) continue; r.u += r.sp * dt; r.a += dt * .4; if (r.u > 1) r.u -= 1; }
 
     // how much of the tissue right here has already been eaten through
@@ -1074,7 +1080,7 @@
       camT += dt;
     }
 
-    return { fr, push, hunker: 0, iron: clamp(iron / Math.max(3, n * .3), 0, 1), perf: perfNow };
+    return { fr, push, hunker: 0, iron: clamp(iron / Math.max(3, n * .3), 0, 1), perf: perfNow, hold: holdNow };
   }
 
   /* ======================= drawing ======================= */
@@ -1340,8 +1346,10 @@
       return ['ab', 'Antibody has learned your surface — press [2] to switch antigens'];
     if (S.health < 32)
       return ['kill', 'You are killing them. A dead host takes you with it — come up and ease off.'];
+    if (S.fr && S.fr[0] > .6 && holdNow < .45 && S.pop < 6.5 && S.health > 88)
+      return ['float', 'You are floating and the flow is carrying you off. Settle onto the lining and hold on.'];
     if (!open && S.pop < 5.5)
-      return ['grow', 'Out here nothing can touch you, but nothing spreads either. Grow.'];
+      return ['grow', 'Hold on to the lining and grow. Nothing attacks you out here, but the flow takes whatever floats.'];
     if (!open)
       return ['breach', 'Enough of you now. Steer into the lining and lean on it.'];
     const inside = S.fr ? S.fr[1] + S.fr[2] : 0;
@@ -1612,13 +1620,21 @@
 
     ctx.restore();                                           // back onto the window
     if (coachA > 0.01 && coach) {
-      ctx.font = `600 ${Math.round(13.5 * SC)}px Inter, sans-serif`; ctx.textAlign = 'center';
-      const cy = Math.min(H - 92 * SC, barTop - 20 * SC);
+      const K = Math.max(SC, 0.96);                          // never smaller than you can read; wrap instead
+      ctx.font = `600 ${Math.round(13.5 * K)}px Inter, sans-serif`; ctx.textAlign = 'center';
+      const lines = [''], room = W - 44;
+      for (const wd of coach.split(' ')) {
+        const t = lines[lines.length - 1], u = t ? t + ' ' + wd : wd;
+        if (t && ctx.measureText(u).width > room) lines.push(wd); else lines[lines.length - 1] = u;
+      }
+      const lh = 18 * K, extra = (lines.length - 1) * lh;
+      const cy = Math.min(H - 92 * SC, barTop - 20 * K) - extra;
       ctx.globalAlpha = coachA * .9;
       ctx.fillStyle = 'rgba(4,6,14,.72)';
-      const cwid = ctx.measureText(coach).width + 30 * SC;
-      ctx.beginPath(); ctx.roundRect(W / 2 - cwid / 2, cy - 15 * SC, cwid, 28 * SC, 14 * SC); ctx.fill();
-      ctx.fillStyle = rgba(COL.bugHi, .85); ctx.fillText(coach, W / 2, cy + 5 * SC);
+      const cwid = Math.max(...lines.map(x => ctx.measureText(x).width)) + 30 * K;
+      ctx.beginPath(); ctx.roundRect(W / 2 - cwid / 2, cy - 15 * K, cwid, 28 * K + extra, 14 * K); ctx.fill();
+      ctx.fillStyle = rgba(COL.bugHi, .85);
+      lines.forEach((x, i) => ctx.fillText(x, W / 2, cy + 5 * K + i * lh));
       ctx.globalAlpha = 1; ctx.textAlign = 'left';
     }
 
@@ -1690,7 +1706,7 @@
       // events read in a fixed lane under the HUD, clear of the colony and the win panel
       const lx = Math.min(290 * clamp(SC, .92, 1.2) + w2 / 2, W - w2 / 2 - 6);
       const px = clamp(f.x - camX, Math.min(lx, W / 2), Math.max(w2 / 2 + 6, W - w2 / 2 - 6));
-      if (fi === 0) stackY = 78 * SC;
+      if (fi === 0) stackY = W < 620 ? yL1() + 40 : 78 * SC;
       const py = stackY + (fi++) * 34 * SC;
       ctx.beginPath(); ctx.roundRect(px - w2 / 2, py - h2 / 2, w2, h2, 9 * SC);
       ctx.fillStyle = f.tone === 'bad' ? 'rgba(90,10,26,.86)' : 'rgba(6,50,40,.86)';
@@ -1753,7 +1769,7 @@
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
     if (!S) return;
-    const paused = S.paused || !!S.draft || $('start').classList.contains('on');
+    const paused = S.paused || !!S.draft || $('start').classList.contains('on') || $('lab').classList.contains('on');   // reading the chart stops the clock
     if (S.over) {
       overT += dt;
       update(dt);                                   // the colony plays out its own ending

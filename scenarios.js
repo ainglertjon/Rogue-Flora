@@ -23,11 +23,11 @@
     },
     catheter: {
       id: 'catheter', name: 'Urinary catheter', when: 'Day 5 with an indwelling catheter',
-      lining: 'uro', lumen: 'urine', flow: 0.85,
+      lining: 'uro', lumen: 'urine', flow: 0.7,
       blurb: 'A catheter has been draining the bladder for five days.',
       how: 'Gut flora reach the skin around the urethra and track up the outside of the tube, where urine flow cannot wash them away.',
       bio: 'Catheter-associated urinary infection is the commonest hospital-acquired infection. The tube defeats the bladder’s main defence, which is simply flushing: it holds a path open and gives biofilm a surface that no immune cell can reach.',
-      zones: ['bladder lumen', 'bladder lining (urothelium)', 'kidney tissue', 'bloodstream'],
+      zones: ['bladder lumen', 'bladder lining (urothelium)', 'urinary tract wall', 'bloodstream'],
       spread: ['bladder wall', 'trigone', 'ureteric orifice', 'renal pelvis'],
       route: ['Bladder', 'Kidney', 'Bloodstream'],
       symptoms: [['Cloudy urine'], ['Flank pain', 'Fever and chills'], ['Urosepsis', 'Low blood pressure']],

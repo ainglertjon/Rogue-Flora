@@ -59,13 +59,15 @@ them start with flora that were already on the person, given a breach or a devic
   venules, complement and antibody are plasma proteins, the antibiotic arrives in the blood — and
   so does your food. The **Blood supply** readout is how well perfused the ground under you is.
   Sit on a vessel and you grow fast with the immune system on top of you; hide in an avascular
-  pocket and almost nothing reaches you, including dinner. Under a drug you cannot resist, six
-  days in avascular tissue leaves you at 10⁷·⁵ and six days on the vessels leaves you at
-  10⁴·³ — three logs, and the reason a bone, a valve, a prosthesis and the dead centre of an
+  pocket and almost nothing reaches you, including dinner. Hold a susceptible *S. aureus* colony
+  still in the simulator, and it ends the test at about 10⁸ in avascular tissue against 10⁶ on
+  the vessels. Immune cells and drug both do part of that, but the drug does most: with no doctor
+  the gap is only about a third of a log. It is part of the reason a bone, a valve, a prosthesis and the dead centre of an
   abscess all need weeks of drugs or a surgeon.
 - **Force the barrier.** On an open surface nothing attacks you, because complement and
-  neutrophils are *inside* the tissue. But the surface has almost no room and flow washes you
-  off. Build numbers, lean on the lining, and the hole you open is where you come and go.
+  neutrophils are *inside* the tissue. But the surface has almost no room, and flow carries
+  off whatever floats. Settle onto the lining and hold on: attached cells resist the current.
+  Build numbers there, lean on the lining, and the hole you open is where you come and go.
 - **Shuttle.** Tissue has food, room and the entire immune system. Transmission needs both:
   cells on the surface *and* a patient ill enough to cough, drain or leak. Getting ill is what
   you do in the tissue.
@@ -88,15 +90,15 @@ them start with flora that were already on the person, given a breach or a devic
   and the middle ear. Every focus adds room to grow and destroys its own tissue; some of them
   kill fast (a valve, the meninges) and only a few reach the outside world and shed at all (the
   lung, the kidney, the ear). **Click** a focus, or press `F`, to take the reins there — the
-  one you leave goes on growing without you. A simulated player that uses the blood this way
-  wins 52% of the time against 47% for one that never leaves the tissue, a little faster, and
-  occasionally kills the patient doing it.
+  one you leave goes on growing without you.
 - **Blood cultures.** The moment cells are circulating the LIS draws two sets, and the bottle
   flags positive about half a day later with a Gram stain off the direct smear — hours before
   the organism is named. That is what turns a wound infection into a different illness.
 - **Three abilities**, on cooldown: `1` biofilm shield, `2` switch antigens, `3` burst divide.
 - **Mutation draft.** Each time the DNA meter fills the game pauses and offers three real
-  mutations from that organism's own biology, with the fitness cost stated. Reroll for 5 DNA.
+  mutations from that organism's own biology, with the fitness cost stated. If a drug is
+  working on you, and a mutation exists that would blunt it, one card is always marked
+  **Answers** with that drug's name. Reroll for 5 DNA.
 
 ## The other side
 
@@ -114,7 +116,7 @@ them start with flora that were already on the person, given a breach or a devic
 gives you time to raise a biofilm. Each dose arrives as a visible wavefront, and the drug
 switches when the laboratory tells them to switch.
 
-**The hospital record** is the game log, in two tabs:
+**The hospital record** is the game log, in two tabs. Opening it pauses the game, so there is time to read:
 
 - **EMR** — observations, nursing notes and medication orders, timestamped, as the patient
   deteriorates and the team reacts.
@@ -146,26 +148,30 @@ diplococci.
 
 ## Difficulty
 
-Balanced by simulation, not by feel: 80 seeded games per scenario/organism pair, played by a
-scripted opponent that shuttles, shields and drafts sensibly.
+Tuned with scripted players: 80 seeded games per pair for each of three scripts. **Expert**
+shuttles, shields and drafts well. **Card reader** uses no abilities and takes the marked
+**Answers** card when there is one. **Random** uses no abilities and picks cards blindly. Scripts
+are not people, so read these as relative difficulty rather than your own odds.
 
-| Pair | Win rate | Pair | Win rate |
+| Pair | Expert | Card reader | Random |
 |---|---|---|---|
-| Wound / *S. aureus* | 69% | Cold / *S. aureus* | 51% |
-| Vent / *S. aureus* | 54% | Vent / *P. aeruginosa* | 49% |
-| Cold / *S. pneumoniae* | 51% | Catheter / *E. coli* | 36% |
-| Wound / *S. epidermidis* | 50% | Catheter / *P. aeruginosa* | 35% |
+| Wound / *S. aureus* | 98% | 89% | 48% |
+| Wound / *S. epidermidis* | 48% | 83% | 73% |
+| Catheter / *E. coli* | 100% | 41% | 64% |
+| Catheter / *P. aeruginosa* | 99% | 39% | 29% |
+| Vent / *P. aeruginosa* | 100% | 38% | 30% |
+| Vent / *S. aureus* | 98% | 57% | 36% |
+| Cold / *S. pneumoniae* | 84% | 63% | 29% |
+| Cold / *S. aureus* | 85% | 69% | 24% |
+| **All pairs** | **89%** | **60%** | **41%** |
 
-Overall 49%, mean run length 224 seconds. A second sweep in which the same opponent dips into
-the circulation to seed metastatic foci wins 55% over 206 seconds, and loses games to killing
-the patient — so the blood is a real line of play, better and riskier, rather than either a
-trap or a shortcut. Perfusion cuts both ways and the sweep says so: played end to end, an
-avascular pocket and a vessel-rich one both land at 49%, the first slower and safer, the second
-faster and more exposed.
+Mean game length is 186, 245 and 251 seconds. A colony that never settles on the lining and just
+floats wins about 6% of the time.
 
-The Gram-negatives are harder for real reasons —
-flow washes them off, the membrane attack complex can actually lyse them, and endotoxin kills
-the patient they need alive. Losing is legible: the scene plays the ending out before the card
+The Gram-negatives punish a player who ignores the abilities, for real reasons: the membrane
+attack complex can actually lyse them, and endotoxin kills the patient they need alive. Played
+well, they are the easiest wins. *S. epidermidis* is the odd one out: the expert script overgrows
+and kills the patient in half its games, while patience pays. Losing is legible: the scene plays the ending out before the card
 appears, and the card names which of the five things that were killing you did the most of it.
 
 ## Running it
