@@ -18,6 +18,8 @@ function play(sc, org, seed, style, trace, stop) {
       C.pick(s, p);
     }
     const w = s.sw, nb = C.live(s);
+    // a player who has learnt about sepsis waits out of the blood until it settles
+    if (style === 'good' || style === 'fair') { const lim = style === 'good' ? .55 : .8; if (!w.inV && w.down <= 0 && s.sep > lim) s.rest = 1; if (s.sep < lim * .45) s.rest = 0; if (s.rest && !w.inV && !s.boss) { const h = C.nearBase(s); if (h || !s.auto) { s.auto = null; inp.plant = !!C.freeSite(s) && w.n > 16; C.tick(s, dt, inp); if (s.meet) s.meet = false; s.ev.length = 0; if (s.draft) think = 0; else continue; } } }
     think -= dt;
     if (think <= 0 && w.down <= 0) {
       think = style === 'good' ? .5 : style === 'fair' ? 2 : 1.5; inp.plant = false;
@@ -25,16 +27,16 @@ function play(sc, org, seed, style, trace, stop) {
       const want = style === 'sitter' ? 1 : style === 'good' ? (s.health < 45 ? 3 : 6) : 5;
       const home = C.nearBase(s), car = s.carrier, cn = car && M.NICHE[car.id];
       if (car && car.seen === undefined) car.seen = style === 'good' ? 1 : style === 'fair' ? r() < .55 : 0;
-      if (car && car.seen && w.n > 14 && car.life - car.t > 3) { if (hyp(cn.x - w.x, cn.y - w.y) > 200 && !(goal === cn && s.auto)) { goal = cn; s.auto = C.route(w.x, w.y, cn.x, cn.y); } }
+      if (car && car.seen && w.n > 14 && car.life - car.t > 3) { if (hyp(cn.x - w.x, cn.y - w.y) > 200 && !(goal === cn && s.auto)) { goal = cn; s.auto = C.path(s, cn.x, cn.y); } }
       else       if (site && nb.length < want && w.n > 16 && (style !== 'sitter' || site.id === M.SCENARIOS[M.LEVELS[sc].scen].start)) { inp.plant = true; s.auto = [[site.x, site.y]]; goal = null; }
       else if (home && w.n < 40) { s.auto = null; goal = null; }
       else if (nb.length < want && style !== 'sitter' && (!s.auto || !goal)) {
         const free = M.NICHES.filter(n => !(s.bases[n.id] && (s.bases[n.id].n > 0 || s.bases[n.id].ban > 0)));
         const val = n => (hyp(n.x - w.x, n.y - w.y) / 900) - (style === 'good' ? (M.HOME[org].includes(n.id) ? 1.2 : 0) + n.shed * 1.5 + (n.blood < .3 ? .8 : 0) - Math.max(0, n.harm - 1) * 1.5 : r() * 2);
-        goal = free.sort((a, b) => val(a) - val(b))[0]; if (goal) s.auto = C.route(w.x, w.y, goal.x, goal.y);
+        goal = free.sort((a, b) => val(a) - val(b))[0]; if (goal) s.auto = C.path(s, goal.x, goal.y);
       } else if ((style === 'good' || style === 'fair') && !s.auto && nb.length) {
         const b = nb.sort((a, b) => s.cells.filter(c => c.tgt === b.id).length - s.cells.filter(c => c.tgt === a.id).length)[0], n = M.NICHE[b.id];
-        if (hyp(n.x - w.x, n.y - w.y) > 220) s.auto = C.route(w.x, w.y, n.x, n.y);
+        if (hyp(n.x - w.x, n.y - w.y) > 220) s.auto = C.path(s, n.x, n.y);
       }
       if (style === 'good' || (style === 'fair' && r() < .6)) {
         const close = s.cells.filter(c => hyp(c.x - w.x, c.y - w.y) < 230).length;
@@ -52,7 +54,7 @@ function play(sc, org, seed, style, trace, stop) {
 // how a player who has read the boss card fights it. fair reacts late.
 function fight(s, style, dt) {
   const b = s.boss, w = s.sw, m = s.mind || (s.mind = {}), slow = style === 'fair' ? .55 : .15, go = (x, y, k) => { const d = hyp(x - w.x, y - w.y) || 1, f = Math.min(1, d / 60) * (k || 1); return { x: (x - w.x) / d * f, y: (y - w.y) / d * f }; };
-  const walk = (x, y, r) => { if (hyp(x - w.x, y - w.y) < (r || 420)) { s.auto = null; return 1; } if (!s.auto || m.tx !== x || m.ty !== y) { m.tx = x; m.ty = y; s.auto = C.route(w.x, w.y, x, y); } return 0; };
+  const walk = (x, y, r) => { if (hyp(x - w.x, y - w.y) < (r || 420)) { s.auto = null; return 1; } if (!s.auto || m.tx !== x || m.ty !== y) { m.tx = x; m.ty = y; s.auto = C.path(s, x, y); } return 0; };
   const away = (x, y) => { const d = hyp(x - w.x, y - w.y) || 1; return { x: (w.x - x) / d, y: (w.y - y) / d }; };
   if (w.n < 17) { const l = C.live(s).map(e => M.NICHE[e.id]).sort((p, q) => hyp(p.x - w.x, p.y - w.y) - hyp(q.x - w.x, q.y - w.y))[0]; m.heal = 1; if (l && b.id !== 'pet' && b.id !== 'phage') { if (walk(l.x, l.y, 200)) return { x: 0, y: 0 }; return null; } }
   if (m.st !== b.st) { m.st = b.st; m.d = 0; } m.d += dt; const late = m.d < slow, d = hyp(b.x - w.x, b.y - w.y);

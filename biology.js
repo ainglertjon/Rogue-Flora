@@ -216,5 +216,13 @@
     spneumo: { name: 'Lyse and release', dur: 0, cd: 16, eff: 'Six cells burst on purpose. The pneumolysin stuns every immune cell nearby for 5 s.', bio: 'Pneumolysin has no export signal. It gets out because some cells burst themselves with the autolysin LytA, and the released toxin protects the survivors.' }
   };
 
-  G.RogueBio = { ORGS, DRUGS, TRAITS, TRAIT, SIGN, traitFor, canEvolve, efficacy };
+  // Two genes that do more together than apart.
+  const DUOS = [
+    { id: 'relapse', need: ['biofilm', 'persister'], name: 'Relapse', eff: 'Wiped-out bases wake in half the time, and twice as big', bio: 'Biofilm shields persister cells from the immune system while they sleep through the antibiotic. It is why infected implants so often have to come out.' },
+    { id: 'raid', need: ['toxin', 'sidero'], name: 'Iron raid', eff: 'Toxin blast also feeds your next gene, and twice as much in the blood', bio: 'Toxins burst red cells and siderophores collect the iron that spills out. Iron is what bacteria in blood are shortest of.' },
+    { id: 'disperse', need: ['qs', 'biofilm'], name: 'Dispersal', eff: 'Quorum signal also refills your swarm by 20 cells', bio: 'When a biofilm is crowded, its signals switch on enzymes that cut the matrix and let cells swim free to settle elsewhere.' },
+    { id: 'serum', need: ['capsule', 'fh'], name: 'Serum resistance', eff: 'Complement coats you at a third of the speed in the blood', bio: 'Bacteria that survive in blood usually combine a capsule with a way of borrowing factor H, the protein that tells complement to leave your own cells alone.' },
+    { id: 'clots', need: ['coag', 'spread'], name: 'Septic clots', eff: 'A base weakens the vessel beside it at 25 cells instead of 45', bio: 'S. aureus makes its own clots with coagulase and dissolves them again with staphylokinase. Both help it cross vessel walls.' }
+  ];
+  G.RogueBio = { DUOS, ORGS, DRUGS, TRAITS, TRAIT, SIGN, traitFor, canEvolve, efficacy };
 })(typeof window !== 'undefined' ? window : globalThis);

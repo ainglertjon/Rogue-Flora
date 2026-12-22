@@ -3,6 +3,7 @@
   const C = window.RogueFlora, M = window.RogueBody, B = window.RogueBio, RR = window.RogueRender, X = window.RogueBoss, hyp = Math.hypot;
   const $ = id => document.getElementById(id), esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const nm = id => M.NICHE[id].name.toLowerCase().replace('above the airway cuff', 'airway');   // for use mid-sentence
   const cap = s => s[0].toUpperCase() + s.slice(1);
 
   const Snd = {
@@ -147,24 +148,27 @@
 
   function begin(level, org) {
     S = C.newGame(level, org, 0, prog.keep); adopt();
-    toast('base', `${LV.hosp}. ${LV.host}.`);
+    toast('base', `${LV.hosp}. ${LV.host}.`); if (!prog.help) openHelp(true);
   }
   function adopt() {
     ORG = B.ORGS[S.org]; LV = S.lv; life = RR.Life(rd, still); V.x = S.sw.x; V.y = S.sw.y; floats = []; packs = []; shownT = S.trans; toasts = []; $('toasts').innerHTML = ''; paused = false; endT = 0; shown = false; lastDest = null; closeCard(); coachT = 0;
-    $('start').classList.remove('on'); $('end').classList.remove('on'); $('draft').classList.remove('on'); $('meet').classList.remove('on'); $('ui').hidden = false; $('pause').textContent = 'Pause'; size(); renderAbil(true); renderUI();
+    $('start').classList.remove('on'); $('end').classList.remove('on'); $('draft').classList.remove('on'); $('meet').classList.remove('on'); $('wayc').classList.remove('on'); $('ui').classList.remove('met'); $('ui').hidden = false; $('pause').textContent = 'Pause'; size(); renderAbil(true); renderUI();
   }
 
   // ---------------------------------------------------------------- input
   addEventListener('keydown', e => {
     if (e.target.closest && e.target.closest('input,textarea')) return;
     const k = e.key.toLowerCase(); if (k === ' ' && S && !anyOpen()) e.preventDefault(); if (k.startsWith('arrow') && S && !anyOpen()) e.preventDefault();
-    if (e.repeat) return; keys[k] = 1; if (!S) return;
+    if (e.repeat) return; keys[k] = 1;
+    if ($('help').classList.contains('on')) { if (k === 'escape' || k === 'h' || (k === 'enter' && document.activeElement === document.body)) { e.preventDefault(); closeHelp(); } return; }
+    if (!S) return;
     if (k === 'escape') { if ($('lab').classList.contains('on')) openLab(false); else if (card) closeCard(); else if ($('start').classList.contains('on') && !$('back').hidden) $('start').classList.remove('on'); return; }
     if (S.draft && '1234'.includes(k) && k) { const id = S.draft[+k - 1]; if (id) takeCard(id); return; }
+    if ($('wayc').classList.contains('on')) { if (k === 'enter' || k === ' ' || k === 'f') { e.preventDefault(); closeTip(); } return; }
     if ($('meet').classList.contains('on')) { if (k === 'enter' || k === ' ') { e.preventDefault(); fight(); } return; }
     if (k === 'c') openLab(!$('lab').classList.contains('on'));
     if (anyOpen()) return;
-    if (k === 'p') togglePause(); if (k === 'q') quiet(); if (k === 'f' && S.carrier) goTo(S.carrier.id); if (k === 'b' && S.boss) toBoss();
+    if (k === 'h') openHelp(); if (k === 'p') togglePause(); if (k === 'q') quiet(); if (k === 'f' && S.carrier) goTo(S.carrier.id); if (k === 'b' && S.boss) toBoss();
     if ('1234'.includes(k)) { const l = C.skills(S)[+k - 1]; if (l) use(l.id); }
   });
   addEventListener('keyup', e => { keys[e.key.toLowerCase()] = 0; }); addEventListener('blur', () => { for (const k in keys) keys[k] = 0; ptr = null; plantBtn = false; });
@@ -179,11 +183,51 @@
     if (!x && !y && ptr) { const p = toScr(S.sw.x, S.sw.y), dx = ptr.x - p[0], dy = ptr.y - p[1], d = hyp(dx, dy); if (d > 16) { const f = Math.min(1, d / 90); x = dx / d * f; y = dy / d * f; } }
     return { x, y, plant: !!(keys[' '] || plantBtn) };
   }
-  const anyOpen = () => ['start', 'end', 'draft', 'lab', 'meet'].some(i => $(i).classList.contains('on'));
+  const anyOpen = () => ['start', 'end', 'draft', 'lab', 'meet', 'wayc', 'help'].some(i => $(i).classList.contains('on'));
   function togglePause() { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; }
   $('pause').addEventListener('click', togglePause);
   $('sound').addEventListener('click', () => { const on = Snd.toggle(); $('sound').setAttribute('aria-pressed', on); });
   function use(id) { if (C.useSkill(S, id)) { Snd.breach(); shake = 5; } }
+  // ---- the first way out: stop and show what it is
+  const wayNow = c => M.WAYS[c.way].now.replace('@', nm(c.id));
+  const coarse = () => matchMedia('(pointer:coarse)').matches;
+  // Each tip stops the game once, the first time the thing happens. when() returns the site to look at.
+  const TIPS = {
+    blood: { when: () => S.sw.inV && S.sep > .05 && 'blood', btn: 'Got it',
+      make() { return ['Bacteraemia', 'You are in the blood', [['Fast, and dangerous', 'Blood reaches every organ, but complement coats you here and neutrophils are close.'], ['It causes sepsis', 'The Sepsis bar climbs while you are in the blood and falls when you leave. At 60% the patient is failing. At full they are in shock and die within minutes.'], ['Use it, then get out', 'An ill patient spreads you faster, so some sepsis helps. A base of 45 cells beside a vessel makes a weak spot you can slip through.']], 'Bacteraemia means bacteria in the blood. Sepsis is the body’s own response to infection damaging its organs, and it is the usual way a small infection becomes a deadly one.']; } },
+    way: { when: () => S.carrier && S.carrier.t > 1.6 && S.carrier.life - S.carrier.t > 12 && S.carrier.id, btn: 'Take me there', act: () => { if (S.carrier) goTo(S.carrier.id); },
+      make() { const c = S.carrier, y = M.WAYS[c.way]; return ['A way to the next patient', wayNow(c), [['1. Go there', `You have ${Math.floor(c.life - c.t)} seconds. ${coarse() ? 'Tap the green alert' : 'Press F'} any time to travel there.`], ['2. Stay in the green ring', `After 2 seconds up to 12 of your cells ${y.get} and leave.`], ['3. They infect the next patient', 'The small figure beside the body map fills up. Get it to 100% and you win.']], y.bio + ' Another chance comes along every half minute or so.']; } },
+    squad: { when: () => { const b = C.live(S).find(b => S.cells.filter(c => c.k === 'n' && c.tgt === b.id && c.st === 'fight').length > 1); return b && b.id; }, btn: 'Got it',
+      make(id) { const k = C.skills(S).findIndex(k => k.id === 'toxin'); return ['Under attack', `Neutrophils are eating your ${nm(id)} base`, [['Why this base', 'Squads go for your loudest base, usually the biggest. They come in waves for the rest of the game.'], ['Fight back', k >= 0 ? `Use Toxin blast (${coarse() ? 'the button below' : 'key ' + (k + 1)}) close to them. Touching them only gets you eaten.` : 'Touching them only gets you eaten. A toxin or signal gene lets you kill them.'], ['Or use the time', 'While they are busy here, plant your next base somewhere else. You lose only when every base is gone.']], 'Neutrophils are the first immune cells to arrive, within hours. They swallow bacteria, and most die within a day or two. Dead neutrophils make up most of pus.']; } },
+    drug: { when: () => S.front && S.front.t > .25 && (S.sw.nid || M.SCENARIOS[S.scen].start), btn: 'Got it',
+      make() { const d = C.names(S.front.drugs); return ['First antibiotic', `The doctor has started ${d}`, [['What it does', 'Each dose spreads from the heart along the vessels and kills cells in your bases. Another follows about every half minute.'], ['Take cover', 'Keep your swarm out of the blood as a dose passes. Bone and heart valve get the least drug, so they make safe bases.'], ['Beat it', `When the Next gene bar fills, look for a card marked “Beats ${B.DRUGS[S.front.drugs[0]].name}”.`]], 'The first drug is a guess, chosen for where the infection is. Meanwhile the lab grows and names you, then the doctor switches to a drug that is known to work. You can follow it in the Chart.']; } }
+  };
+  let tip = null, tipAt = null;
+  function checkTips() {
+    if (anyOpen() || S.over || paused || S.boss || S.draft) return; prog.tips = prog.tips || {};
+    for (const k in TIPS) { if (prog.tips[k]) continue; const id = TIPS[k].when(); if (!id) continue;
+      const [kick, title, st, bio] = TIPS[k].make(id); tip = k; tipAt = M.NICHE[id]; prog.tips[k] = 1; saveProg(); metAt = performance.now(); keys[' '] = 0; plantBtn = false; ptr = null;
+      $('wk').textContent = kick + '. The game is paused.'; $('wt').textContent = title; $('w3').innerHTML = st.map(x => `<div><b>${esc(x[0])}</b>${esc(x[1])}</div>`).join(''); $('wbio').textContent = bio; $('wgo').textContent = TIPS[k].btn;
+      $('ui').classList.add('met'); $('wayc').classList.add('on'); return; }
+  }
+  function closeTip() { if (performance.now() - metAt < 700) return; $('wayc').classList.remove('on'); $('ui').classList.remove('met'); $('wgo').blur(); const a = TIPS[tip] && TIPS[tip].act; tip = null; if (a) a(); }
+  $('wgo').addEventListener('click', closeTip);
+  // ---- how to play
+  function openHelp(first) {
+    const t = coarse(); $('hsteps').innerHTML = [
+      ['Plant a base', `Steer onto a dashed ring and hold ${t ? 'Plant base' : 'Space'}. It costs 12 cells, then it grows by itself.`],
+      ['Travel through the blood', `Push against a red vessel until its wall tears: a few seconds, and 4 cells. A base of 45 cells weakens the vessel beside it, so you can slip through. Or pick a place on the body map and choose Go there.`],
+      ['Do not stay in the blood', 'Bacteria in the blood lead to sepsis. An ill patient spreads you faster, but septic shock kills them in minutes. Get in, get out, and let it settle.'],
+      ['Hold several bases', 'The immune system goes for one or two at a time. If one falls, the others carry on.'],
+      ['Reach the next patient', `A glove, cough, urine bag or bedpan comes to one of your bases, with a green alert. ${t ? 'Tap the alert' : 'Press F'} and stay in the green ring for 2 seconds.`],
+      ['Pick up genes', 'Each time the Next gene bar fills you choose one. Genes defeat drugs and give you new skills.']
+    ].map((x, i) => `<li><i>${i + 1}</i><div><b>${x[0]}</b><span>${x[1]}</span></div></li>`).join('');
+    $('hkeys').innerHTML = (t ? [['Steer', 'hold a finger on the screen'], ['Hide a base', 'Lie low']] : [['Steer', 'hold the mouse, or WASD'], ['Plant', 'hold Space'], ['Skills', '1 to 4'], ['Hide a base', 'Q'], ['Go to the green alert', 'F'], ['Go to a boss', 'B'], ['Chart', 'C'], ['Pause', 'P'], ['This page', 'H']]).map(k => `<span><b>${k[0]}</b> ${k[1]}</span>`).join('');
+    $('hgo').textContent = first ? 'Start' : S && !S.over && !$('start').classList.contains('on') ? 'Back to the game' : 'Close'; $('help').classList.add('on'); $('help').scrollTop = 0; prog.help = 1; saveProg();
+  }
+  const closeHelp = () => { $('help').classList.remove('on'); $('hgo').blur(); };
+  $('hgo').addEventListener('click', closeHelp); $('helpb').addEventListener('click', () => openHelp()); $('helps').addEventListener('click', () => openHelp());
+  $('hagain').addEventListener('click', () => { prog.tips = {}; saveProg(); $('hagain').textContent = 'Tips will show again'; });
   // ---- bosses
   let metAt = 0;
   function showMeet() {
@@ -201,7 +245,7 @@
   function toBoss() { const id = bossSite(); if (id) goTo(id); }
   $('bossbar').addEventListener('pointerdown', e => { e.preventDefault(); if (S && S.boss) toBoss(); });
   function renderBoss() {
-    const b = S.boss, el = $('bossbar'); $('ui').classList.toggle('fight', !!b); $('ui').classList.toggle('met', S.meet); if (!b) { el.hidden = true; return; } const B1 = X.BOSSES[b.id]; el.hidden = false; el.classList.toggle('open', !!b.n);
+    const b = S.boss, el = $('bossbar'); $('ui').classList.toggle('fight', !!b); $('ui').classList.toggle('met', S.meet || $('wayc').classList.contains('on')); if (!b) { el.hidden = true; return; } const B1 = X.BOSSES[b.id]; el.hidden = false; el.classList.toggle('open', !!b.n);
     el.innerHTML = `<b>${esc(B1.name)}</b><span>${b.id === 'pet' ? `${b.sweep} of 3 clean sweeps` : `${esc(B1.bar)} ${Math.ceil(b.hp * 100)}%`}</span><em>${Math.max(0, Math.ceil(X.STAY - b.t))} s left</em><i><u style="width:${b.hp * 100}%"></u></i>`;
   }
   function quiet() { if (S.boss && S.boss.id === 'pet') { if (C.hush(S)) Snd.tone(300, 120, .4, 'sine', .1); return; } const b = C.nearBase(S); if (b) C.toggleLow(S, b.id); }
@@ -244,6 +288,7 @@
       if (card === n.id) { c.lineWidth = 1.5 * u; c.strokeStyle = '#fff'; c.beginPath(); c.arc(n.x, n.y, r + 2.6 * u, 0, 7); c.stroke(); }
       if (on && S.intents.some(i => i.target === n.id)) { c.strokeStyle = '#c98bff'; c.lineWidth = 1.6 * u; c.beginPath(); c.arc(n.x, n.y, r + (4 + 2 * Math.sin(T * 6)) * u, 0, 7); c.stroke(); }
     }
+    for (const d of C.doors(S)) { c.fillStyle = '#ff8a5c'; c.save(); c.translate(d.x, d.y); c.rotate(.785); c.fillRect(-1.7 * u, -1.7 * u, 3.4 * u, 3.4 * u); c.restore(); }
     for (const a of S.cells) { if (a.t < 0) continue; c.fillStyle = a.k === 'm' ? 'rgba(140,155,255,.8)' : '#ff8a2b'; c.fillRect(a.x - .9 * u, a.y - .9 * u, 1.8 * u, 1.8 * u); }
     if (S.carrier) { const n = M.NICHE[S.carrier.id]; c.strokeStyle = '#7ef5c8'; c.lineWidth = 2 * u; for (const f of [0, .5]) { const g = (T * .8 + f) % 1; c.globalAlpha = 1 - g; c.beginPath(); c.arc(n.x, n.y, (3 + g * 13) * u, 0, 7); c.stroke(); } c.globalAlpha = 1; }
     c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = u; c.strokeRect(V.x - W / V.z / 2, V.y - H / V.z / 2, W / V.z, H / V.z);
@@ -261,7 +306,7 @@
   });
   function openCard(id) { card = id; renderCard(); $('card').classList.add('on'); }
   function closeCard() { card = null; $('card').classList.remove('on'); }
-  function goTo(id) { const n = M.NICHE[id]; S.auto = C.route(S.sw.x, S.sw.y, n.x, n.y); lastDest = id; closeCard(); }
+  function goTo(id) { const n = M.NICHE[id]; S.auto = C.path(S, n.x, n.y); lastDest = id; closeCard(); }
   const lvl = (v, m, c) => `<i><u style="width:${Math.min(100, Math.round(v / m * 100))}%;background:${c}"></u></i>`;
   function renderCard() {
     if (!card) return; const n = M.NICHE[card], b = S.bases[card], on = b && b.n > 0, home = M.HOME[S.org].includes(card), at = C.nearBase(S);
@@ -290,9 +335,11 @@
     if (!S.draft) { $('draft').classList.remove('on'); return; }
     $('dsub').textContent = S.doc.on ? `The patient is on ${C.names(S.doc.drugs)}. The game is paused.` : 'Each one changes what you can do. The game is paused.';
     $('dcards').innerHTML = S.draft.map(id => { const t = B.traitFor(ORG, id), a = C.answers(S, id), sk = t.eff.startsWith('NEW SKILL'); const tint = t.group === 'resist' ? 'var(--drug2)' : t.group === 'survive' ? 'var(--neut)' : 'var(--bug)';
-      return `<button class="mcard g-${t.group}${sk ? ' new' : ''}" data-pick="${id}">${a ? `<em class="ans" style="font-style:normal">Beats ${esc(B.DRUGS[a].name)}</em>` : sk ? '<em class="ans" style="font-style:normal;background:var(--gold)">New skill</em>' : ''}<svg class="ic" viewBox="0 0 62 62" style="color:${tint}" aria-hidden="true">${TICON[id] || GICON[t.group]}</svg><b>${esc(t.name)}</b><span class="gene">${esc(t.gene)}</span><p>${esc(t.eff.replace('NEW SKILL: ', '').replace(/^./, c => c.toUpperCase()))}.</p></button>`; }).join('');
+      return `<button class="mcard g-${t.group}${sk ? ' new' : ''}" data-pick="${id}">${a ? `<em class="ans" style="font-style:normal">Beats ${esc(B.DRUGS[a].name)}</em>` : sk ? '<em class="ans" style="font-style:normal;background:var(--gold)">New skill</em>' : ''}<svg class="ic" viewBox="0 0 62 62" style="color:${tint}" aria-hidden="true">${TICON[id] || GICON[t.group]}</svg><b>${esc(t.name)}</b><span class="gene">${esc(t.gene)}</span><p>${esc(t.eff.replace('NEW SKILL: ', '').replace(/^./, c => c.toUpperCase()))}.</p>${pairOf(id)}</button>`; }).join('');
     $('reroll').disabled = !!S.swapped; $('draft').classList.add('on');
   }
+  // what this gene would unlock with one you already carry
+  function pairOf(id) { const d = B.DUOS.find(d => d.need.includes(id) && d.need.every(g => g === id || S.traits.includes(g))); return d ? `<span class="duo"><b>Pair: ${esc(d.name)}</b> ${esc(d.eff)}.</span>` : ''; }
   function takeCard(id) { if (C.pick(S, id)) { Snd.gene(); renderDraft(); renderAbil(true); } }
   $('dcards').addEventListener('click', e => { const b = e.target.closest('[data-pick]'); if (b) takeCard(b.dataset.pick); });
   $('reroll').addEventListener('click', () => { if (C.reroll(S)) renderDraft(); });
@@ -308,13 +355,13 @@
   const bar = (v, c) => `<i><u style="width:${Math.max(0, Math.min(100, v))}%;background:${c}"></u></i>`;
   function renderUI() {
     const lb = C.live(S), w = S.sw, dy = C.day(S);
-    $('stats').innerHTML = [['Spread to next patient', Math.floor(S.trans) + '%', S.trans, 'var(--bug)', 1], ['Patient', Math.ceil(S.health) + '%', S.health, S.health < 35 ? 'var(--blood2)' : 'var(--gold)', 1], ['Swarm', Math.round(w.n), w.n / C.NMAX * 100, 'var(--bug2)'], ['Exposure', w.expo > .98 ? 'Full' : Math.round(w.expo * 100) + '%', w.expo * 100, 'var(--c3)'], ['Next gene', Math.floor(Math.min(1, S.dna / S.need) * 100) + '%', S.dna / S.need * 100, 'var(--drug2)'], ['Day', dy, S.t / C.STAY * 100, 'var(--mut)']]
-      .map(a => `<div class="st${a[4] ? ' wide' : ''}"><span>${innerWidth < 820 && a[4] && a[0] !== 'Patient' ? 'Spread' : a[0]}</span><b>${a[1]}</b>${bar(a[2], a[3])}</div>`).join('');
+    $('stats').innerHTML = [['Next patient', Math.floor(S.trans) + '%', S.trans, 'var(--bug)', 1], ['This patient', Math.ceil(S.health) + '%', S.health, S.health < 35 ? 'var(--blood2)' : 'var(--gold)', 1], ...(S.sep > .02 ? [[S.shock ? 'Septic shock' : 'Sepsis', Math.round(S.sep * 100) + '%', S.sep * 100, S.sep >= .6 ? 'var(--blood2)' : S.sep >= .3 ? 'var(--gold)' : 'var(--mut)', 1]] : []), ['Swarm', Math.round(w.n), w.n / C.NMAX * 100, 'var(--bug2)'], ['Exposure', w.expo > .98 ? 'Full' : Math.round(w.expo * 100) + '%', w.expo * 100, 'var(--c3)'], ['Next gene', Math.floor(Math.min(1, S.dna / S.need) * 100) + '%', S.dna / S.need * 100, 'var(--drug2)'], ...(S.sep > .02 ? [] : [['Day', dy, S.t / C.STAY * 100, 'var(--mut)']])]
+      .map(a => `<div class="st${a[4] ? ' wide' : ''}"><span>${innerWidth < 820 ? { 'Next patient': 'Next pt', 'This patient': 'This pt', 'Next gene': 'Gene' }[a[0]] || a[0] : a[0]}</span><b>${a[1]}</b>${bar(a[2], a[3])}</div>`).join('');
     const cr = S.carrier, cw = cr && M.WAYS[cr.way];
-    $('intents').innerHTML = (cr ? `<button class="intent way" data-way="${cr.id}">${esc(cw.carrier.toUpperCase())} → ${esc(M.NICHE[cr.id].name.toUpperCase())}<em>${Math.max(0, Math.ceil(cr.life - cr.t))} s</em></button>` : '') + S.intents.slice().sort((a, b) => a.at - b.at).slice(0, cr && W < 820 ? 1 : 2).map(i => { const l = Math.max(0, Math.ceil(i.at - S.t)); return `<div class="intent ${['empiric', 'targeted', 'escalate'].includes(i.kind) ? 'med' : i.kind === 'boss' ? 'boss' : ''} ${l < 6 ? 'near' : ''}">${esc(i.label)}<em>${l} s</em></div>`; }).join('');
-    const steps = [['Plant your first base', S.stat.founded > 0], ['Tear into a blood vessel', !!S.saidB], ['Hold three bases at once', S.stat.best >= 3], ['Ride a carrier out of the body', S.stat.rides > 0], ['Make the patient ill, so more of you gets out', S.health < 70], ['Fill the next patient before this one dies', false]]; let now = steps.findIndex(x => !x[1]);
+    $('intents').innerHTML = (cr ? `<button class="intent way" data-way="${cr.id}">WAY OUT: ${esc(cw.carrier.toUpperCase())}, ${esc(M.NICHE[cr.id].name.toUpperCase())}<em>${Math.max(0, Math.ceil(cr.life - cr.t))} s</em></button>` : '') + S.intents.slice().sort((a, b) => a.at - b.at).slice(0, cr && W < 820 ? 1 : 2).map(i => { const l = Math.max(0, Math.ceil(i.at - S.t)); return `<div class="intent ${['empiric', 'targeted', 'escalate'].includes(i.kind) ? 'med' : i.kind === 'boss' ? 'boss' : ''} ${l < 6 ? 'near' : ''}">${esc(i.label)}<em>${l} s</em></div>`; }).join('');
+    const steps = [['Plant your first base', S.stat.founded > 0, 'Steer onto the dashed ring and hold ' + (coarse() ? 'Plant base.' : 'Space.')], ['Tear into a blood vessel', !!S.saidB, 'Push against a red vessel and keep pushing. It takes a few seconds, 14 cells to break in, and costs you 4.'], ['Hold three bases at once', S.stat.best >= 3, 'Pick a small ring on the body map and choose Go there. Plant when you arrive.'], ['Send your first cells to the next patient', S.stat.rides > 0, cr ? `Go to ${cw.it} at your ${nm(cr.id)} base and stay in the green ring for 2 seconds.` : 'A glove, cough, urine bag or bedpan will come to one of your bases. Watch for the green alert.'], ['Make the patient ill: below 70%', S.health < 70, 'Let your bases grow. An ill patient coughs, leaks and is handled more, so more of you gets out.'], ['Get the next patient to 100% before this one dies', false, 'Keep meeting the green alerts. If This patient falls below 35%, make your most harmful bases lie low.']]; let now = steps.findIndex(x => !x[1]);
     renderBoss(); if (S.boss) { const B1 = X.BOSSES[S.boss.id]; $('goals').innerHTML = `<h2>${esc(B1.name)}</h2><ul class="bl"><li class="now">${esc(B1.weak)}</li></ul><div class="out"><p>${esc(B1.does)}</p><p><b>You spread at a third of the speed while it is here. Beat it for a gene and +8%.</b></p></div>`; }
-    else $('goals').innerHTML = `<h2>Level ${S.level + 1}: ${esc(LV.hosp)}</h2><ul>${steps.map((x, i) => `<li class="${x[1] ? 'done' : i === now ? 'now' : ''}">${x[0]}</li>`).join('')}</ul>` + outNow(lb);
+    else $('goals').innerHTML = `<h2>Level ${S.level + 1}: ${esc(LV.hosp)}</h2><ul>${steps.map((x, i) => `<li class="${x[1] ? 'done' : i === now ? 'now' : ''}"><span>${esc(x[0])}${i === now ? `<small>${esc(x[2])}</small>` : ''}</span></li>`).join('')}</ul>` + outNow(lb);
     const c = coach(lb); $('coach').textContent = c; $('coach').style.display = c ? '' : 'none';
     renderAbil(); drawMap(); if (card) renderCard(); $('goals').style.visibility = '';
   }
@@ -329,23 +376,26 @@
     const w = S.sw, touch = matchMedia('(pointer:coarse)').matches, hold = touch ? 'Hold Plant base' : 'Hold Space';
     if (S.over) return ''; if (w.down > 0) return 'Your swarm is gone. The strongest base is sending out a new one.';
     if (S.boss) { if (w.n < 13 && lb.length && !['phage', 'pet'].includes(S.boss.id)) return 'Your swarm is thin. Pull back to a base and refill it.'; if (S.boss.id === 'phage') { const nb = C.nearBase(S); if (nb && nb.low && !S.boss.ph.some(p => p.go)) return 'That wave was wasted. Wake the base to draw in the next.'; } const far = hyp(S.boss.x - w.x, S.boss.y - w.y) > 1100 && ['maggot', 'drain', 'plasma'].includes(S.boss.id) || S.boss.id === 'infusion' && !X.KID.some(i => hyp(M.NICHE[i].x - w.x, M.NICHE[i].y - w.y) < 900); return X.tip(S) + (S.boss.id === 'pet' && S.boss.n ? touch ? ' Tap Quiet all.' : ' Press Q.' : far && !S.auto ? touch ? ' Tap the red bar to go there.' : ' Press B to go there.' : ''); }
-    const scan = S.intents.find(i => i.kind === 'scan'); if (scan && S.bases[scan.target] && !S.bases[scan.target].low && scan.at - S.t < 14) return `A scan is about to find your ${M.NICHE[scan.target].name.toLowerCase()} base. Make it lie low from the map, or lose most of it.`;
-    const op = S.intents.find(i => i.kind === 'source'), ob = op && S.bases[op.target]; if (ob && ob.n > 0 && (op.at - S.t < 9 || op.lead - (op.at - S.t) < 9)) return `Surgeons are coming for your ${M.NICHE[op.target].name.toLowerCase()} base and hiding will not stop them. Plant somewhere else, or wait beside it and leave with the cells that get out.`;
-    if (S.carrier) { const n = M.NICHE[S.carrier.id], c = S.carrier, lf = c.life - c.t, d = hyp(n.x - w.x, n.y - w.y), nm = n.name.toLowerCase();
-      if (d < 250) return w.n > 10 ? 'Stay here: your cells are getting on.' : 'Your swarm is too thin to send anyone. Wait to refill.';
-      if (!S.stat.rides || lf > 6) return { hands: `Gloved hands at your ${nm} base will carry you to the next patient.`, cough: `The patient is coughing. Meet it at your ${nm} base to get out.`, urine: `A urine bag is being emptied. Meet it at your ${nm} base to get out.`, stool: `A bedpan is being emptied. Meet it at your ${nm} base to get out.` }[c.way] + (S.auto && lastDest === c.id ? '' : touch ? ' Tap the green alert.' : ' Press F to go.'); }
+    const scan = S.intents.find(i => i.kind === 'scan'); if (scan && S.bases[scan.target] && !S.bases[scan.target].low && scan.at - S.t < 14) return `A scan is about to find your ${nm(scan.target)} base. Make it lie low from the map, or lose most of it.`;
+    const op = S.intents.find(i => i.kind === 'source'), ob = op && S.bases[op.target]; if (ob && ob.n > 0 && (op.at - S.t < 9 || op.lead - (op.at - S.t) < 9)) return `Surgeons are coming for your ${nm(op.target)} base and hiding will not stop them. Plant somewhere else, or wait beside it and leave with the cells that get out.`;
+    if (S.carrier) { const n = M.NICHE[S.carrier.id], c = S.carrier, lf = c.life - c.t, d = hyp(n.x - w.x, n.y - w.y);
+      if (d < 250) return w.n > 10 ? `Stay in the green ring. Your cells are about to ${M.WAYS[c.way].get}.` : 'Your swarm is too thin to send anyone. Wait to refill.';
+      if (!S.stat.rides || lf > 6) return `${wayNow(c)}. ` + (S.auto && lastDest === c.id ? 'On your way.' : `Go there and some of you will reach the next patient.${touch ? ' Tap the green alert.' : ' Press F.'}`); }
     if (S.health < 25 && S.trans < 90) return 'The patient is dying, and a dead patient spreads nothing. Tell the bases that harm most to lie low.';
     if (w.expo > .8) return ORG.gram === '-' && !C.has(S, 'oag') ? 'Complement will soon burst your cells. Rest beside a base to shed it.' : 'Complement has marked you. Rest beside a base to shed it.';
     if (w.n < 16 && lb.length) return 'Your swarm is thin. Rest beside a base to refill it.';
     if (w.netted) return 'Caught in a web of neutrophil DNA. Push through it.';
+    if (w.thin && S.t - w.thin < 2) return `You need ${C.NEED} cells to break into a vessel. Refill beside a base.`;
+    if (w.wall > .04) return w.inV ? 'Keep pushing to break out.' : 'Keep pushing: the vessel wall is cracking.';
     if (w.site && w.n <= C.COST + 3) return 'A base costs 12 cells. Refill beside another base first.';
-    if (w.site) return `${hold} to plant a base in the ${M.NICHE[w.site].name.toLowerCase()}. ${M.NICHE[w.site].perk}.`;
-    if (w.wall > .1) return 'Keep pushing: the vessel wall is tearing.';
+    if (w.site) return `${hold} to plant a base in the ${nm(w.site)}. ${M.NICHE[w.site].perk}.`;
+    if (S.shock) return w.inV ? 'Septic shock: the patient is dying. Get out of the blood now.' : 'Septic shock: the patient is dying. Stay out of the blood until it passes.';
+    if (S.sep > .45) return w.inV ? 'Sepsis is building while you are in the blood. Break out into tissue.' : 'Let the sepsis settle before you go back into the blood.';
     if (!S.stat.founded) return 'Steer onto the dashed ring, then plant your first base.';
     if (!S.saidB) return 'Your base grows on its own now. Push into a red vessel: it is the road to every organ.';
     if (lb.length < 3) return 'Choose a dashed ring on the body map and go there. While you travel, squads go for your loudest base.';
     const at = lb.map(b => [b, S.cells.filter(c => c.tgt === b.id && c.st === 'fight').length]).sort((a, b) => b[1] - a[1])[0];
-    if (at && at[1] >= 4) return `${at[1]} neutrophils are at your ${M.NICHE[at[0].id].name.toLowerCase()} base. Defend it, or use the time to plant somewhere else.`;
+    if (at && at[1] >= 4) return `${at[1]} neutrophils are at your ${nm(at[0].id)} base. ${C.skills(S).some(k => k.id === 'toxin') ? 'Use Toxin blast beside them, or' : 'You cannot kill them by touch, so'} use the time to plant somewhere else.`;
     if (S.health > 82 && S.t > 200) return 'A well patient spreads little. Grow bases that do harm: they cough, leak and get handled more.';
     if (!lb.some(b => M.NICHE[b.id].shed >= .5)) return 'None of your bases reaches the outside. Plant in the airway, bladder, kidney, gut or skin.';
     return '';
@@ -368,7 +418,7 @@
       else if (e.k === 'shed') { packs.push({ id: e.id, t: 0, n: 3 }); if (seen) floats.push({ x: e.x + 90, y: e.y - 50, t: 0, text: `+${e.q.toFixed(1)}% out`, c: '#7ef5c8', s: .82 }); }
       else if (e.k === 'carrier') { Snd.tone(520, 780, .22, 'triangle', .09); Snd.tone(780, 1040, .24, 'triangle', .08, .16); }
       else if (e.k === 'board') { packs.push({ id: e.id, t: 0, n: 14 }); nextPop = 1; floats.push({ x: e.x, y: e.y - 120, t: -.6, text: `${e.n} CELLS ${M.WAYS[e.way].left.toUpperCase()}: +${e.q.toFixed(1)}%`, c: '#eafff7' }); shake = 7; Snd.gene(); Snd.breach(); }
-      else if (e.k === 'missed') { if (seen) floats.push({ x: e.x, y: e.y - 90, t: 0, text: 'IT LEFT WITHOUT YOU', c: '#ffd98a' }); }
+      else if (e.k === 'missed') { if (seen) floats.push({ x: e.x, y: e.y - 90, t: 0, text: `${M.WAYS[e.way].it.toUpperCase()} LEFT WITHOUT YOU`, c: '#ffd98a' }); }
       else if (e.k === 'boss') { showMeet(); Snd.tone(110, 55, 1.1, 'sawtooth', .10); Snd.tone(82, 41, 1.3, 'sawtooth', .08, .12); shake = 9; }
       else if (e.k === 'aim') Snd.tone(300, 620, .22, 'triangle', .07);
       else if (e.k === 'bosshit') { Snd.breach(); shake = 9; }
@@ -378,6 +428,9 @@
       else if (e.k === 'trap') { Snd.crackle(.06, .12); if (!floats.some(f => f.text === 'WASTED' && f.t < 1.5)) floats.push({ x: e.x, y: e.y - 30, t: .6, text: 'WASTED', c: '#7ef5c8', s: .8 }); }
       else if (e.k === 'lyse') Snd.lyse(); else if (e.k === 'volley') { if (seen) Snd.tone(700, 420, .12, 'square', .03); }
       else if (e.k === 'hush') floats.push({ x: S.sw.x, y: S.sw.y - 110, t: 0, text: e.n ? `${e.n} BASE${e.n > 1 ? 'S' : ''} GONE QUIET` : 'TOO EARLY: THE LIGHT IS FAR OFF', c: e.n ? '#9fd4ff' : '#ffd98a' });
+      else if (e.k === 'door') { Snd.crackle(.06, .14); if (seen) floats.push({ x: e.x, y: e.y + 170, t: -1, text: 'WEAK SPOT', c: '#ffb08a' }); }
+      else if (e.k === 'sepsis') { Snd.warn(); shake = 5 * e.n; } else if (e.k === 'shock') { shake = 16; Snd.tone(120, 40, 1.4, 'sawtooth', .12); floats.push({ x: S.sw.x, y: S.sw.y - 150, t: -1.2, text: 'SEPTIC SHOCK', c: '#ff5c6c', s: 1.4 }); }
+      else if (e.k === 'duo') { const d = B.DUOS.find(d => d.id === e.id); Snd.gene(); floats.push({ x: S.sw.x, y: S.sw.y - 130, t: -1.2, text: `GENE PAIR: ${d.name.toUpperCase()}`, c: '#ffd98a', s: 1.25 }); }
       else if (e.k === 'draft') renderDraft();
       else if (e.k === 'act') toast('base', ['', '', 'Two bases. Keep one alive while you plant the next.', 'Three bases. The hospital will start looking for them.', 'More than half way. Everything is coming for you now.'][e.act]);
       else if (e.k === 'over') { endT = 4; if (e.how === 'cleared') life.burstAll(S); Snd.stopHum(); }
@@ -402,10 +455,11 @@
         // off screen: point the way to bases under attack, the chosen place, or the nearest free site
         const att = on ? S.cells.filter(a => a.tgt === n.id && a.k === 'n' && a.st === 'fight').length : 0; if (S.meet || !(isC || att > 1 || lastDest === n.id && !on || (on && C.live(S).length < 5))) continue;
         const dx = x - W / 2, dy = y - H / 2, k = Math.min((dx > 0 ? W / 2 - right : W / 2 - left) / Math.abs(dx || 1), (dy > 0 ? H / 2 - 205 : H / 2 - top - 40) / Math.abs(dy || 1)), px = W / 2 + dx * k, py = H / 2 + dy * k, a = Math.atan2(dy, dx), col = isC ? '#eafff7' : att > 1 ? '#ff9d57' : on ? '#35e0b0' : '#9fd4ff';
-        c.save(); c.translate(px, py); c.rotate(a); c.fillStyle = col; c.beginPath(); c.moveTo(11, 0); c.lineTo(-7, -7); c.lineTo(-7, 7); c.fill(); c.restore(); c.textAlign = dx > 0 ? 'right' : 'left'; if (put.some(q => Math.abs(q[0] - px) < 170 && Math.abs(q[1] - py) < 17)) { c.textAlign = 'center'; continue; } put.push([px, py]); txt(n.name + (isC ? ': way out' : att > 1 ? ': under attack' : ''), px + (dx > 0 ? -16 : 16), py + 4, col, '600 12.5px Inter,sans-serif'); c.textAlign = 'center';
+        c.save(); c.translate(px, py); c.rotate(a); c.fillStyle = col; c.beginPath(); c.moveTo(11, 0); c.lineTo(-7, -7); c.lineTo(-7, 7); c.fill(); c.restore(); c.textAlign = dx > 0 ? 'right' : 'left'; if (put.some(q => Math.abs(q[0] - px) < 170 && Math.abs(q[1] - py) < 17)) { c.textAlign = 'center'; continue; } put.push([px, py]); txt(n.name + (isC ? ': way to the next patient' : att > 1 ? ': under attack' : ''), px + (dx > 0 ? -16 : 16), py + 4, col, '600 12.5px Inter,sans-serif'); c.textAlign = 'center';
       }
     }
     if (S.boss && !['pet', 'infusion', 'phage'].includes(S.boss.id)) { const [x, y] = toScr(S.boss.x, S.boss.y); if (x < -40 || x > W + 40 || y < -40 || y > H + 40) { const dx = x - W / 2, dy = y - H / 2, k = Math.min((dx > 0 ? W / 2 - right : W / 2 - left) / Math.abs(dx || 1), (dy > 0 ? H / 2 - 205 : H / 2 - top - 40) / Math.abs(dy || 1)); c.save(); c.translate(W / 2 + dx * k, H / 2 + dy * k); c.rotate(Math.atan2(dy, dx)); c.fillStyle = '#ff5c5c'; c.beginPath(); c.moveTo(17, 0); c.lineTo(-10, -11); c.lineTo(-10, 11); c.fill(); c.restore(); } }
+    if (S.carrier && !anyOpen()) { const c1 = S.carrier, n = M.NICHE[c1.id], [x, y] = toScr(n.x, n.y); if (x > -90 && x < W + 90 && y > 0 && y < H) { const inn = hyp(n.x - S.sw.x, n.y - S.sw.y) < 250; txt(c1.fill > .02 ? `LEAVING ${Math.min(99, Math.floor(c1.fill * 100))}%` : inn ? 'STAY HERE' : 'COME INTO THE RING TO LEAVE', x, Math.min(H - (W < 820 ? 345 : 175), y + 205 * V.z), '#7ef5c8', `700 ${W < 820 ? 14 : 17}px Sora,sans-serif`); } }
     for (const f of floats) { const [x, y] = toScr(f.x, f.y - Math.max(0, f.t) * 34), a = Math.min(1, (2 - f.t) * 1.6); c.globalAlpha = Math.max(0, a); const s = (1 + Math.max(0, .18 - Math.max(0, f.t)) * 2.4) * (f.s || 1); txt(f.text, x, y, f.c, `700 ${Math.round(16 * s)}px Sora,sans-serif`); } c.globalAlpha = 1;
     if (S.sw.down <= 0) { const [x, y] = toScr(S.sw.x, S.sw.y), R = (30 + 7 * Math.sqrt(S.sw.n)) * V.z + 16; c.strokeStyle = 'rgba(255,255,255,.34)'; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, R - 13, 0, 6.29); c.stroke(); if (S.sw.wall > .04) { c.strokeStyle = '#ff5c7a'; c.lineWidth = 5; c.beginPath(); c.arc(x, y, R, -1.57, -1.57 + 6.28 * Math.min(1, S.sw.wall)); c.stroke(); } if (S.sw.expo > .25) { c.strokeStyle = S.sw.expo > .98 ? '#ff7d6b' : 'rgba(255,217,138,.85)'; c.lineWidth = 3; c.beginPath(); c.arc(x, y, R - 7, -1.57, -1.57 + 6.28 * S.sw.expo); c.stroke(); } }
     if (paused) txt('Paused', W / 2, H / 2 - 120, '#fff', '700 30px Sora,sans-serif');
@@ -417,9 +471,9 @@
   function showEnd() {
     shown = true; const win = S.over === 'spread', t = S.toll, top = Object.entries({ 'neutrophils': t.neut, 'macrophages': t.mac, 'complement': t.mac9, 'antibiotics': t.drug, 'nursing care': t.care, 'surgery': t.scan, [X.BOSSES[LV.boss].name.replace(/^The /, 'the ').replace(/^(?!the )./, m => m.toLowerCase()).replace(/^pET/, 'PET')]: t.boss || 0 }).sort((a, b) => b[1] - a[1])[0];
     $('endt').textContent = win ? 'You reached the next patient' : S.over === 'dead' ? 'The patient died first' : S.over === 'home' ? 'The patient went home' : 'The infection was cleared';
-    $('endx').textContent = win ? 'You made the host ill enough to spread you and kept it alive long enough to do it. That balance is what natural selection rewards.' : S.over === 'dead' ? `You reached ${Math.floor(S.trans)}% of the way to the next patient. A dead host stops coughing and stops being handled, so the infection ends with it. When the patient drops below 35%, make the bases that harm most lie low.` : S.over === 'home' ? `Twenty-five minutes in, you were ${Math.floor(S.trans)}% of the way there. A quiet infection is outlasted. Bases deeper in the body make the patient ill, and an ill patient spreads you faster.` : `Most of your losses were to ${top[0]}. With no base left, there was nowhere to come back from. Keep a second base somewhere defences barely reach, such as bone.`;
+    $('endx').textContent = win ? 'You made the host ill enough to spread you and kept it alive long enough to do it. That balance is what natural selection rewards.' : S.over === 'dead' ? `You reached ${Math.floor(S.trans)}% of the way to the next patient. A dead host stops coughing and stops being handled, so the infection ends with it. ${S.shock ? 'Septic shock killed them: too long in the blood. Get in, get out, and let the Sepsis bar fall before the next trip.' : 'When the patient drops below 35%, make the bases that harm most lie low.'}` : S.over === 'home' ? `Thirty minutes in, you were ${Math.floor(S.trans)}% of the way there. A quiet infection is outlasted. Bases deeper in the body make the patient ill, and an ill patient spreads you faster.` : `Most of your losses were to ${top[0]}. With no base left, there was nowhere to come back from. Keep a second base somewhere defences barely reach, such as bone.`;
     const wl = Object.entries(S.ways).sort((a, b) => b[1] - a[1]), wt = wl.reduce((a, x) => a + x[1], 0) || 1, person = f => { const id = 'p' + f; return `<svg viewBox="0 0 54 128" aria-hidden="true"><defs><clipPath id="${id}"><rect x="0" y="${128 - 1.28 * f}" width="54" height="${1.28 * f}"/></clipPath></defs>${['#26304f', `#35e0b0" clip-path="url(#${id})`].map(c => `<g fill="none" stroke="${c}" stroke-linecap="round"><path d="M27 12v.1" stroke-width="20"/><path d="M27 38v26" stroke-width="22"/><path d="M13 36 7 66M41 36l6 30" stroke-width="7"/><path d="M21 72v46M33 72v46" stroke-width="10"/></g>`).join('')}</svg>`; };
-    $('ways').innerHTML = person(S.over === 'cleared' || S.over === 'home' ? 0 : 100) + `<div>${wl.length ? wl.map(([k, v]) => `<div class="r"><span>${M.WAYS[k].name}</span><i><u style="width:${v / wt * 100}%"></u></i><em>${v.toFixed(0)}%</em></div>`).join('') : ''}<p>${S.stat.rides ? `${S.stat.rides} carrier${S.stat.rides > 1 ? 's' : ''} ridden, ${S.stat.missed} missed` : 'You rode no carriers. Each one sends as many of you as minutes of leaking.'}</p>${S.bossDone ? `<p>${esc(X.BOSSES[LV.boss].name)}: ${S.bossDone === 'beaten' ? `beaten in ${S.bossT} seconds` : 'you outlasted it'}</p>` : ''}</div>` + person(Math.floor(S.trans));
+    $('ways').innerHTML = person(S.over === 'cleared' || S.over === 'home' ? 0 : 100) + `<div>${wl.length ? wl.map(([k, v]) => `<div class="r"><span>${M.WAYS[k].name}</span><i><u style="width:${v / wt * 100}%"></u></i><em>${v.toFixed(0)}%</em></div>`).join('') : ''}<p>${S.stat.rides ? `Left on a glove, cough, urine bag or bedpan ${S.stat.rides} time${S.stat.rides > 1 ? 's' : ''}, missed ${S.stat.missed}` : 'You never left on a glove, cough, urine bag or bedpan. Each one sends as many of you as minutes of leaking.'}</p>${S.bossDone ? `<p>${esc(X.BOSSES[LV.boss].name)}: ${S.bossDone === 'beaten' ? `beaten in ${S.bossT} seconds` : 'you outlasted it'}</p>` : ''}</div>` + person(Math.floor(S.trans));
     $('endr').textContent = 'Your strain resembles: ' + C.resembles(S);
     const mins = Math.floor(S.t / 60) + ':' + String(Math.floor(S.t % 60)).padStart(2, '0');
     $('endstats').innerHTML = [[mins, 'played'], [S.stat.founded, 'bases planted'], [S.stat.lost, 'bases lost'], [S.stat.killed, 'immune cells killed'], [S.stat.burst, 'patches of tissue destroyed'], [S.stat.healed, 'patches repaired']].map(a => `<div><b>${a[0]}</b><span>${a[1]}</span></div>`).join('');
@@ -450,11 +504,13 @@
     if (go && !S.over) { acc = Math.min(.1, acc + dt); const inp = input(); while (acc >= 1 / 60) { C.tick(S, 1 / 60, inp); acc -= 1 / 60; if (S.draft || S.over) break; } }
     if (go || S.over) { life.update(S, dt); for (const f of floats) f.t += dt; for (const p of packs) p.t += dt; packs = packs.filter(p => p.t < 1.4); floats = floats.filter(f => f.t < 2); }
     events();
+    checkTips();
     if (S.over && !shown && endT > 0) { endT -= dt; if (endT <= 0) showEnd(); }
     if (S.health < 45 && !S.over && go && Math.floor(life.beat) !== hb) { Snd.tone(62, 38, .16, 'sine', .16); Snd.tone(54, 34, .14, 'sine', .10, .2); } hb = Math.floor(life.beat);
     // the camera looks ahead, and pulls back in the blood
     const w = S.sw, zt = (W < 820 ? .72 : Math.max(.8, Math.min(1.25, W / 1500))) * (w.inV ? .86 : 1), k = 1 - Math.exp(-dt * 3.6);
     if (S.meet && S.boss) { const b = S.boss, n = b.id === 'infusion' ? M.NICHE.kidL : b.id === 'pet' ? w : b; V.x += (n.x - V.x) * k; V.y += (n.y + H * .2 / V.z - V.y) * k; }
+    else if (tip && tipAt) { const n = tipAt; V.x += (n.x + 60 - V.x) * k; V.y += (n.y + H * .22 / V.z - V.y) * k; }
     else if (w.down <= 0) { V.x += (w.x + w.vx * .32 - V.x) * k; V.y += (w.y + w.vy * .32 + (W < 820 ? 30 : 0) - V.y) * k; } V.z += (zt - V.z) * (1 - Math.exp(-dt * 1.6));
     shake = Math.max(0, shake - dt * 22); const sx = still ? 0 : (Math.random() - .5) * shake, sy = still ? 0 : (Math.random() - .5) * shake, ox = V.x, oy = V.y; V.x += sx; V.y += sy;
     life.scene(S, V, w.site); rd.draw(S, V, T); overlay(); V.x = ox; V.y = oy;
@@ -470,7 +526,7 @@
 
   // ---------------------------------------------------------------- start
   const hot = window.claude && window.claude.hot;
-  function boot(d) { if (d && d.s && d.s.v === 4) { try { S = C.load(d.s); adopt(); if (S.draft) renderDraft(); if (S.meet) showMeet(); if (S.over) showEnd(); } catch (e) { S = null; } } if (!S) { selLv = Math.min(M.LEVELS.length, prog.open) - 1; renderLevels(); size(); } last = performance.now(); requestAnimationFrame(frame); }
+  function boot(d) { if (d && d.s && d.s.v === 5) { try { S = C.load(d.s); adopt(); if (S.draft) renderDraft(); if (S.meet) showMeet(); if (S.over) showEnd(); } catch (e) { S = null; } } if (!S) { selLv = Math.min(M.LEVELS.length, prog.open) - 1; renderLevels(); size(); } last = performance.now(); requestAnimationFrame(frame); }
   if (hot && hot.snapshot) hot.snapshot(() => ({ s: S ? C.save(S) : null }));
   window.rogueFlora = { get s() { return S; }, C, M, V, begin, goTo, get q() { return q; }, get ms() { return msAvg; }, prog };
   if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});

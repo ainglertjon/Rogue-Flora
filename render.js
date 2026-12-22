@@ -9,7 +9,7 @@
   in vec2 q; void main(){ gl_Position = vec4(q, 0., 1.); }`;
   const BFS = `#version 300 es
   precision highp float;
-  uniform vec2 uRes, uCam, uSw; uniform float uZ, uT, uReach, uDrug, uExpo, uSick;
+  uniform vec2 uRes, uCam, uSw; uniform float uZ, uT, uReach, uDrug, uExpo, uSick, uSep;
   uniform vec4 uB[6]; uniform vec4 uMv[4]; uniform vec4 uAm; uniform float uBeat, uBreath;
   uniform sampler2D uMap, uHue, uField; out vec4 o;
   const vec2 WORLD = vec2(${M.W}., ${M.H}.);
@@ -143,6 +143,10 @@
     // --- light from the bacteria themselves ---
     float ds = length(p-uSw); col += (col*.9 + .010) * vec3(.75,1.,.92) * exp(-ds*ds/62000.);
     for(int i=0;i<6;i++){ if(uB[i].z<=0.) continue; float d = length(p-uB[i].xy)/(120.+uB[i].z*2.1); col += (col*.8+.012) * vec3(.7,1.,.85) * .7 * exp(-d*d) * (.8+.2*sin(uT*1.6+float(i))); }
+    // --- sepsis: vessels leak into the tissue around them, and the skin mottles ---
+    if(uSep > .01){ float seep = exp(-max(vd,0.)/(60.+150.*uSep)) * smoothstep(-4., 14., vd), lace = 1. - smoothstep(.0,.16, abs(vn(p*.0075 + fbm(p*.004)*3.)-.5));
+      col += vec3(.62,.05,.09) * seep * uSep * (.42 + .5*fbm(p*.02 - uT*.05)) * (1. + .5*pulse);
+      col = mix(col, vec3(dot(col, vec3(.4,.45,.15))) * vec3(.92,.62,.88) + vec3(.05,.0,.035)*lace, uSep*.62*(.40 + .60*lace)); }
     // --- the edge of the body ---
     float skin = smoothstep(-46., -20., bd) * smoothstep(4., -4., bd);
     col = mix(col, vec3(.95,.66,.55)*(.10 + .25*vn(vec2(p.x*.05+p.y*.05, bd*.2))) , skin*.85);
@@ -222,6 +226,10 @@
     } else if(k==14){ float th = atan(v.y,v.x); float g = smoothstep(.14,.0,abs(r-.86)); float w = smoothstep(.09,.0,abs(vn(vec2(th*9.,r*18.)+sd)-.5)) + smoothstep(.09,.0,abs(vn(vec2(th*13.+5.,r*11.)+sd)-.5)); c = vec4(K.rgb*g*(.25+w), g*(.3+.4*w));
     } else if(k==15){ float g = smoothstep(1.,.55,r); c = vec4(K.rgb*g*(.7+.5*smoothstep(.5,.95,r)), g*.28);
     } else if(k==16){ float x = v.x*.5+.5; float y = v.y - .55*sin(x*13.-uT*17.+sd*20.)*(.25+x)*.8; float f = fwidth(v.y); float g = smoothstep(.10+f,.10-f,abs(y))*(1.-x*.75); c = vec4(K.rgb*g, g*.6); }
+    else if(k==27){                                          // cracks running out through a vessel wall; P is how far
+      float th = atan(v.y, v.x), n1 = vn(vec2(r*7.+sd*20., sd*9.))-.5, sp = 0., rr = P*1.02;
+      for(int i=0;i<7;i++){ float a = 6.283*(float(i)/7.) + h1(vec2(float(i),sd))*.7, L2 = rr*(.55+.45*h1(vec2(sd,float(i)+3.))), d = abs(mod(th - a - n1*1.5*r + 3.1416, 6.2832) - 3.1416) * r; sp = max(sp, smoothstep(.075*(1.-r/max(L2,.01))+.02, .0, d) * step(r, L2)); }
+      float core = smoothstep(.30*P,.0,r); c = vec4(mix(K.rgb, vec3(1.,.93,.80), core)*(sp*1.25 + core*.9*P) + vec3(.9,.06,.10)*exp(-r*r*5.)*P*.6, clamp(sp*.7+core*.5,0.,1.)*.8); c *= smoothstep(1.,.8,r); }
     else if(k==17){                                          // a gloved hand, fingers towards -y
       vec2 p = v; float d = 9.; const float K2 = .055;
       #define SM(b) { float h = clamp(.5 + .5*(b-d)/K2, 0., 1.); d = mix(b, d, h) - K2*h*(1.-h); }
@@ -288,7 +296,7 @@
     vec3 g(vec2 p){ vec3 c = texture(uS,p).rgb; if(uCut > 0.){ float l = max(c.r,max(c.g,c.b)); c *= smoothstep(uCut, 1., l); } return c; }
     void main(){ vec3 c = g(t)*.227; for(int i=1;i<5;i++){ float f = float(i), w = i==1?.1945:i==2?.1216:i==3?.0541:.0162; c += (g(t+uD*f)+g(t-uD*f))*w; } o = vec4(c,1.); }`);
     const fin = prog(PV, `#version 300 es
-    precision highp float; in vec2 t; uniform sampler2D uS, uB1, uB2; uniform vec2 uPx; uniform float uHurt; out vec4 o;
+    precision highp float; in vec2 t; uniform sampler2D uS, uB1, uB2; uniform vec2 uPx; uniform float uHurt, uSep; out vec4 o;
     float L(vec3 c){ return dot(c, vec3(.3,.59,.11)); }
     void main(){
       vec3 m = texture(uS,t).rgb, a = texture(uS,t+uPx*vec2(-1,-1)*.75).rgb, b = texture(uS,t+uPx*vec2(1,-1)*.75).rgb, c = texture(uS,t+uPx*vec2(-1,1)*.75).rgb, d = texture(uS,t+uPx*vec2(1,1)*.75).rgb;
@@ -298,7 +306,9 @@
         vec3 r1 = .5*(texture(uS,t+dir*(1./3.-.5)).rgb+texture(uS,t+dir*(2./3.-.5)).rgb), r2 = r1*.5+.25*(texture(uS,t-dir*.5).rgb+texture(uS,t+dir*.5).rgb); float l2=L(r2); col = (l2<lo||l2>hi)?r1:r2; }
       vec3 g1 = texture(uB1,t).rgb, g2 = texture(uB2,t).rgb; vec3 gl = g1*.34 + g2*.46;
       col = 1. - (1.-col)*(1.-min(gl,vec3(1.))*.85);
-      vec2 v = t-.5; col *= mix(vec3(1.), vec3(1.05,.55,.55), uHurt*smoothstep(.25,.72,length(v)));
+      vec2 v = t-.5; float rim = smoothstep(.30,.72,length(v*vec2(1.,.92)));
+      if(rim > .01){ float R2 = rim*(3.+7.*uSep); vec3 bz = vec3(0.); for(int i=0;i<6;i++){ float a = float(i)*1.047+.4; bz += texture(uS, t + vec2(cos(a),sin(a))*uPx*R2*(i%2==0?1.:.55)).rgb; } col = mix(col, bz/6. + gl*.35, rim*.85); }   // the lens is only sharp in the middle
+      col *= mix(vec3(1.), vec3(1.05,.55,.55), uHurt*smoothstep(.25,.72,length(v)));
       o = vec4(col,1.); }`);
     const mk = u => { const t = gl.createTexture(), f = gl.createFramebuffer(); gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return { t, f, u, w: 0, h: 0 }; };
     const FB = [3, 4, 5, 6, 7].map(mk);
@@ -333,7 +343,7 @@
         fit(FB[0], w, h); fit(FB[1], w4, h4); fit(FB[2], w4, h4); fit(FB[3], wb, hb); fit(FB[4], wb, hb); gl.bindFramebuffer(gl.FRAMEBUFFER, FB[0].f);
         gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.useProgram(bg.p); gl.bindVertexArray(vb); const u = bg.u;
         gl.uniform2f(u.uRes, w, h); gl.uniform2f(u.uCam, V.x, V.y); gl.uniform1f(u.uZ, V.z * w / V.w); gl.uniform1f(u.uT, T % 900); gl.uniform2f(u.uSw, s.sw.down > 0 ? -9999 : s.sw.x, s.sw.y);
-        gl.uniform1f(u.uReach, s.front ? s.front.t * 1000 : -1); gl.uniform1f(u.uDrug, s.front ? Math.max(0, 1 - s.front.t / 11) : 0); gl.uniform1f(u.uSick, s.sick || 0);
+        gl.uniform1f(u.uReach, s.front ? s.front.t * 1000 : -1); gl.uniform1f(u.uDrug, s.front ? Math.max(0, 1 - s.front.t / 11) : 0); gl.uniform1f(u.uSick, s.sick || 0); gl.uniform1f(u.uSep, s.sep || 0);
         const B = new Float32Array(24); near.forEach((b, i) => { B[i * 4] = b[0]; B[i * 4 + 1] = b[1]; B[i * 4 + 2] = b[2]; }); gl.uniform4fv(u.uB, B);
         gl.uniform4fv(u.uMv, MV.flatMap(o => [o.x, o.y, o.rx, o.ry])); const mo = V.still ? 0 : 1; gl.uniform4f(u.uAm, .055 * mo, .030 * mo, .030 * mo, 9 * mo); gl.uniform1f(u.uBeat, V.beat || 0); gl.uniform1f(u.uBreath, V.breath || 0);
         gl.uniform1i(u.uMap, 0); gl.uniform1i(u.uHue, 1); gl.uniform1i(u.uField, 2);
@@ -344,7 +354,7 @@
         gl.disable(gl.BLEND); gl.useProgram(blur.p); gl.bindVertexArray(vp[0]);
         pass(FB[0], FB[1], 1.5 / w4, 0, .64); pass(FB[1], FB[2], 0, 1.5 / h4); pass(FB[2], FB[3], 1.6 / wb, 0); pass(FB[3], FB[4], 0, 1.6 / hb);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.useProgram(fin.p); gl.bindVertexArray(vp[1]);
-        gl.uniform1i(fin.u.uS, 3); gl.uniform1i(fin.u.uB1, 5); gl.uniform1i(fin.u.uB2, 7); gl.uniform2f(fin.u.uPx, 1 / w, 1 / h); gl.uniform1f(fin.u.uHurt, Math.max(0, (s.sick || 0) - .5) * 1.4);
+        gl.uniform1i(fin.u.uS, 3); gl.uniform1i(fin.u.uB1, 5); gl.uniform1i(fin.u.uB2, 7); gl.uniform2f(fin.u.uPx, 1 / w, 1 / h); gl.uniform1f(fin.u.uSep, s.sep || 0); gl.uniform1f(fin.u.uHurt, Math.max(Math.max(0, (s.sick || 0) - .5) * 1.4, Math.max(0, (s.sep || 0) - .35) * (1.0 + .35 * Math.sin((V.beat || 0) * 6.283))));
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
     };
@@ -354,7 +364,7 @@
   function makeFlat(cv) {
     const g = cv.getContext('2d'), list = [], css = (c, a) => `rgba(${c.map(v => Math.min(255, Math.round(v * 255))).join()},${a})`;
     return {
-      flat: true, begin() { list.length = 0; }, put(...a) { if (a[0] !== 4 && a[0] !== 15 && a[0] !== 10 && a[0] !== 19) list.push(a); },
+      flat: true, begin() { list.length = 0; }, put(...a) { if (a[0] !== 4 && a[0] !== 15 && a[0] !== 10 && a[0] !== 19 && a[0] !== 27) list.push(a); },
       draw(s, V) {
         const k = V.z * cv.width / V.w; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#05070f'; g.fillRect(0, 0, cv.width, cv.height);
         g.setTransform(k, 0, 0, k, cv.width / 2 - V.x * k, cv.height / 2 - V.y * k); g.lineCap = 'round';
@@ -388,14 +398,18 @@
     };
     function event(e, s) {
       const k = e.k;
-      if (k === 'burst') { spray(e.x, e.y, 9, 210, [1, .55, .3], 7); spray(e.x, e.y, 6, 120, COL.bug, 5, 0); ring(e.x, e.y, 74, [1, .62, .34], .5); part(4, e.x, e.y, 0, 0, .45, 95, 95, [1, .55, .28], .55, { spin: 0 }); }
+      if (k === 'door') { ring(e.x, e.y, 170, [1, .3, .3], .9); spray(e.x, e.y, 18, 160, COL.rbc, 8, 3); }
+      else if (k === 'raid') { spray(e.x, e.y, 26, 300, COL.rbc, 8, 3); ring(e.x, e.y, 230, [1, .4, .2], .7); }
+      else if (k === 'shock') { ring(s.sw.x, s.sw.y, 620, COL.bad, 1.6); ring(s.sw.x, s.sw.y, 360, [1, .5, .5], 1.1); }
+      else if (k === 'duo') { ring(s.sw.x, s.sw.y, 260, COL.gold, 1); ring(s.sw.x, s.sw.y, 180, COL.bug, .8); spray(s.sw.x, s.sw.y, 26, 240, COL.gold, 6, 0); }
+      else if (k === 'burst') { spray(e.x, e.y, 9, 210, [1, .55, .3], 7); spray(e.x, e.y, 6, 120, COL.bug, 5, 0); ring(e.x, e.y, 74, [1, .62, .34], .5); part(4, e.x, e.y, 0, 0, .45, 95, 95, [1, .55, .28], .55, { spin: 0 }); }
       else if (k === 'pop') { const c = e.c === 'm' ? COL.mac : COL.neut; spray(e.x, e.y, e.how === 'old' ? 5 : 13, e.how === 'old' ? 60 : 230, c, 8); if (e.how !== 'old') { ring(e.x, e.y, 90, c, .5); part(4, e.x, e.y, 0, 0, .4, 110, 110, c, .6, { spin: 0 }); } }
       else if (k === 'hit') { if (e.how === 'eat') { spray(e.x, e.y, 5, 110, COL.bug, 4.5); ring(e.x, e.y, 46, [1, .8, .4], .3, .7); } else { spray(s.sw.x, s.sw.y, 16, 220, COL.bug, 6); ring(s.sw.x, s.sw.y, 150, COL.drug, .7); } }
       else if (k === 'found') { ring(e.x, e.y, 260, COL.bug, .9); ring(e.x, e.y, 160, [1, 1, 1], .6); spray(e.x, e.y, 26, 260, COL.bug, 6, 0); }
       else if (k === 'lost') { spray(e.x, e.y, 44, 280, COL.bug, 7); ring(e.x, e.y, 260, COL.bad, 1); part(4, e.x, e.y, 0, 0, .9, 330, 330, COL.bad, .6, { spin: 0 }); }
       else if (k === 'wake' || k === 'take') ring(e.x, e.y, 220, COL.bug, .8);
       else if (k === 'skill') { const c = e.id === 'toxin' ? [1, .42, .25] : e.id === 'qs' ? COL.gold : COL.bug; ring(e.x, e.y, e.r, c, .55); ring(e.x, e.y, e.r * .7, c, .7, .6); if (e.id === 'toxin') spray(e.x, e.y, 34, 460, c, 6); part(4, e.x, e.y, 0, 0, .5, e.r, e.r, c, .6, { spin: 0 }); if (e.id === 'qs') for (const b of C.live(s)) { const n = M.NICHE[b.id]; ring(n.x, n.y, 300, c, 1); } }
-      else if (k === 'enter' || k === 'exit') { spray(e.x, e.y, 16, 190, COL.rbc, 8, 3); ring(e.x, e.y, 120, [1, .4, .45], .5); }
+      else if (k === 'enter' || k === 'exit') { spray(e.x, e.y, k === 'enter' ? 34 : 16, k === 'enter' ? 300 : 190, COL.rbc, 9, 3); ring(e.x, e.y, k === 'enter' ? 190 : 120, [1, .4, .45], .5); }
       else if (k === 'pick') { const c = e.what === 'iron' ? [1, .6, .3] : COL.drug; ring(e.x, e.y, 60, c, .4); spray(e.x, e.y, 8, 130, c, 4); }
       else if (k === 'crew') { spray(e.x, e.y, 11, 170, COL.gold, 6); ring(e.x, e.y, 64, COL.gold, .4); }
       else if (k === 'gulp') { spray(e.x, e.y, 3, 60, COL.bug, 4); }
@@ -446,7 +460,10 @@
       for (const p of parts) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; const dr = 1 - dt * (p.drag || 2.6); p.vx *= dr; p.vy *= dr; if (p.vz) p.z = (p.z || .03) + p.vz * dt; p.w += p.grow * dt; p.h += p.grow * dt; p.rot += p.spin * dt; }
       parts = parts.filter(p => p.t < p.life);
       T += dt; const f = beat % 1, th = Math.exp(-(((f - .14) / .065) ** 2)) + .5 * Math.exp(-(((f - .36) / .075) ** 2));
-      beat += dt * (1.1 + 1.15 * (s.sick || 0)); breath += dt * (1.5 + 2 * (s.sick || 0)); flow += dt * 150 * (still ? 1 : .62 + 1.35 * th);   // a sick heart races
+      beat += dt * (1.1 + 1.15 * Math.max(s.sick || 0, s.sep || 0)); breath += dt * (1.5 + 2 * (s.sick || 0)); flow += dt * 150 * (still ? 1 : .62 + 1.35 * th);   // a sick heart races
+      // blood seeps from the crack as it opens, then pours out of the tear until it clots
+      const leak = (x, y, n) => { if (Math.random() > dt * n) return; const v = M.vesselAt(x, y), a = Math.atan2(y - v.y, x - v.x) + R(-.6, .6), q = R(60, 230); part(3, x, y, Math.cos(a) * q, Math.sin(a) * q, R(.9, 2), 11, 11, COL.rbc, .9, { spin: R(-3, 3), keep: 1 }); };
+      if (!still) { if (s.sw.wall > .25 && !s.sw.inV) leak(s.sw.wx, s.sw.wy, 26 * s.sw.wall); for (const h of s.holes) if (h.t > 14) leak(h.x, h.y, (h.t - 14) * 4); }
       if (s.carrier && (!way || way.id !== s.carrier.id || way.end !== undefined)) way = { id: s.carrier.id, way: s.carrier.way, t: 0 };
       if (way) { way.t += dt; if (way.end !== undefined) { way.end += dt; if (way.end > 1.5) way = null; } else if (!s.carrier) way = null; else if (way.way !== 'hands' && Math.random() < dt * 8) { const n = M.NICHE[way.id]; drops({ id: way.id, way: way.way, x: n.x, y: n.y }, 1, way.way === 'cough' ? 300 : 230, 21); } }
     }
@@ -460,6 +477,8 @@
         const gap = 1500 / g.r, off = flow, tx = (g.x2 - g.x1) / g.L, ty = (g.y2 - g.y1) / g.L;
         for (let m = Math.ceil((g.d0 - off) / gap); m * gap + off < g.d0 + g.L; m++) { const u = m * gap + off - g.d0, h = Math.abs(Math.sin(m * 12.9898 + g.r) * 43758.5453) % 1, l = (h - .5) * 1.7 * (g.r - 15), wob = Math.sin(T * 2 + m) * 5; rd.put(3, g.x1 + tx * u - ty * (l + wob), g.y1 + ty * u + tx * (l + wob), 14, 14, h * 6.3 + T * (h - .5), COL.rbc, .5 + .5 * h, h, 0, (h - .5) * .05); }
       }
+      for (const d of C.doors(s)) if (on(d.x, d.y)) { const q = .5 + .5 * Math.sin(T * 2.2 + d.x); rd.put(4, d.x, d.y, 150, 150, 0, [1, .16, .20], .42 + .2 * q); rd.put(27, d.x, d.y, 92, 92, d.a, [1, .55, .34], .95, (d.x * .37) % 1, .92, .01); rd.put(14, d.x, d.y, 60, 60, T * .04, COL.gold, .55, .7); }
+      if (w.wall > .02 && !w.inV && w.down <= 0) rd.put(27, w.wx, w.wy, 60 + 75 * w.wall, 60 + 75 * w.wall, 0, [1, .72, .55], 1, .37, Math.min(1, .25 + w.wall * .8), .02);
       for (const h of s.holes) if (on(h.x, h.y)) rd.put(14, h.x, h.y, 62, 62, 0, [1, .75, .4], Math.min(1, 1.3 - h.t / 22), .3);   // platelets and fibrin plugging the tear
       for (const n of M.NICHES) { const b = s.bases[n.id]; if ((b && b.n > 0) || !on(n.x, n.y)) continue; const act = site === n.id; rd.put(4, n.x, n.y, 170, 170, 0, b && b.sleep > 0 ? COL.gold : COL.blue, act ? .5 : .22); rd.put(13, n.x, n.y, act ? 104 : 88, act ? 104 : 88, 0, b && b.ban > 0 ? [.5, .5, .6] : act ? COL.bug : COL.blue, .9, 0, act ? w.plant : 0); if (b && b.sleep > 0) for (let i = 0; i < 6; i++) bug(s, n.x + Math.cos(i * 2.4) * 9 * Math.sqrt(i), n.y + Math.sin(i * 2.4) * 9 * Math.sqrt(i), i, .8, i / 6, 0, [.45, .5, .5]); }
       for (const n of s.nets) if (on(n.x, n.y)) rd.put(10, n.x, n.y, n.r * 1.45, n.r * 1.45, n.a, COL.net, Math.min(.9, n.t / 4), (n.a * 7) % 1);
@@ -489,6 +508,8 @@
       for (const p of parts) { const k = 1 - p.t / p.life; rd.put(p.kind, p.x, p.y, p.w * (p.grow ? 1 : .4 + .6 * k), p.h * (p.grow ? 1 : .4 + .6 * k), p.rot, p.c, p.a * (p.keep ? Math.min(1, k * 3) : k), p.sd, p.p, p.z || .03); }
       if (way) carrier(s, w);
       if (s.boss) boss(s, w, V, shade);
+      // strands of matrix between the lens and the tissue, far out of focus: they slide past faster than the scene
+      if (!still) for (let i = 0; i < 5; i++) { const z = 1.5 + i * .25, h = (i * .618) % 1, sx = 3600, sy = 2700, x = ((i * 911 - V.x * z * .5) % sx + sx) % sx - sx / 2, y = ((i * 1371 - V.y * z * .5) % sy + sy) % sy - sy / 2; rd.put(19, V.x + x, V.y + y, 760, 46 + 34 * h, .5 + h * 2.2 + Math.sin(T * .1 + i) * .05, [0, 0, 0], .5); }
       // out-of-focus things drifting past the lens
       for (let i = 0; i < 9; i++) { const z = .5 + (i % 3) * .35, sx = 1500, sy = 1150, h = (i * .618) % 1, x = ((i * 419 + T * (9 + i) - V.x * z) % sx + sx) % sx - sx / 2, y = ((i * 733 - T * 6 - V.y * z) % sy + sy) % sy - sy / 2; rd.put(15, V.x + x, V.y + y, 60 + h * 90, 54 + h * 70, h * 6, i % 3 ? [.55, .22, .36] : [.2, .42, .5], .20); }
     }

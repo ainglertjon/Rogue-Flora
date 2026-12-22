@@ -3,7 +3,7 @@
 (function (G) {
   if (typeof require !== 'undefined' && !G.RogueBio) { require('./biology.js'); require('./body.js'); require('./boss.js'); }
   const X = G.RogueBoss, B = G.RogueBio, M = G.RogueBody, { ORGS, DRUGS, TRAIT, SIGN, traitFor, canEvolve, efficacy } = B;
-  const HARM = .2, SPREAD = .09, STAY = 1500;
+  const HARM = .2, SPREAD = .09, STAY = 1800;
   const DAY = 40, NMAX = 60, CELL = 40, GW = Math.ceil(M.W / CELL), GH = Math.ceil(M.H / CELL);
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const hyp = Math.hypot;
@@ -18,6 +18,7 @@
   function rand(s) { s.seed = (s.seed * 48271) % 2147483647; return s.seed / 2147483647; }
   const has = (s, id) => s.traits.includes(id);
   const org = s => ORGS[s.org];
+  const duo = (s, id) => B.DUOS.find(d => d.id === id).need.every(g => has(s, g));
   const day = s => Math.floor(s.t / DAY) + 1;
   const stamp = s => { const m = Math.floor(s.t / DAY * 1440) + 480; return `Day ${Math.floor(m / 1440) + 1} ${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
   const say = (s, kind, text, bio) => { s.log.push({ at: stamp(s), kind, text, bio: bio || '' }); s.ev.push({ k: 'log', kind, text }); };
@@ -43,13 +44,28 @@
   }
   const PATH = {}; for (const n of M.NICHES) PATH[n.id] = route(2720, 2640, n.x, n.y);
 
+  // Getting into the blood. A wall takes seconds of pushing and costs cells, unless a grown base has
+  // already eroded it: that weak spot is the base's door.
+  const DOOR_N = 45, NEED = 14, TOLL = 4, DOOR = {};
+  for (const n of M.NICHES) if (n.vd > 0 && n.vd < 260) { const v = M.vesselAt(n.x, n.y), d = hyp(n.x - v.x, n.y - v.y) || 1, ux = (n.x - v.x) / d, uy = (n.y - v.y) / d; DOOR[n.id] = { id: n.id, x: v.x + ux * v.r, y: v.y + uy * v.r, ix: v.x + ux * v.r * .3, iy: v.y + uy * v.r * .3, ox: v.x + ux * (v.r + 38), oy: v.y + uy * (v.r + 38), a: Math.atan2(v.ty, v.tx) }; }
+  const doors = s => live(s).filter(b => b.door && DOOR[b.id]).map(b => DOOR[b.id]);
+  const wallT = (s, r) => (2 + r / 46) * (1 + .04 * s.level) * (has(s, 'spread') ? .4 : 1) * (s.sep >= .6 ? .5 : 1);
+  // the way there, going in and out through weak spots where there are any
+  function path(s, x, y) {
+    const w = s.sw, l = route(w.x, w.y, x, y); if (l.length < 2) return l;
+    const D = doors(s), pick = (px, py) => D.filter(d => hyp(d.x - px, d.y - py) < 480).sort((a, b) => hyp(a.x - px, a.y - py) - hyp(b.x - px, b.y - py))[0];
+    const b = pick(x, y), a = !w.inV && pick(w.x, w.y);
+    if (b) l.splice(l.length - 1, 0, [b.ix, b.iy], [b.ox, b.oy]); if (a && a !== b) l.unshift([a.ox, a.oy], [a.ix, a.iy]);
+    return l;
+  }
+
   function newGame(level, orgId, seed, keep) {
     const lv = M.LEVELS[level], scen = lv.scen, sc = M.SCENARIOS[scen], o = ORGS[orgId], h = M.NICHE[sc.start];
     const s = {
-      v: 4, level, lv, scen, org: orgId, t: 0, over: null, seed: seed || (Date.now() % 2147483647) || 1,
+      v: 5, level, lv, scen, org: orgId, t: 0, over: null, seed: seed || (Date.now() % 2147483647) || 1,
       sw: { x: h.x, y: h.y + 60, vx: 0, vy: 0, n: 30, expo: 0, wall: 0, plant: 0, inV: false, down: 0, sign: 0, stuck: 0, nid: null },
       bases: {}, cells: [], nets: [], picks: [], crew: [], trail: [], holes: [],
-      health: 100, trans: 0, dna: 0, need: 9, draws: 0, draft: null, ab: lv.ab0, sick: 0,
+      health: 100, trans: 0, dna: 0, need: 9, draws: 0, draft: null, ab: lv.ab0, sick: 0, sep: 0, shock: false, sepS: 0,
       traits: o.start.concat((keep || []).filter(id => !o.start.includes(id) && canEvolve(o, id))), skill: { sign: 0, toxin: 0, qs: 0, phase: 0 }, surge: 0,
       squadAt: 48, macAt: 0, pickAt: 0, crewAt: 6, careAt: lv.care + 25, opAt: 0, scanAt: 210 + lv.scan * .3, act: 1,
       doc: { on: false, drugs: [], dose: 0, doseAt: 1e9, stage: -1, at: 0, cultures: 0, reAt: 1e9, ast: null, escAt: 0 },
@@ -126,7 +142,7 @@
   function loseBase(s, b, why, ban) {
     const n = M.NICHE[b.id];
     b.n = 0; b.sh = 0; b.low = false; b.ban = ban || 12; s.stat.lost++;
-    if (has(s, 'persister') && !ban) { b.sleep = 30; b.ban = 31; }
+    if (has(s, 'persister') && !ban) { b.sleep = duo(s, 'relapse') ? 15 : 30; b.ban = b.sleep + 1; }
     s.ev.push({ k: 'lost', id: b.id, x: n.x, y: n.y, why });
     say(s, 'loss', `Base lost: ${n.name}. ${why}${b.sleep ? ' Sleepers remain.' : ''}`, b.sleep ? TRAIT.persister.bio : '');
     emr(s, 'note', `${n.dx}: resolving.`, '');
@@ -162,9 +178,10 @@
       if (s.org === 'spneumo') { w.n = Math.max(1, w.n - 6); for (const c of s.cells) if (hyp(c.x - w.x, c.y - w.y) < 330) c.stun = 5; }
       s.ev.push({ k: 'skill', id, x: w.x, y: w.y, r: s.org === 'spneumo' ? 330 : 120 });
     } else if (id === 'toxin') {
+      if (duo(s, 'raid')) { const g = w.inV ? 2.4 : 1.2; s.dna += g; s.ev.push({ k: 'raid', x: w.x, y: w.y }); }
       s.skill.toxin = SKILL.toxin.cd; for (const c of s.cells) if (c.hp > 0 && hyp(c.x - w.x, c.y - w.y) < 250) { c.hp -= 2; if (c.hp <= 0) kill(s, c, 'toxin'); }
       hurt(s, w.x, w.y, 190, .35); s.ev.push({ k: 'skill', id, x: w.x, y: w.y, r: 250 });
-    } else if (id === 'qs') { s.skill.qs = SKILL.qs.cd; s.surge = SKILL.qs.dur; s.ev.push({ k: 'skill', id, x: w.x, y: w.y, r: 400 }); }
+    } else if (id === 'qs') { s.skill.qs = SKILL.qs.cd; s.surge = SKILL.qs.dur; if (duo(s, 'disperse')) w.n = Math.min(NMAX, w.n + 20); s.ev.push({ k: 'skill', id, x: w.x, y: w.y, r: 400 }); }
     else { s.skill.phase = SKILL.phase.cd; s.ab = 0; w.expo = 0; s.ev.push({ k: 'skill', id, x: w.x, y: w.y, r: 140 }); }
     return true;
   }
@@ -202,7 +219,9 @@
     const t = traitFor(org(s), id); s.traits.push(id); s.draft = null; s.draws++;
     if (id === 'coag') for (const b of live(s)) b.wall = 6;
     say(s, 'gene', `${t.name} (${t.gene}). ${t.eff}.`, t.bio);
-    s.ev.push({ k: 'gene', id }); return true;
+    s.ev.push({ k: 'gene', id });
+    for (const d of B.DUOS) if (d.need.includes(id) && duo(s, d.id)) { s.ev.push({ k: 'duo', id: d.id }); say(s, 'gene', `Gene pair: ${d.name}. ${d.eff}.`, d.bio); }
+    return true;
   }
   function reroll(s) { if (!s.draft || s.swapped) return false; const c = cards(s); if (c) { s.swapped = 1; s.draft = c; } return !!c; }   // one free swap per draft
 
@@ -339,22 +358,24 @@
       const netted = s.nets.find(n => hyp(n.x - w.x, n.y - w.y) < n.r);
       if (netted) { if (has(s, 'nuclease')) { netted.t = 0; s.ev.push({ k: 'cut', x: netted.x, y: netted.y }); } else { sp *= .38; w.n -= .8 * dt; s.toll.net += .8 * dt; if (!w.netted) s.ev.push({ k: 'text', x: w.x, y: w.y - 70, text: 'CAUGHT IN A DNA WEB' }); } }
       w.netted = !!netted;
-      if (w.inV) { const al = ix * V.tx + iy * V.ty; sp *= 1.15 + .7 * Math.abs(al); }
+      if (w.inV) { const al = ix * V.tx + iy * V.ty; sp *= (1.15 + .7 * Math.abs(al)) * (s.shock ? .7 : 1); }   // in shock the flow fails
       const k = 1 - Math.exp(-dt * 6);
       w.vx += (ix * sp - w.vx) * k; w.vy += (iy * sp - w.vy) * k;
       let nx = w.x + w.vx * dt, ny = w.y + w.vy * dt;
       // vessel walls have to be torn open; the hole is clotted shut again behind you
       const N = M.vesselAt(nx, ny), inside = N.d < 0;
       if (inside !== w.inV) {
-        const open = s.holes.some(h => hyp(h.x - nx, h.y - ny) < 110) || (has(s, 'spread'));
+        const open = s.holes.some(h => hyp(h.x - nx, h.y - ny) < 110) ; const weak = !open && doors(s).some(d => hyp(d.x - nx, d.y - ny) < 90);
         if (!open) {
-          w.wall += dt * (w.inV ? 3 : 1);
-          if (w.wall < 1) { const q = w.inV ? -1 : 1; nx = w.x; ny = w.y; w.vx *= .5; w.vy *= .5; w.q = q; }
+          const thin = !w.inV && !weak && w.n < NEED; w.wx = N.x + (nx - N.x); w.wy = N.y + (ny - N.y); w.thin = thin ? s.t : 0;
+          if (!thin) w.wall += dt / (weak ? .55 : w.inV ? .8 : wallT(s, N.r));
+          if (w.wall < 1) { nx = w.x; ny = w.y; }
         }
         if (open || w.wall >= 1) {
+          if (!open && !weak && !w.inV) { w.n -= TOLL; s.stat.torn = (s.stat.torn || 0) + 1; }
           if (!open) s.holes.push({ x: N.x + (nx - N.x), y: N.y + (ny - N.y), t: 22 });
           w.wall = 0; w.inV = inside; s.ev.push({ k: inside ? 'enter' : 'exit', x: nx, y: ny });
-          if (inside && !s.saidB) { s.saidB = 1; say(s, 'blood', 'You are in the bloodstream.', 'Bacteraemia. The blood reaches every organ in under a minute, but complement and antibody are at their strongest here.'); emr(s, 'vital', 'Rigors. Blood cultures drawn.', 'Shaking chills often mean bacteria have just entered the blood.'); }
+          if (inside && !s.saidB) { s.saidB = 1; say(s, 'blood', 'You are in the bloodstream.', 'Bacteraemia. The blood reaches every organ in under a minute, but complement and antibody are at their strongest here.'); emr(s, 'vital', 'Shivering. Temperature being checked hourly.', 'Shaking chills, called rigors, often mean bacteria have just entered the blood.'); }
         }
       } else w.wall = Math.max(0, w.wall - dt * 2);
       const e = 22, bd = M.bodyD(nx, ny);
@@ -371,7 +392,7 @@
       // exposure: complement tagging you
       const nb = nearBase(s), site = M.NICHE;
       const surf = nb && site[nb.id].surface;
-      let ex = w.inV ? .085 : has(s, 'fh') ? 0 : .02;
+      let ex = w.inV ? (duo(s, 'serum') ? .028 : .085) : has(s, 'fh') ? 0 : .02;
       ex *= (has(s, 'cinh') ? .5 : 1) * (1 + 1.1 * s.ab) * (has(s, 'capsule') ? .6 + .4 * s.ab : 1);
       if (nb) ex = -.35;
       if (hidden) ex = Math.min(0, ex);
@@ -403,7 +424,7 @@
     let load = 0, B4 = live(s), income = 0;
     for (const b of Object.values(s.bases)) {
       const n = M.NICHE[b.id]; b.ban = Math.max(0, b.ban - dt);
-      if (b.sleep > 0) { b.sleep -= dt; if (b.sleep <= 0) { b.n = 15; b.ban = 0; b.sleep = 0; s.ev.push({ k: 'wake', id: b.id, x: n.x, y: n.y }); say(s, 'base', `Sleepers woke: ${n.name} is back.`, TRAIT.persister.bio); } }
+      if (b.sleep > 0) { b.sleep -= dt; if (b.sleep <= 0) { b.n = duo(s, 'relapse') ? 30 : 15; b.ban = 0; b.sleep = 0; s.ev.push({ k: 'wake', id: b.id, x: n.x, y: n.y }); say(s, 'base', `Sleepers woke: ${n.name} is back.`, TRAIT.persister.bio); } }
       if (b.n <= 0) continue;
       const surge = s.surge > 0 ? 3 : 1;
       let g = .034 * n.grow * (b.home ? 1.25 : 1) * (b.low ? .15 : 1) * surge;
@@ -412,6 +433,7 @@
       load += b.n / 100 * n.harm * (b.low ? .3 : 1); b.shed = b.n / 100 * n.shed * (b.low ? .3 : 1) * (s.surge > 0 ? 2 : 1);
       income += b.n / 100 * (n.dna || 1) * (b.low ? .4 : 1);
       b.dt = (b.dt || 0) + dt; if (b.dt > .25) { hurt(s, n.x, n.y, 70 + b.n * 1.5, b.dt * .22); b.dt = 0; }
+      if (DOOR[b.id] && !b.door && b.n >= (duo(s, 'clots') ? 25 : DOOR_N)) { b.door = true; s.ev.push({ k: 'door', id: b.id, x: DOOR[b.id].x, y: DOOR[b.id].y }); say(s, 'blood', `Your ${n.name.toLowerCase()} base has weakened the vessel beside it.`, 'Infection next to a vein inflames its wall and can break through it. The infected clot that forms there is called septic thrombophlebitis.'); } else if (b.door && b.n < 20) b.door = false;
       if (n.emboli) { b.emb -= dt; if (b.emb <= 0) { b.emb = 20; const t = B4.filter(e => e !== b).sort((p, q) => p.n - q.n)[0]; if (w.down <= 0 && w.n < 32) { w.n = Math.min(NMAX, w.n + 12); s.ev.push({ k: 'emboli', x: w.x, y: w.y }); } else if (t) { t.n = Math.min(M.NICHE[t.id].cap, t.n + 10); s.ev.push({ k: 'emboli', x: M.NICHE[t.id].x, y: M.NICHE[t.id].y }); } } }
     }
     s.stat.best = Math.max(s.stat.best, B4.length);
@@ -506,10 +528,11 @@
     repair(s, dt, down);
 
     // --- the patient ---
+    sepsis(s, dt, down);
     s.load = load; s.sick = 1 - s.health / 100;
-    const heal = .3 * s.lv.heal * (s.doc.on ? 1.2 : 1);
+    const heal = .3 * s.lv.heal * (s.doc.on ? 1.2 : 1) * (s.shock ? 0 : s.sep >= .6 ? .6 : 1);   // nobody mends while in shock
     s.icu = s.doc.on && s.health < 42;                       // organ support buys time, for them and for you
-    s.dh = -load * HARM * (.45 + .55 * s.health / 100) + heal * (1 - Math.min(1, load * .22)) + (s.icu ? .2 : 0);
+    s.dh = -load * HARM * (.45 + .55 * s.health / 100) + heal * (1 - Math.min(1, load * .22)) + (s.icu && !s.shock ? .2 : 0);
     s.health = clamp(s.health + s.dh * dt, 0, 100);
     X.tick(s, dt, API, down);
     transmit(s, dt, down);
@@ -534,9 +557,26 @@
     if (b.n < 2) loseBase(s, b, how === 'drug' ? 'Cleared by antibiotics.' : 'Eaten by immune cells.');
   }
 
-  // ---- getting out: a trickle from every base that opens to the outside, and carriers to ride ----
+  // ---- getting out: a trickle from every base that opens to the outside, and moments when many can leave at once ----
   const API = { live, say, emr, hurt, kill, rand, loseBase, nearBase, bonus(s, q) { const b = live(s).sort((a, b) => (b.shed || 0) - (a.shed || 0))[0]; leave(s, b && M.NICHE[b.id].way ? b.id : M.SCENARIOS[s.scen].start, q); } };
   const BLOCK = .35;                                         // while a boss is at work the ward is on alert
+  // ---- sepsis: what the body does to itself when bacteria are in the blood ----
+  function sepsis(s, dt, down) {
+    const w = s.sw, D = s.doc, v = s.bases.valve, neg = org(s).gram === '-' ? 1.25 : 1;
+    let g = !down && w.inV ? .028 * neg * (.4 + .6 * w.n / 45) : -.024;
+    if (v && v.n > 0) g += v.n / 100 * .014 * (v.low ? .3 : 1);     // a heart valve sheds into the blood all day
+    s.sep = clamp(s.sep + g * dt, 0, 1);
+    const up = s.sep >= .6 ? 2 : s.sep >= .3 ? 1 : 0;
+    if (up > s.sepS) {
+      s.sepS = up; s.ev.push({ k: 'sepsis', n: up });
+      if (up === 1) { say(s, 'doctor', 'The patient is shivering. Blood cultures are drawn.', 'Bacteria in the blood is bacteraemia. The laboratory treats a blood culture as urgent, so results come back faster.'); emr(s, 'vital', 'Temp 39.2, heart rate 115. Two sets of blood cultures sent.', 'Two sets from two sites, because one bottle can be contaminated by skin bacteria.'); if (!D.on && !s.intents.some(i => i.kind === 'empiric')) intent(s, 'empiric', `FEVER → ${names(M.SCENARIOS[s.scen].empiric).toUpperCase()}`, 10); }
+      if (up === 2) { say(s, 'doctor', 'Sepsis. Vessels are leaking and the patient is failing.', 'Sepsis is the body’s own response to infection turning on its organs. Signals meant for one site flood the whole circulation, so vessels everywhere leak and widen.'); emr(s, 'vital', 'Sepsis: blood pressure 88/50, lactate 4.1, confused. Antibiotics and fluids within the hour.', 'Lactate rises when tissues are short of oxygen. Early antibiotics save lives in sepsis.'); if (D.on && D.drugs.length < 2 && s.t > D.escAt) { D.escAt = s.t + 90; intent(s, 'escalate', 'SEPSIS → SECOND DRUG', LEAD); } }
+    } else if (s.sep < [0, .18, .45][s.sepS]) s.sepS--;
+    if (s.sepS >= 1 && D.stage >= 0 && D.stage < 4) D.at -= dt * .8;
+    if (!s.shock && s.sep >= .97) { s.shock = true; s.stat.shock = (s.stat.shock || 0) + 1; s.ev.push({ k: 'shock' }); say(s, 'doctor', 'Septic shock. This patient is dying.', 'In septic shock blood pressure stays low even after fluids. Around a third or more of patients die.'); emr(s, 'vital', 'Septic shock. Noradrenaline started, moved to intensive care.', 'Noradrenaline squeezes the widened vessels to bring the pressure back up.'); }
+    if (s.shock && s.sep < .7) { s.shock = false; emr(s, 'vital', 'Blood pressure holding. Noradrenaline being weaned.', ''); }
+    s.health -= (s.shock ? .36 : s.sep >= .6 ? .07 : 0) * dt;
+  }
   const illness = s => 1 + SPREAD / .02 * s.sick;            // an ill patient coughs, leaks and is handled more
   function leave(s, id, q) { const w = M.NICHE[id].way; s.trans = Math.min(100, s.trans + q); s.ways[w] = (s.ways[w] || 0) + q; }
   function transmit(s, dt, down) {
@@ -552,9 +592,9 @@
       const l = live(s).filter(b => M.NICHE[b.id].shed >= .25 && b.n > 16 && !b.low && !s.intents.some(i => i.target === b.id));
       if (!l.length) { s.carAt = s.t + 4; return; }
       let r = rand(s) * l.reduce((a, b) => a + M.NICHE[b.id].shed, 0), i = 0; while (i < l.length - 1 && (r -= M.NICHE[l[i].id].shed) > 0) i++;
-      const n = M.NICHE[l[i].id]; s.carrier = { id: n.id, way: n.way, t: 0, life: 21, fill: 0 };
+      const n = M.NICHE[l[i].id]; s.carrier = { id: n.id, way: n.way, t: 0, life: s.stat.rides ? 21 : 34, fill: 0 };
       s.ev.push({ k: 'carrier', id: n.id, way: n.way, x: n.x, y: n.y });
-      if (!s.saidW) s.saidW = {}; if (!s.saidW[n.way]) { s.saidW[n.way] = 1; say(s, 'spread', `${M.WAYS[n.way].carrier} at the ${n.name.toLowerCase()}: a way out.`, M.WAYS[n.way].bio); }
+      if (!s.saidW) s.saidW = {}; if (!s.saidW[n.way]) { s.saidW[n.way] = 1; say(s, 'spread', `${M.WAYS[n.way].carrier} at the ${n.name.toLowerCase()}: a way to the next patient.`, M.WAYS[n.way].bio); }
       return;
     }
     const n = M.NICHE[c.id], b = s.bases[c.id]; c.t += dt;
@@ -641,5 +681,5 @@
   function save(s) { const o = Object.assign({}, s, { ev: [] }); for (const k of ['dmg', 'gran', 'scar', 'hot']) o[k] = Array.from(s[k], x => Math.round(x * 100) / 100); return o; }
   function load(o) { for (const k of ['dmg', 'gran', 'scar', 'hot']) o[k] = Float32Array.from(o[k]); o.ev = []; return o; }
 
-  G.RogueFlora = { DAY, STAY, NMAX, CELL, GW, GH, COST, STAGE, newGame, tick, useSkill, skills, takeOver, toggleLow, pick, reroll, cards, answers, live, noise, stageOf, freeSite, nearBase, route, illness, hush: s => X.hush(s, API), day, has, efficacy, resembles, save, load, names, rand };
+  G.RogueFlora = { DAY, STAY, NMAX, CELL, GW, GH, COST, STAGE, newGame, tick, useSkill, skills, takeOver, toggleLow, pick, reroll, cards, answers, live, noise, stageOf, freeSite, nearBase, route, path, doors, DOOR, DOOR_N, NEED, illness, hush: s => X.hush(s, API), day, has, efficacy, resembles, save, load, names, rand };
 })(typeof window !== 'undefined' ? window : globalThis);
