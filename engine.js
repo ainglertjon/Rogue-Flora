@@ -219,6 +219,7 @@
       intent(s, 'empiric', `${sc.symptom.toUpperCase()} → ${names(sc.empiric).toUpperCase()}`, LEAD + 4);
       emr(s, 'vital', `Temp 38.4. ${sc.symptom}. Reviewed by the team.`, 'Fever is the host’s own doing. Immune cells sensing bacterial wall fragments release signals that reset the brain’s thermostat.');
     }
+    source(s, D);
     for (const i of s.intents.filter(i => s.t >= i.at)) {
       s.intents.splice(s.intents.indexOf(i), 1);
       if (i.kind === 'empiric') {
@@ -251,7 +252,6 @@
         }
       }
     }
-    source(s, D);
     // the specimen moves through the laboratory
     if (D.stage >= 0 && D.stage < 4 && s.t >= D.at + GAP[D.stage] * s.lv.lab) {
       D.at = s.t; D.stage++;
@@ -284,6 +284,12 @@
   // A base that is lying low is not chosen, but once the order is written hiding does not help: they know where it is.
   const OLD = 3 * DAY, ILL = 70, OPLEAD = 28, OPBAN = 90;
   function source(s, D) {
+    if (s.boss) {                                            // one thing at a time: a boss puts surgery off, as it does scans
+      const i = s.intents.find(i => i.kind === 'source');
+      if (i) { const o = M.SOURCE[i.target]; s.intents.splice(s.intents.indexOf(i), 1); emr(s, 'op', `${o.op[0] + o.op.slice(1).toLowerCase()} postponed. To be booked again.`, ''); }
+      s.opAt = s.t + 12; return;
+    }
+    if (s.bossAt && !s.bossDone) return;
     if (!D.on || D.dose < 2 || s.t < (s.opAt || 0) || s.intents.some(i => i.kind === 'source')) return;
     const film = has(s, 'biofilm'); if (s.health > ILL + (film ? 12 : 0)) return;
     const worth = b => b.n * (1.6 - Math.min(1, M.NICHE[b.id].blood)) * (M.NICHE[b.id].plastic ? 1.5 : 1);
