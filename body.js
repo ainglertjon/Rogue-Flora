@@ -114,6 +114,42 @@
       dx: 'Suppurative lymphadenitis', perk: 'Listening post: squads arrive a quarter smaller', bio: 'Lymph from the leg drains through the groin. Swollen groin nodes are often the first thing a patient notices.' }
   ];
 
+  // Source control: how a surgeon takes an infection out for good, where there is something to take out.
+  // Pneumonia, meningitis and cellulitis are missing on purpose: there is nothing to cut, so drugs have to do it.
+  //   op the alert   order, done the chart   fx what floats up   bed needs no theatre or scanner
+  const node = where => ({ op: 'INCISION AND DRAINAGE', fx: 'OPENED AND DRAINED', bed: 1, order: `${where} node has gone soft in the middle: pus. To be opened and drained.`, done: 'Lymph node abscess opened, emptied and packed.',
+    bio: 'A node that has turned to pus has lost its circulation. Opening it does more than another week of tablets.' });
+  const KIDNEY = { op: 'NEPHROSTOMY', fx: 'KIDNEY DRAINED', order: 'Ultrasound: infected kidney, and it is blocked. Nephrostomy requested.', done: 'Nephrostomy tube placed through the back. Pus drained from the kidney.',
+    bio: 'A blocked kidney stops filtering, so little drug reaches the urine behind the blockage. Infected and blocked is one of the few true emergencies in urology.' };
+  const SOURCE = {
+    line: { op: 'LINE REMOVAL', fx: 'LINE OUT', bed: 1, order: 'Still infected through this line. It comes out today, new access in the other arm.', done: 'Drip line removed. Tip sent to the laboratory.',
+      bio: 'Drug levels that are safe in blood do not sterilise a biofilm on plastic. For S. aureus or Pseudomonas the advice is to take the line out, not to treat through it.' },
+    valve: { op: 'VALVE REPLACEMENT', fx: 'VALVE REPLACED', order: 'Echo: vegetation still there and the valve is leaking. Cardiac surgeons will operate.', done: 'Infected valve cut out and replaced. Vegetation sent for culture.',
+      bio: 'A vegetation has no blood supply, so drug only soaks in from its surface. Up to half of patients with endocarditis need an operation, often before the infection is cured.' },
+    spine: { op: 'SPINAL DEBRIDEMENT', fx: 'DEAD BONE REMOVED', order: 'MRI: disc and vertebra being destroyed on treatment. Spinal surgeons will debride.', done: 'Infected disc and dead bone removed, spine fixed with rods.',
+      bio: 'Dead bone has no circulation, so nothing given into a vein reaches it. Six weeks of drugs cure many of these. Surgery is for the ones they do not.' },
+    femur: { op: 'BONE DEBRIDEMENT', fx: 'DEAD BONE REMOVED', order: 'X-ray: loose piece of dead bone in the femur. Listed for debridement.', done: 'Dead bone removed from the femur. Marrow cavity washed out.',
+      bio: 'A sequestrum is a piece of bone cut off from its blood supply. Bacteria in it outlast any course of antibiotics, so it has to be taken out.' },
+    liver: { op: 'LIVER DRAIN', fx: 'ABSCESS DRAINED', order: 'Ultrasound: liver abscess no smaller on treatment. Drain requested.', done: 'Drain placed in the liver abscess and left in until it runs dry.',
+      bio: 'Drugs get into pus slowly and many work badly there. A drain left in place empties the cavity and lets its walls close.' },
+    spleen: { op: 'SPLENIC DRAIN', fx: 'ABSCESS DRAINED', order: 'CT: splenic abscess no smaller on treatment. Drain requested.', done: 'Drain placed in the splenic abscess and left in until it runs dry.',
+      bio: 'Surgeons keep the spleen when a drain will do. People without one are at lifelong risk from encapsulated bacteria.' },
+    kidL: KIDNEY, kidR: KIDNEY,
+    gutL: { op: 'LAPAROTOMY', fx: 'LEAK REPAIRED', order: 'Abdomen rigid, free gas on the X-ray. Theatre booked.', done: 'Hole in the bowel repaired. Abdomen washed out.',
+      bio: 'While a hole in the bowel leaks, the bacteria each dose kills are replaced within hours. The hole has to be closed.' },
+    lungRb: { op: 'CHEST DRAIN', fx: 'PUS DRAINED', order: 'Ultrasound: pus around the left lung. Chest drain requested.', done: 'Chest drain placed. Pus out, lung re-expanding.',
+      bio: 'Pus in the space around the lung is an empyema. It has no circulation of its own, and the lung cannot expand until it is out.' },
+    thigh: { op: 'ABSCESS DRAINAGE', fx: 'OPENED AND DRAINED', order: 'MRI: abscess inside the thigh muscle. Theatre booked.', done: 'Muscle abscess opened, washed out and packed.',
+      bio: 'The wall round an abscess keeps the infection in and the drug out. Once it is open, the muscle around it heals quickly.' },
+    knee: { op: 'JOINT WASHOUT', fx: 'JOINT WASHED OUT', order: 'Knee still hot and swollen on treatment. Washout booked.', done: 'Knee washed out through a camera. Infected lining removed.',
+      bio: 'Enzymes from neutrophils digest cartilage, so pus left in a joint destroys it even after the bacteria are dead.' },
+    shin: { op: 'DEBRIDEMENT', fx: 'DEAD SKIN REMOVED', bed: 1, order: 'Black, dead skin on the shin. Surgeons will cut it away.', done: 'Dead tissue cut back until the edges bled.',
+      bio: 'Bleeding marks living tissue, which is as far as drugs and neutrophils can reach. Everything short of it is removed.' },
+    ear: { op: 'GROMMET', fx: 'EAR DRAINED', order: 'Eardrum bulging in spite of treatment. Grommet booked.', done: 'Eardrum opened, pus sucked out, grommet left in.',
+      bio: 'A grommet holds the eardrum open so the middle ear can drain. Without one the cut closes within days and the pressure comes back.' },
+    nodeL: node('Armpit'), nodeR: node('Groin')
+  };
+
   // How bacteria leave one patient for the next. A carrier is a moment when a lot can leave at once.
   const WAYS = {
     hands: { name: 'On hands', carrier: 'Gloved hands', left: 'left on a glove', bio: 'Hands are the commonest route between patients in a hospital. Gloves carry bacteria as well as skin does if they are not changed, which is why hands are cleaned before and after every patient.' },
@@ -226,5 +262,5 @@
   }
   for (const n of N) { const v = vesselAt(n.x, n.y); n.hd = v.dist; n.vx = v.x; n.vy = v.y; n.vd = v.d; }
 
-  G.RogueBody = { W, H, LIMBS, ORGANS, SEGS, NICHES: N, NICHE: Object.fromEntries(N.map(n => [n.id, n])), HOME, WAYS, SCENARIOS, LEVELS, bodyD, vesselAt, organAt, segD };
+  G.RogueBody = { W, H, LIMBS, ORGANS, SEGS, NICHES: N, NICHE: Object.fromEntries(N.map(n => [n.id, n])), HOME, SOURCE, WAYS, SCENARIOS, LEVELS, bodyD, vesselAt, organAt, segD };
 })(typeof window !== 'undefined' ? window : globalThis);

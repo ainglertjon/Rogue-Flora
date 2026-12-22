@@ -36,6 +36,7 @@ A level takes about 8 to 18 minutes.
 - **Infected tissue** fills with bacteria, swells and bursts. Then it is repaired in the real order: clot, scavenging macrophages, fibroblasts laying collagen, scar.
 - **Drugs follow the blood supply.** Each dose spreads from the heart along the vessels, so bone and heart valve are hard to treat.
 - **Tolerance is not resistance.** Biofilm and persisters survive a drug without changing the lab result.
+- **Some infections have to be taken out.** A CT-guided needle empties a base and leaves enough behind to regrow. If a site is still infected after three days and the patient is still ill, surgeons remove it: the line comes out, the valve is replaced, dead bone is cut away. Biofilm brings them sooner. A base that is already lying low is passed over, but hiding after the order is written does not help. Pneumonia, meningitis and cellulitis have nothing to remove, so drugs have to do it.
 - **The hospital works from information.** The first drug is a guess. The specimen goes through Gram stain, growth, identification and a susceptibility report (AST) before the drug is changed, and genes you pick up after that do not show until the next culture. (An *antibiogram* is a hospital's summary of many patients' results, so the game does not use that word for one isolate.)
 
 It is a game. Times are compressed, numbers are tuned for play, and nothing here is medical advice.

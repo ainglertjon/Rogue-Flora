@@ -247,7 +247,7 @@
   $('card').addEventListener('click', e => { if (e.target.id === 'cardx') return closeCard(); const a = e.target.closest('[data-a]'); if (!a) return; const id = card; if (a.dataset.a === 'go') goTo(id); if (a.dataset.a === 'low') { C.toggleLow(S, id); renderCard(); } if (a.dataset.a === 'take') { if (C.takeOver(S, id)) { closeCard(); } } });
 
   // ---------------------------------------------------------------- chart: EMR, LIS, biology
-  const TAGN = { vital: 'Observations', med: 'Medication', note: 'Note', dx: 'Problem', img: 'Imaging', nurse: 'Nursing' }, STN = { collected: 'Collected', gram: 'Gram stain', growth: 'Growth', id: 'Identified', sens: 'Final' };
+  const TAGN = { vital: 'Observations', med: 'Medication', note: 'Note', dx: 'Problem', img: 'Imaging', nurse: 'Nursing', op: 'Procedure' }, STN = { collected: 'Collected', gram: 'Gram stain', growth: 'Growth', id: 'Identified', sens: 'Final' };
   const rec = (r, tag, cls) => `<div class="rec"><time>${esc(r.at)}</time><div>${tag ? `<span class="tag ${cls}">${esc(tag)}</span>` : ''}<p>${esc(r.text)}</p>${r.bio ? `<details><summary>Why this happens</summary><p>${esc(r.bio)}</p></details>` : ''}</div></div>`;
   function renderLab() {
     const b = $('labbody'), sc = M.SCENARIOS[S.scen];
@@ -303,6 +303,7 @@
     const w = S.sw, touch = matchMedia('(pointer:coarse)').matches, hold = touch ? 'Hold Plant base' : 'Hold Space';
     if (S.over) return ''; if (w.down > 0) return 'Your swarm is gone. The strongest base is sending out a new one.';
     const scan = S.intents.find(i => i.kind === 'scan'); if (scan && S.bases[scan.target] && !S.bases[scan.target].low && scan.at - S.t < 14) return `A scan is about to find your ${M.NICHE[scan.target].name.toLowerCase()} base. Make it lie low from the map, or lose most of it.`;
+    const op = S.intents.find(i => i.kind === 'source'), ob = op && S.bases[op.target]; if (ob && ob.n > 0 && (op.at - S.t < 9 || op.lead - (op.at - S.t) < 9)) return `Surgeons are coming for your ${M.NICHE[op.target].name.toLowerCase()} base and hiding will not stop them. Plant somewhere else, or wait beside it and leave with the cells that get out.`;
     if (S.carrier) { const n = M.NICHE[S.carrier.id], c = S.carrier, lf = c.life - c.t, d = hyp(n.x - w.x, n.y - w.y), nm = n.name.toLowerCase();
       if (d < 250) return w.n > 10 ? 'Stay here: your cells are getting on.' : 'Your swarm is too thin to send anyone. Wait to refill.';
       if (!S.stat.rides || lf > 6) return { hands: `Gloved hands at your ${nm} base will carry you to the next patient.`, cough: `The patient is coughing. Meet it at your ${nm} base to get out.`, urine: `A urine bag is being emptied. Meet it at your ${nm} base to get out.`, stool: `A bedpan is being emptied. Meet it at your ${nm} base to get out.` }[c.way] + (S.auto && lastDest === c.id ? '' : touch ? ' Tap the green alert.' : ' Press F to go.'); }
