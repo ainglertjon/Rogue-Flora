@@ -234,6 +234,37 @@
       vec3 N = normalize(vec3(gl2*vec2(1.,-1.)*(1.-z), z + .15) + vec3(cr*.22, cr*.16, 0.)); vec3 L = normalize(vec3(-.52,-.66,.60)); float df = max(dot(N,L),0.), sp = pow(max(dot(N,normalize(L+vec3(0,0,1))),0.), 26.);
       vec3 b2 = K.rgb*(.16 + .85*df)*(.86+.28*vn(v*6.)) + vec3(.7,.85,1.)*sp*.45 + K.rgb*pow(1.-z,2.)*.35; b2 *= smoothstep(1.02,.62,v.y);
       c = vec4(b2, 1.) * in1 * smoothstep(1.02,.55,v.y);
+    } else if(k==20){                                          // a greenbottle larva: blunt breathing end, tapering to the mouth hooks
+      float x = v.x, sg = 12.5, ph = x*sg - uT*3.2*(1.-P); float w = .52*pow(clamp((1.-x)*.62,0.,1.),.42)*smoothstep(-1.,-.82,x) + .05; w *= 1. + .055*cos(ph) + .05*sin(uT*2.6+x*3.); float y = v.y - .10*sin(x*2.6+uT*1.7)*(1.-P*.7); float q = abs(y)/max(w,.01), f = fwidth(q); float in1 = smoothstep(1.+f,1.-f,q)*step(abs(x),.985);
+      vec3 N = normalize(vec3(.42*sin(ph) + .25*x, clamp(y/max(w,.02),-1.,1.), sqrt(max(1.-q*q,0.))+.12)); vec4 m = solid(N, K.rgb, .20, .95); m.rgb *= .66 + .42*smoothstep(-.95,.15,cos(ph)); m.rgb = mix(m.rgb, vec3(.62,.36,.30), .30*smoothstep(.34,.0,abs(y+.02))*vn(v*vec2(9.,3.)+sd));   // the gut shows through
+      float hk = smoothstep(.055,.03,length(vec2((x-.90)*.55, abs(y)-.045))); m.rgb = mix(m.rgb, vec3(.07,.03,.02), hk);
+      float sp2 = length(vec2(x+.86, (abs(y)-.13)*1.3)); m.rgb = mix(m.rgb, mix(vec3(.30,.12,.05), vec3(.35,1.,.72)*(1.25+.5*sin(uT*9.)), P), smoothstep(.095,.065,sp2)); m.rgb += vec3(.2,1.,.65)*P*exp(-sp2*5.)*.9;
+      c = vec4(m.rgb,1.)*in1;
+    } else if(k==21){                                          // a tailed phage, legs down
+      vec2 p = v; vec2 h = p - vec2(0.,-.48); float th = atan(h.y,h.x)+.5236; float R = .36/cos(mod(th,1.0472)-.5236); float q = length(h*vec2(1.,.86))/R, f = fwidth(q); float in1 = smoothstep(1.+f,1.-f,q); float fc = floor(th/1.0472)*1.0472; vec3 N = normalize(vec3(cos(fc),sin(fc),.9)); vec4 m = solid(q<.5?vec3(0,0,1):N, K.rgb, .28, .9);
+      float fx = fwidth(p.x)*1.4; float tl = smoothstep(.085+fx,.085-fx,abs(p.x))*step(-.16,p.y)*step(p.y,.46); vec4 t2 = solid(vec3(clamp(p.x/.085,-1.,1.),0.,.6), K.rgb*(.65+.35*sin(p.y*70.)), .3, .5);
+      vec2 a = vec2(abs(p.x), p.y); float g = 9.; for(int i=0;i<2;i++){ float kx = i==0?.52:.30; vec2 A1 = vec2(.05,.44), B1 = vec2(kx, .16+.05*sin(uT*7.+sd*9.)), C1 = vec2(kx+.12,.92); vec2 pa=a-A1, ba=B1-A1; g = min(g, length(pa-ba*clamp(dot(pa,ba)/dot(ba,ba),0.,1.))); pa=a-B1; ba=C1-B1; g = min(g, length(pa-ba*clamp(dot(pa,ba)/dot(ba,ba),0.,1.))); }
+      float lg = smoothstep(.035+fx,.035-fx,g), bp = smoothstep(.06+fx,.06-fx,length(max(abs(p-vec2(0.,.48))-vec2(.15,.02),0.)));
+      c = vec4(K.rgb*.8,1.)*lg; c = mix(c, t2, tl); c = mix(c, vec4(K.rgb,1.)*1., bp); c = mix(c, m, in1); c.rgb += K.rgb*exp(-length(h)*3.2)*.25*(1.-c.a);
+    } else if(k==22){                                          // a scalpel, tip at the top
+      vec2 p = v*vec2(.30,1.); float f = fwidth(p.y)*1.5; float t = clamp((p.y+1.)/.52,0.,1.); float bw = .085*pow(t,.55); float bl = smoothstep(f,-f, max(abs(p.x-.02*(1.-t))-bw, max(-1.-p.y, p.y+.46))); float hd = smoothstep(f,-f, length(max(abs(p-vec2(0.,.28))-vec2(.035,.72),0.))-.035);
+      vec3 st = mix(vec3(.55,.62,.72), vec3(1.), smoothstep(-.02,.05,p.x)*.7) * (.55 + .5*smoothstep(.2,.8,vn(vec2(p.x*60.,p.y*5.)))); vec3 b1 = st*(.8+.6*smoothstep(.02,.0,abs(p.x-bw*.55))); float rg = .72+.28*step(.5,fract(p.y*13.))*step(-.2,p.y)*step(p.y,.35); vec3 h2 = vec3(.50,.56,.66)*rg*(.35+1.1*sqrt(max(1.-pow(p.x/.075,2.),0.)))*(1.+.5*smoothstep(.0,-.05,p.x));
+      c = vec4(h2,1.)*hd; c = mix(c, vec4(b1,1.), bl); c.rgb += vec3(.6,.85,1.)*exp(-length((p-vec2(0.,-1.))*vec2(1.,1.))*16.)*.6*P;
+    } else if(k==23){                                          // a giant cell: many macrophages fused, nuclei in a horseshoe
+      float th = atan(v.y,v.x); float R = .88 + .10*(vn(vec2(th*2.2+sd*9., uT*1.0+sd))-.5)*2. + .045*sin(th*13.+uT*2.2) - .10*P*sin(uT*17.+th*5.); float q = r/R, f = fwidth(q); float in1 = smoothstep(1.+f,1.-f,q);
+      vec3 N = normalize(vec3(v*.95 + (vec2(vn(v*7.+sd+uT*.2), vn(v*7.+9.+sd))-.5)*.62, sqrt(max(1.-q*q,0.))*.8+.16)); vec4 m = solid(N, K.rgb, .15, .55); m.rgb *= .62+.62*vn(v*9.+sd*5.+uT*.25); m.rgb += K.rgb*smoothstep(.74,.86,vn(v*17.+sd+uT*.5))*.35;
+      for(int i=0;i<11;i++){ float fi = float(i), an = -2.35 + fi*.47 + 1.57*0.; vec2 ct = vec2(cos(an),sin(an))*(.58+.05*sin(fi*2.3+uT*.6)); vec2 d = v-ct; float nq = length(d*vec2(1.,1.12))/.145; float nf = fwidth(nq); vec3 NN = vec3(d/.145, sqrt(max(1.-nq*nq,0.))); vec4 n2 = solid(NN, vec3(.44,.15,.62), .25, .5); m.rgb = mix(m.rgb, n2.rgb*(.75+.5*vn(d*30.)), smoothstep(1.+nf,1.-nf,nq)*.95); }
+      m.rgb = mix(m.rgb, m.rgb*vec3(1.5,.9,.4)+vec3(.20,.08,0.), P*.6); float halo = exp(-max(q-1.,0.)*7.)*(1.-in1)*.35*smoothstep(1.2,1.0,r); c = vec4(m.rgb*in1 + K.rgb*halo, in1*.97 + halo*.2);
+    } else if(k==25){                                          // a plasma cell: off-centre nucleus like a clock face, pale zone beside it
+      vec2 p = v*vec2(1.,1.14); float th = atan(p.y,p.x); float R = .88+.05*sin(th*3.+uT)+.04*(vn(vec2(th*3.,uT))-.5); float q = length(p)/R, f = fwidth(q), in1 = smoothstep(1.+f,1.-f,q); vec3 N = normalize(vec3(p + (vec2(vn(v*8.+sd), vn(v*8.+4.))-.5)*.35, sqrt(max(1.-q*q,0.))+.1)); vec4 m = solid(N, K.rgb, .18, .6);
+      m.rgb = mix(m.rgb, m.rgb*1.15+vec3(.16,.14,.20), smoothstep(.34,.05,length(v-vec2(.06,-.02)))); m.rgb *= .85+.25*sin(length(v-vec2(-.34,.1))*46.)*smoothstep(.4,.6,length(v-vec2(-.34,.1)));
+      vec2 d = v-vec2(-.34,.10); float nq = length(d)/.36, nf = fwidth(nq); vec4 n2 = solid(vec3(d/.36, sqrt(max(1.-nq*nq,0.))), vec3(.50,.17,.66), .25, .6); float ck = smoothstep(.35,.9,cos(atan(d.y,d.x)*8.))*smoothstep(.25,.7,nq); n2.rgb = mix(n2.rgb, n2.rgb*.32, ck); m.rgb = mix(m.rgb, n2.rgb, smoothstep(1.+nf,1.-nf,nq));
+      float halo = exp(-max(q-1.,0.)*6.)*(1.-in1)*(.3+.5*P)*smoothstep(1.,.9,r); c = vec4(m.rgb*in1 + K.rgb*halo, in1 + halo*.2);
+    } else if(k==24){                                          // a band of light (P 0), or a marked line (P 1)
+      float y = abs(v.y); float g = P < .5 ? pow(1.-y,2.)*.55 + smoothstep(.06,.0,y) : smoothstep(.30,.12,y)*step(.42,fract(v.x*A.x/46.-uT*1.5)) + pow(1.-y,3.)*.30; g *= smoothstep(1.,.96,abs(v.x)); c = vec4(K.rgb*g, P < .5 ? 0. : g*.4);
+    } else if(k==26){                                          // a drain, open end at the top, side holes behind it
+      float x = abs(v.x), f = fwidth(v.x)*1.4; float body = smoothstep(.80+f,.80-f,x)*smoothstep(-1.,-.985,v.y); vec3 N = vec3(clamp(v.x/.8,-1.,1.),0.,sqrt(max(1.-v.x*v.x/.64,0.))); vec4 m = solid(N, K.rgb, .18, 1.); m.rgb = mix(m.rgb*.55, m.rgb*1.35, smoothstep(.50,.75,x));
+      float fl = vn(vec2(v.x*4., v.y*14.-uT*5.*(1.-P))); m.rgb += vec3(.75,.42,.18)*fl*.45*smoothstep(.62,.4,x); float hl = 9.; for(int i=0;i<4;i++) hl = min(hl, length((v-vec2(i%2==0?.34:-.34, -.72+float(i)*.34))*vec2(1.,A.y/A.x))); m.rgb = mix(m.rgb, vec3(.05,.015,.02), smoothstep(.27,.20,hl)); float mo = smoothstep(.10,.0,abs(v.y+.95)); m.rgb = mix(m.rgb, vec3(1.,1.,.95), mo*.45); m.rgb = mix(m.rgb, vec3(.5,.20,.10)*(.5+fl), P*.7*step(x,.62)); c = vec4(m.rgb,1.)*body*smoothstep(1.,.75,v.y);
     } else if(k==18){                                          // a droplet, with passengers
       float q = r, f = fwidth(q), in1 = smoothstep(1.,1.-f*1.5,q); vec3 N = vec3(v, sqrt(max(1.-q*q,0.))); vec3 L = lit(); float rm = pow(q,3.5), sp = pow(max(dot(N,normalize(L+vec3(0,0,1))),0.),50.), cau = pow(max(dot(N.xy,-L.xy),0.)*q,2.);
       float g = 0.; for(int i=0;i<3;i++){ float fi = float(i)+sd*9.; g += smoothstep(.21,.14,length(v-vec2(cos(fi*2.1),sin(fi*2.1))*.42)); }
@@ -331,7 +362,7 @@
         for (const o of M.ORGANS) { g.fillStyle = css(o.hue, .2); g.beginPath(); g.ellipse(o.x, o.y, o.rx, o.ry, 0, 0, 7); g.fill(); }
         for (const v of M.SEGS) { g.strokeStyle = '#5c0f22'; g.lineWidth = v.r * 2; g.beginPath(); g.moveTo(v.x1, v.y1); g.lineTo(v.x2, v.y2); g.stroke(); }
         for (let i = 0; i < s.dmg.length; i++) if (s.dmg[i] > .1) { g.fillStyle = s.gran[i] > .3 ? 'rgba(255,210,120,.25)' : `rgba(255,110,40,${s.dmg[i] * .35})`; g.fillRect((i % C.GW) * C.CELL, Math.floor(i / C.GW) * C.CELL, C.CELL, C.CELL); }
-        for (const a of list) { g.save(); g.translate(a[1], a[2]); g.rotate(a[5]); g.beginPath(); g.ellipse(0, 0, a[3], a[4], 0, 0, 7); if (a[0] === 17) { g.fillStyle = css(a[6], a[7]); g.fillRect(-a[3] * .4, -a[4] * .1, a[3] * .8, a[4] * .9); for (let i = 0; i < 4; i++) g.fillRect(a[3] * (-.4 + i * .21), -a[4] * .7, a[3] * .16, a[4] * .7); } else if (a[0] === 7 || a[0] >= 12) { g.strokeStyle = css(a[6], a[7] * .7); g.lineWidth = 3; g.stroke(); } else { g.fillStyle = css(a[6], a[7]); g.fill(); } g.restore(); }
+        for (const a of list) { g.save(); g.translate(a[1], a[2]); g.rotate(a[5]); g.beginPath(); g.ellipse(0, 0, a[3], a[4], 0, 0, 7); if (a[0] === 17) { g.fillStyle = css(a[6], a[7]); g.fillRect(-a[3] * .4, -a[4] * .1, a[3] * .8, a[4] * .9); for (let i = 0; i < 4; i++) g.fillRect(a[3] * (-.4 + i * .21), -a[4] * .7, a[3] * .16, a[4] * .7); } else if (a[0] === 24) { g.fillStyle = css(a[6], a[7] * .45); g.fillRect(-a[3], -a[4] * .4, a[3] * 2, a[4] * .8); } else if (a[0] < 20 && (a[0] === 7 || a[0] >= 12)) { g.strokeStyle = css(a[6], a[7] * .7); g.lineWidth = 3; g.stroke(); } else { g.fillStyle = css(a[6], a[7]); g.fill(); } g.restore(); }
       }
     };
   }
@@ -376,6 +407,16 @@
       else if (k === 'carrier') { ring(e.x, e.y, 250, FLUID[e.way], .9); }
       else if (k === 'board') { if (way) { way.end = 0; way.got = e.n; } drops(e, 16, 420, 24); ring(e.x, e.y, 320, COL.bug, .9); ring(e.x, e.y, 200, [1, 1, 1], .6); part(4, e.x, e.y, 0, 0, .7, 360, 360, FLUID[e.way], .8, { spin: 0 }); spray(e.x, e.y, 22, 330, COL.bug, 7, 0); }
       else if (k === 'missed') { if (way) way.end = 0; }
+      else if (k === 'bosshit') { ring(e.x, e.y, 230, [1, .95, .6], .6); spray(e.x, e.y, 26, 360, COL.gold, 8); part(4, e.x, e.y, 0, 0, .5, 300, 300, [1, .85, .5], .8, { spin: 0 }); }
+      else if (k === 'bossend') { for (let i = 0; i < 4; i++) part(7, e.x, e.y, 0, 0, .9 + i * .25, 40, 40, i % 2 ? COL.bug : COL.gold, .9, { grow: 420 + i * 60, p: .07, spin: 0 }); spray(e.x, e.y, 70, 620, e.won ? COL.gold : COL.net, 9); if (e.won) spray(e.x, e.y, 30, 420, COL.bug, 7, 0); part(4, e.x, e.y, 0, 0, 1.1, 620, 620, e.won ? [1, .9, .55] : COL.net, 1, { spin: 0 }); }
+      else if (k === 'lyse') { spray(e.x, e.y, 20, 260, COL.bug, 6); ring(e.x, e.y, 120, COL.drug, .5); }
+      else if (k === 'trap') { spray(e.x, e.y, 10, 130, COL.drug, 5); ring(e.x, e.y, 80, COL.bug, .5); }
+      else if (k === 'flush') { ring(e.x, e.y, 340, [.7, .92, 1], .6); for (let i = 0; i < 30; i++) { const a = R(0, 6.3); part(18, e.x, e.y, Math.cos(a) * 620, Math.sin(a) * 620, .7, R(9, 20), R(9, 20), [.6, .85, 1], .9, { p: 0, spin: 0 }); } }
+      else if (k === 'cutline') { for (let i = 0; i < 26; i++) { const u = i / 25, x = e.x1 + (e.x2 - e.x1) * u, y = e.y1 + (e.y2 - e.y1) * u; spray(x, y, 2, 150, [1, .5, .4], 6); } part(24, (e.x1 + e.x2) / 2, (e.y1 + e.y2) / 2, 0, 0, .55, 300, 34, [.85, .95, 1], 1.6, { rot: Math.atan2(e.y2 - e.y1, e.x2 - e.x1), spin: 0, grow: .01 }); }
+      else if (k === 'bleed') { spray(e.x, e.y, 60, 420, COL.rbc, 13, 3); part(4, e.x, e.y, 0, 0, 1, 330, 330, [1, .1, .14], .8, { spin: 0 }); }
+      else if (k === 'wash') { ring(e.x, e.y, 190, COL.drug, .6); spray(e.x, e.y, 12, 170, COL.bug, 5); }
+      else if (k === 'volley') { ring(e.x, e.y, 150, COL.gold, .35); }
+      else if (k === 'hush') { for (const b of C.live(s)) if (b.lowT) { const n = M.NICHE[b.id]; ring(n.x, n.y, 180, COL.blue, .6); } }
       else if (k === 'emboli') { ring(e.x, e.y, 130, COL.rbc, .7); spray(e.x, e.y, 10, 120, COL.bug, 5, 0); }
     }
     function update(s, dt) {
@@ -447,8 +488,45 @@
       for (const c of s.cells) { if (!on(c.x, c.y) || c.t < 0) continue; const sz = c.k === 'm' ? 44 : 31, a = Math.atan2(c.vy, c.vx), st = c.stun > 0; shade(c.x, c.y, sz * 1.6, .75); rd.put(4, c.x, c.y, sz * 2.1, sz * 2.1, 0, c.mad ? COL.bad : c.k === 'm' ? COL.mac : COL.neut, .20); rd.put(c.k === 'm' ? 2 : 1, c.x, c.y, sz, sz, a, st ? [.5, .5, .55] : c.mad ? [1, .35, .3] : c.k === 'm' ? COL.mac : COL.neut, 1, (c.id % 97) / 97, c.ate ? 1 : .3, .02); }
       for (const p of parts) { const k = 1 - p.t / p.life; rd.put(p.kind, p.x, p.y, p.w * (p.grow ? 1 : .4 + .6 * k), p.h * (p.grow ? 1 : .4 + .6 * k), p.rot, p.c, p.a * (p.keep ? Math.min(1, k * 3) : k), p.sd, p.p, p.z || .03); }
       if (way) carrier(s, w);
+      if (s.boss) boss(s, w, V, shade);
       // out-of-focus things drifting past the lens
       for (let i = 0; i < 9; i++) { const z = .5 + (i % 3) * .35, sx = 1500, sy = 1150, h = (i * .618) % 1, x = ((i * 419 + T * (9 + i) - V.x * z) % sx + sx) % sx - sx / 2, y = ((i * 733 - T * 6 - V.y * z) % sy + sy) % sy - sy / 2; rd.put(15, V.x + x, V.y + y, 60 + h * 90, 54 + h * 70, h * 6, i % 3 ? [.55, .22, .36] : [.2, .42, .5], .20); }
+    }
+    // the boss
+    function boss(s, w, V, shade) {
+      const b = s.boss, vis = Math.min(1, b.t / .5 + (s.meet ? 1 : 0)), red = [1, .34, .30], hit = b.hurt > 0 ? .35 : 0, lift = c => c.map(v => Math.min(1.3, v + hit));
+      if (b.id === 'maggot') {
+        const rest = b.st === 'rest' ? 1 : 0, aim = b.st === 'aim', sq = b.st === 'lunge' ? 1.22 : aim ? .84 : 1;
+        if (aim) { const d = 385; rd.put(24, b.x + Math.cos(b.a) * d / 2, b.y + Math.sin(b.a) * d / 2, d / 2 + 60, 44, b.a, red, .95, 0, 1, 0); }
+        if (rest) rd.put(13, b.x, b.y, 190, 190, 0, COL.bug, .8, 0, 1 - b.hp);
+        rd.put(19, b.x + 34, b.y + 46, 215, 175, b.a, [0, 0, 0], .95); rd.put(20, b.x, b.y, 205 * sq, 118 / sq, b.a, lift([.74, .60, .38]), vis, .4, rest, .05);
+      } else if (b.id === 'phage') for (const p of b.ph) {
+        let tx = p.x + 1, ty = p.y; const n = M.NICHE[p.on || p.go]; if (n) { tx = n.x; ty = n.y; } else { tx = b.hx || w.x; ty = b.hy || w.y; }
+        const a = Math.atan2(ty - p.y, tx - p.x) - Math.PI / 2, z = p.on ? 34 : 42, col = p.go ? [1, .50, .86] : [.72, .56, 1];
+        if (p.on) rd.put(4, p.x, p.y, 70 + 26 * p.t, 70 + 26 * p.t, 0, [1, .4, .8], .3 + .12 * p.t); else shade(p.x, p.y, 44, .7);
+        rd.put(4, p.x, p.y, 80, 80, 0, col, .28); rd.put(21, p.x, p.y, z, z * 1.15, a + Math.sin(T * 5 + p.a) * .12, col, vis, p.a % 1, 0, .05);
+      } else if (b.id === 'drain') {
+        const L = 440, fl = b.st === 'flush', a = b.dir > 0 ? -1.15 : 1.15, cx = b.x - Math.sin(a) * L * .95, cy = b.y + Math.cos(a) * L * .95;
+        if (!fl) for (let i = 0; i < 22; i++) { const h = Math.abs(Math.sin(i * 12.9) * 4375) % 1, u = (T * (.45 + h * .4) + h * 7) % 1, r = 60 + (1 - u) * 480, th = h * 40 + u * 1.6; rd.put(9, b.x + Math.cos(th) * r, b.y + Math.sin(th) * r, 5 + h * 5, 5 + h * 5, th, [1, .75, .5], .75 * u, h, 0, .02); }
+        else rd.put(7, b.x, b.y, 330, 330, 0, red, .5 + .4 * Math.sin(T * 16), 0, .03);
+        rd.put(7, b.x, b.y, 340, 340, 0, COL.bug, .30, 0, .012); rd.put(19, cx + 50, cy + 60, 210, 420, a, [0, 0, 0], .8); rd.put(26, cx, cy, 66, L, a, lift([.80, .92, 1]), vis, .2, 1 - b.hp, .06);
+      } else if (b.id === 'infusion') {
+        if (b.r >= 0) for (const [d, al, p] of [[0, 1, .012], [-90, .55, .02], [-200, .3, .03]]) if (b.r + d > 0) rd.put(7, b.x, b.y, (b.r + d) / .86, (b.r + d) / .86, 0, COL.drug, al * Math.max(.25, 1 - b.r / 6000), 0, Math.min(.06, p * 1600 / Math.max(300, b.r)));
+        if (b.r < 0) { const k = Math.max(0, 1 - b.tt / 3); rd.put(4, b.x, b.y, 300 + 260 * k, 300 + 260 * k, 0, COL.drug, .4 + .6 * k); }
+        for (const id of ['kidL', 'kidR']) { const n = M.NICHE[id]; rd.put(13, n.x, n.y, 300, 300, 0, COL.gold, .45, 0, 1 - b.hp); rd.put(4, n.x, n.y, 330, 330, 0, COL.gold, .18 + .1 * Math.sin(T * 3)); }
+      } else if (b.id === 'surgeon') {
+        const m = b.st === 'mark', k = m ? 1 - b.tt / 1.75 : 0, c = Math.cos(b.a), q = Math.sin(b.a);
+        if (m) { rd.put(24, b.cx, b.cy, 300, 52, b.a, red, .7 + .5 * k, 0, 1, .01); const tx = b.cx - c * 290, ty = b.cy - q * 290, h = (1 - k) * 90; rd.put(19, tx + 60 + h, ty - 190 + h + 60, 130, 300, .35, [0, 0, 0], .6); rd.put(22, tx + 118 * Math.sin(.42) * 2.5 + h * .5, ty - 118 * Math.cos(.42) * 2.5 - h, 97, 323, .42 + Math.PI, lift([1, 1, 1]), vis, .3, k, .10); }
+        else if (s.meet || b.t < 4) rd.put(22, b.x + 60, b.y - 80, 97, 323, .42 + Math.PI, [1, 1, 1], vis, .3, 1, .10);
+      } else if (b.id === 'giant') {
+        const st = b.st === 'choke' ? 1 : 0, z = 148 * (1 + .03 * Math.sin(T * 2)); rd.put(19, b.x + 36, b.y + 50, 245, 245, 0, [0, 0, 0], .95); rd.put(4, b.x, b.y, 330, 330, 0, COL.mac, .3); rd.put(23, b.x, b.y, z, z, st ? Math.sin(T * 24) * .05 : Math.atan2(b.vy, b.vx) * .4, lift([.36, .43, .86]), vis, .37, st, .05); if (st) rd.put(13, b.x, b.y, 200, 200, 0, COL.bug, .8, 0, 1 - b.hp);
+      } else if (b.id === 'plasma') {
+        rd.put(7, b.x, b.y, 250, 250, 0, COL.bug, .3, 0, .012); rd.put(19, b.x + 26, b.y + 36, 175, 175, 0, [0, 0, 0], .9); rd.put(4, b.x, b.y, 280, 280, 0, [.5, .5, 1], .35); rd.put(25, b.x, b.y, 112, 112, Math.sin(T * .5) * .3, lift([.42, .42, .98]), vis, .2, Math.max(0, 1 - b.tt * 2), .05);
+        for (const g of b.ig) { rd.put(4, g.x, g.y, 46, 46, 0, COL.gold, .5); rd.put(6, g.x, g.y, 21, 24, g.a - 1.57, COL.gold, Math.min(1, (6 - g.t) * 2), 0, 0, .04); }
+      } else if (b.id === 'pet') {
+        if (b.st === 'sweep') { rd.put(24, V.x, b.y, 2600, 300, 0, [.22, .62, .80], .55, 0, 0, 0); rd.put(24, V.x, b.y, 2600, 36, 0, [.6, .95, 1], .6, 0, 0, 0); }
+        for (const e of C.live(s)) if (!e.low) { const n = M.NICHE[e.id]; rd.put(4, n.x, n.y, 260, 260, 0, [1, .62, .2], .25 + .55 * Math.exp(-Math.abs(n.y - b.y) / 420)); }   // what the scanner sees
+      }
     }
     // the way out, while it is there
     function carrier(s, w) {

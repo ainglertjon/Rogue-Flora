@@ -1,8 +1,8 @@
 // Rogue Flora — the rules. The whole infection is simulated here, with no DOM, so it can be
 // played by a script in Node (see test/play.js). Times are real seconds, distances world units.
 (function (G) {
-  if (typeof require !== 'undefined' && !G.RogueBio) { require('./biology.js'); require('./body.js'); }
-  const B = G.RogueBio, M = G.RogueBody, { ORGS, DRUGS, TRAIT, SIGN, traitFor, canEvolve, efficacy } = B;
+  if (typeof require !== 'undefined' && !G.RogueBio) { require('./biology.js'); require('./body.js'); require('./boss.js'); }
+  const X = G.RogueBoss, B = G.RogueBio, M = G.RogueBody, { ORGS, DRUGS, TRAIT, SIGN, traitFor, canEvolve, efficacy } = B;
   const HARM = .2, SPREAD = .09, STAY = 1500;
   const DAY = 40, NMAX = 60, CELL = 40, GW = Math.ceil(M.W / CELL), GH = Math.ceil(M.H / CELL);
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -46,14 +46,14 @@
   function newGame(level, orgId, seed, keep) {
     const lv = M.LEVELS[level], scen = lv.scen, sc = M.SCENARIOS[scen], o = ORGS[orgId], h = M.NICHE[sc.start];
     const s = {
-      v: 3, level, lv, scen, org: orgId, t: 0, over: null, seed: seed || (Date.now() % 2147483647) || 1,
+      v: 4, level, lv, scen, org: orgId, t: 0, over: null, seed: seed || (Date.now() % 2147483647) || 1,
       sw: { x: h.x, y: h.y + 60, vx: 0, vy: 0, n: 30, expo: 0, wall: 0, plant: 0, inV: false, down: 0, sign: 0, stuck: 0, nid: null },
       bases: {}, cells: [], nets: [], picks: [], crew: [], trail: [], holes: [],
       health: 100, trans: 0, dna: 0, need: 9, draws: 0, draft: null, ab: lv.ab0, sick: 0,
       traits: o.start.concat((keep || []).filter(id => !o.start.includes(id) && canEvolve(o, id))), skill: { sign: 0, toxin: 0, qs: 0, phase: 0 }, surge: 0,
       squadAt: 48, macAt: 0, pickAt: 0, crewAt: 6, careAt: lv.care + 25, scanAt: 210 + lv.scan * .3, act: 1,
       doc: { on: false, drugs: [], dose: 0, doseAt: 1e9, stage: -1, at: 0, cultures: 0, reAt: 1e9, ast: null, escAt: 0 },
-      intents: [], front: null, auto: null, carrier: null, carAt: 62, ways: {},
+      intents: [], front: null, auto: null, carrier: null, carAt: 62, ways: {}, boss: null, bossAt: 0, bossDone: null, meet: false,
       toll: { neut: 0, mac: 0, mac9: 0, drug: 0, net: 0, care: 0, scan: 0 }, stat: { founded: 0, lost: 0, burst: 0, killed: 0, healed: 0, best: 0, deep: [], rides: 0, missed: 0 },
       emr: [], lis: [], log: [], ev: []
     };
@@ -280,7 +280,7 @@
   // ---- one step ----
   // input: { x, y } steering, each -1..1; plant: held down
   function tick(s, dt, inp) {
-    if (s.over || s.draft) return;
+    if (s.over || s.draft || s.meet) return;
     s.t += dt;
     const w = s.sw, o = org(s), down = w.down > 0;
     for (const k in s.skill) s.skill[k] = Math.max(0, s.skill[k] - dt);
@@ -476,6 +476,7 @@
     s.icu = s.doc.on && s.health < 42;                       // organ support buys time, for them and for you
     s.dh = -load * HARM * (.45 + .55 * s.health / 100) + heal * (1 - Math.min(1, load * .22)) + (s.icu ? .2 : 0);
     s.health = clamp(s.health + s.dh * dt, 0, 100);
+    X.tick(s, dt, API, down);
     transmit(s, dt, down);
     for (const [h, t, bio] of VIT) if (s.health < h && (s.vit === undefined || s.vit > h)) { s.vit = h; emr(s, 'vital', t, bio); s.ev.push({ k: 'vital', h, text: t }); }
     const act = s.trans > 55 ? 4 : B4.length >= 3 || s.act >= 3 ? 3 : B4.length >= 2 || s.act >= 2 ? 2 : 1;
@@ -499,12 +500,14 @@
   }
 
   // ---- getting out: a trickle from every base that opens to the outside, and carriers to ride ----
+  const API = { live, say, emr, hurt, kill, rand, loseBase, nearBase, bonus(s, q) { const b = live(s).sort((a, b) => (b.shed || 0) - (a.shed || 0))[0]; leave(s, b && M.NICHE[b.id].way ? b.id : M.SCENARIOS[s.scen].start, q); } };
+  const BLOCK = .35;                                         // while a boss is at work the ward is on alert
   const illness = s => 1 + SPREAD / .02 * s.sick;            // an ill patient coughs, leaks and is handled more
   function leave(s, id, q) { const w = M.NICHE[id].way; s.trans = Math.min(100, s.trans + q); s.ways[w] = (s.ways[w] || 0) + q; }
   function transmit(s, dt, down) {
     const w = s.sw; s.dtr = 0;
     for (const b of live(s)) {
-      b.rate = (b.shed || 0) * .016 * illness(s) * s.lv.iso; if (!b.rate) continue;
+      b.rate = (b.shed || 0) * .016 * illness(s) * s.lv.iso * (s.boss ? BLOCK : 1); if (!b.rate) continue;
       s.dtr += b.rate; leave(s, b.id, b.rate * dt); b.out = (b.out || 0) + b.rate * dt;
       if (b.out > .4) { const n = M.NICHE[b.id]; s.ev.push({ k: 'shed', id: b.id, way: n.way, x: n.x, y: n.y, q: b.out }); b.out = 0; }
     }
@@ -603,5 +606,5 @@
   function save(s) { const o = Object.assign({}, s, { ev: [] }); for (const k of ['dmg', 'gran', 'scar', 'hot']) o[k] = Array.from(s[k], x => Math.round(x * 100) / 100); return o; }
   function load(o) { for (const k of ['dmg', 'gran', 'scar', 'hot']) o[k] = Float32Array.from(o[k]); o.ev = []; return o; }
 
-  G.RogueFlora = { DAY, STAY, NMAX, CELL, GW, GH, COST, STAGE, newGame, tick, useSkill, skills, takeOver, toggleLow, pick, reroll, cards, answers, live, noise, stageOf, freeSite, nearBase, route, illness, day, has, efficacy, resembles, save, load, names, rand };
+  G.RogueFlora = { DAY, STAY, NMAX, CELL, GW, GH, COST, STAGE, newGame, tick, useSkill, skills, takeOver, toggleLow, pick, reroll, cards, answers, live, noise, stageOf, freeSite, nearBase, route, illness, hush: s => X.hush(s, API), day, has, efficacy, resembles, save, load, names, rand };
 })(typeof window !== 'undefined' ? window : globalThis);
