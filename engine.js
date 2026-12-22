@@ -499,7 +499,7 @@
     if (b.n < 2) loseBase(s, b, how === 'drug' ? 'Cleared by antibiotics.' : 'Eaten by immune cells.');
   }
 
-  // ---- getting out: a trickle from every base that opens to the outside, and carriers to ride ----
+  // ---- getting out: a trickle from every base that opens to the outside, and moments when many can leave at once ----
   const API = { live, say, emr, hurt, kill, rand, loseBase, nearBase, bonus(s, q) { const b = live(s).sort((a, b) => (b.shed || 0) - (a.shed || 0))[0]; leave(s, b && M.NICHE[b.id].way ? b.id : M.SCENARIOS[s.scen].start, q); } };
   const BLOCK = .35;                                         // while a boss is at work the ward is on alert
   const illness = s => 1 + SPREAD / .02 * s.sick;            // an ill patient coughs, leaks and is handled more
@@ -517,9 +517,9 @@
       const l = live(s).filter(b => M.NICHE[b.id].shed >= .25 && b.n > 16 && !b.low && !s.intents.some(i => i.target === b.id));
       if (!l.length) { s.carAt = s.t + 4; return; }
       let r = rand(s) * l.reduce((a, b) => a + M.NICHE[b.id].shed, 0), i = 0; while (i < l.length - 1 && (r -= M.NICHE[l[i].id].shed) > 0) i++;
-      const n = M.NICHE[l[i].id]; s.carrier = { id: n.id, way: n.way, t: 0, life: 21, fill: 0 };
+      const n = M.NICHE[l[i].id]; s.carrier = { id: n.id, way: n.way, t: 0, life: s.stat.rides ? 21 : 34, fill: 0 };
       s.ev.push({ k: 'carrier', id: n.id, way: n.way, x: n.x, y: n.y });
-      if (!s.saidW) s.saidW = {}; if (!s.saidW[n.way]) { s.saidW[n.way] = 1; say(s, 'spread', `${M.WAYS[n.way].carrier} at the ${n.name.toLowerCase()}: a way out.`, M.WAYS[n.way].bio); }
+      if (!s.saidW) s.saidW = {}; if (!s.saidW[n.way]) { s.saidW[n.way] = 1; say(s, 'spread', `${M.WAYS[n.way].carrier} at the ${n.name.toLowerCase()}: a way to the next patient.`, M.WAYS[n.way].bio); }
       return;
     }
     const n = M.NICHE[c.id], b = s.bases[c.id]; c.t += dt;

@@ -15,14 +15,15 @@ A level takes about 8 to 18 minutes.
 | Steer | Hold the mouse or a finger, or use WASD or the arrow keys |
 | Plant a base | Hold Space on a dashed ring (costs 12 cells) |
 | Travel | Pick a place on the body map, then **Go there** |
-| Get out | Meet a carrier at your base while it is there. **F** takes you to it |
+| Get out | When a gloved hand, cough, urine bag or bedpan reaches one of your bases, go there and stay in the green ring for 2 seconds. **F** takes you to it |
 | Skills | 1 to 4 |
 | Fight a boss | **B** takes you to it. In the PET scan, Q quiets every base in the light's path |
 | Make a base lie low | Q beside it, or from the map |
 | Chart | C |
+| Help | H, or the Help button. The game also pauses to explain the first escape, attack and antibiotic |
 
 - **Bases** grow, feed you genes, make the patient ill, and make noise. Immune squads go to the loudest one. Each of the 25 sites plays differently: bone is a safe house, the lungs are coughed out, the meninges are almost undefended and kill quickly, and the gut is a gene market.
-- **Getting out** is how you win. Every base that opens to the outside leaks bacteria toward the next patient, and leaks faster the more ill the host is. Carriers take a lot at once: a gloved hand, a coughing fit, a urine bag or bedpan being emptied. The figure beside the body map fills as you reach the next patient.
+- **Getting out** is how you win. Every base that opens to the outside leaks bacteria toward the next patient, and leaks faster the more ill the host is. Many can leave at once when a gloved hand touches a base, the patient coughs, or a urine bag or bedpan is emptied. The game pauses to explain the first one. The figure beside the body map fills as you reach the next patient.
 - **Your swarm** picks up iron and plasmids, breaks up repair crews, and refills beside a base. Complement coats it while it travels, fastest in the blood.
 - **Genes** change what you can do: a toxin blast, a quorum signal to every base, bases that wake again after being wiped out, a fibrin wall that stops the first neutrophils.
 - **Levels** are the next patients. Each has a healthier host and a better hospital, and you carry one gene across.

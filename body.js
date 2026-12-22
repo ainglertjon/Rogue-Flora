@@ -114,12 +114,12 @@
       dx: 'Suppurative lymphadenitis', perk: 'Listening post: squads arrive a quarter smaller', bio: 'Lymph from the leg drains through the groin. Swollen groin nodes are often the first thing a patient notices.' }
   ];
 
-  // How bacteria leave one patient for the next. A carrier is a moment when a lot can leave at once.
+  // How bacteria leave one patient for the next. `carrier` names a moment when a lot can leave at once.
   const WAYS = {
-    hands: { name: 'On hands', carrier: 'Gloved hands', left: 'left on a glove', bio: 'Hands are the commonest route between patients in a hospital. Gloves carry bacteria as well as skin does if they are not changed, which is why hands are cleaned before and after every patient.' },
-    cough: { name: 'In coughs', carrier: 'Coughing fit', left: 'coughed out', bio: 'A cough throws out thousands of droplets. Most land within a couple of metres, on surfaces, hands and the next bed.' },
-    urine: { name: 'In urine', carrier: 'Urine bag emptied', left: 'left in the urine', bio: 'Urine bags are emptied several times a day. A jug or a glove used for two patients is a known cause of ward outbreaks.' },
-    stool: { name: 'In stool', carrier: 'Bedpan emptied', left: 'left in the bedpan', bio: 'The gut is the largest reservoir of resistant bacteria in a hospital, and shared toilets and bedpans pass them on.' }
+    hands: { name: 'On hands', carrier: 'Gloved hands', it: 'the glove', get: 'climb onto the glove', now: 'A gloved hand is touching your @ base', left: 'left on the glove', bio: 'Hands are the commonest route between patients in a hospital. Gloves carry bacteria as well as skin does if they are not changed, which is why hands are cleaned before and after every patient.' },
+    cough: { name: 'In coughs', carrier: 'Coughing fit', it: 'the cough', get: 'get into the cough', now: 'The patient is coughing up your @ base', left: 'coughed out', bio: 'A cough throws out thousands of droplets. Most land within a couple of metres, on surfaces, hands and the next bed.' },
+    urine: { name: 'In urine', carrier: 'Urine bag', it: 'the urine bag', get: 'get into the urine bag', now: 'The urine bag from your @ base is being emptied', left: 'left in the urine', bio: 'Urine bags are emptied several times a day. A jug or a glove used for two patients is a known cause of ward outbreaks.' },
+    stool: { name: 'In stool', carrier: 'Bedpan', it: 'the bedpan', get: 'get into the bedpan', now: 'A bedpan is taking stool from your @ base', left: 'left in the bedpan', bio: 'The gut is the largest reservoir of resistant bacteria in a hospital, and shared toilets and bedpans pass them on.' }
   };
 
   const HOME = {                                            // where each organism is at its best
