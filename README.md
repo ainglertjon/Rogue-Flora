@@ -6,7 +6,7 @@ system, a doctor and a hospital laboratory all work against you.
 
 **[Play it](https://ainglertjon.github.io/Rogue-Flora/)** · no install, no build step, one HTML file and two scripts.
 
-![Rogue Flora](docs/screenshot.png)
+![Rogue Flora](docs/screenshot.jpg)
 
 ---
 
@@ -36,10 +36,11 @@ them start with flora that were already on the person, given a breach or a devic
 
 ## How it plays
 
-- **A board about three screens wide.** The cross-section runs much further than the window,
-  divided into four named regions — for a wound: the wound bed, subcutaneous fat, the fascial
-  plane, deep muscle. The camera travels with the colony, and **How you win** is listed on the
-  board so the path is never a guess.
+- **A journey through four regions.** The board is about three screens wide, and each stretch of
+  it is different ground: fat has little blood, fascia is a fast road, alveoli are rich and kill
+  quickly. You start where the infection really starts. The **body map** along the top shows every
+  region, where your cells are and where you broke in; click a region to send the colony there.
+  **How you win** is listed on the board so the path is never a guess.
 - **Steer the colony.** Click, drag or use the arrow keys to place a rally point. Motile
   organisms swim to it; *S. aureus* and the pneumococcus cannot swim at all, so they spread by
   growing toward it — which feels as different as it should.
@@ -53,8 +54,8 @@ them start with flora that were already on the person, given a breach or a devic
 - **Find a vessel.** Blood is not a river under the floor; it is a tree threaded through the
   tissue — veins rising from below, venules branching off them, capillaries, and a superficial
   plexus arcading just under the lining (the lining itself is avascular, as skin and airway
-  epithelium really are). Some stretches of tissue have no vessel at all. A closed vessel wall is
-  something you cannot pass.
+  epithelium really are). Some stretches of tissue have no vessel at all. You
+  can travel past a vessel; you only get into one by steering at its wall and leaning on it.
 - **Perfusion is the whole game in tissue.** Neutrophils leave the circulation at post-capillary
   venules, complement and antibody are plasma proteins, the antibiotic arrives in the blood — and
   so does your food. The **Blood supply** readout is how well perfused the ground under you is.
@@ -99,6 +100,24 @@ them start with flora that were already on the person, given a breach or a devic
   mutations from that organism's own biology, with the fitness cost stated. If a drug is
   working on you, and a mutation exists that would blunt it, one card is always marked
   **Answers** with that drug's name. Reroll for 5 DNA.
+
+## The regions
+
+Going deep feeds you. Coming home is how you spread. The ground nearest the outside sheds best
+and the richest ground is the furthest from it, so the winning route is a round trip.
+
+| Situation | Sheds best | then | then | Deepest |
+|---|---|---|---|---|
+| Wound | Wound bed | Subcutaneous fat: little blood | Fascial plane: fast travel, little blood | Deep muscle: rich food, sheds little |
+| Catheter | Bladder wall | Trigone: pooled urine, worn lining | Ureteric orifice: jets of urine | Renal pelvis: weak immune cells, harms fast |
+| Ventilator | Around the cuff | Main bronchus: cilia sweep you out | Segmental bronchus: mucus plugs | Alveolar sacs: rich food, harms fast |
+| After a cold | Upper lobe | Lingula: drains poorly | Lower lobe: rich blood and food | Pleural surface: walled off, sheds almost nothing |
+
+Each region changes some of: food, room, blood vessels, how well immune cells and drugs work,
+how fast you travel, how much harm you do, and how much gets out. The cells you leave behind count
+where they are, so a wake in the wound bed goes on shedding while the front feeds in muscle. The
+tissue is drawn as what it is, and arriving somewhere new writes the matching finding into the
+chart: pain far worse than the wound looks means fascia.
 
 ## The other side
 
@@ -155,23 +174,29 @@ are not people, so read these as relative difficulty rather than your own odds.
 
 | Pair | Expert | Card reader | Random |
 |---|---|---|---|
-| Wound / *S. aureus* | 98% | 89% | 48% |
-| Wound / *S. epidermidis* | 48% | 83% | 73% |
-| Catheter / *E. coli* | 100% | 41% | 64% |
-| Catheter / *P. aeruginosa* | 99% | 39% | 29% |
-| Vent / *P. aeruginosa* | 100% | 38% | 30% |
-| Vent / *S. aureus* | 98% | 57% | 36% |
-| Cold / *S. pneumoniae* | 84% | 63% | 29% |
-| Cold / *S. aureus* | 85% | 69% | 24% |
-| **All pairs** | **89%** | **60%** | **41%** |
+| Wound / *S. aureus* | 99% | 43% | 57% |
+| Wound / *S. epidermidis* | 99% | 40% | 54% |
+| Catheter / *E. coli* | 100% | 93% | 88% |
+| Catheter / *P. aeruginosa* | 100% | 91% | 68% |
+| Vent / *P. aeruginosa* | 99% | 71% | 68% |
+| Vent / *S. aureus* | 98% | 78% | 51% |
+| Cold / *S. pneumoniae* | 100% | 91% | 65% |
+| Cold / *S. aureus* | 99% | 95% | 55% |
+| **All pairs** | **99%** | **75%** | **63%** |
 
-Mean game length is 186, 245 and 251 seconds. A colony that never settles on the lining and just
-floats wins about 6% of the time.
+All three make the round trip above. The route matters to anyone who is not already an expert:
 
-The Gram-negatives punish a player who ignores the abilities, for real reasons: the membrane
-attack complex can actually lyse them, and endotoxin kills the patient they need alive. Played
-well, they are the easiest wins. *S. epidermidis* is the odd one out: the expert script overgrows
-and kills the patient in half its games, while patience pays. Losing is legible: the scene plays the ending out before the card
+| Route | Expert | Card reader | Random |
+|---|---|---|---|
+| Feed deep, come home to shed | 99% | 75% | 63% |
+| Never leave the first region | 99% | 32% | 24% |
+| Go deep and never come back | 50% | 20% | 13% |
+
+Mean game length on the round trip is 197, 235 and 239 seconds. An expert who uses every
+ability well should expect to win. The simulator is kinder than the live board, where travel is less
+tidy and staying ill-timed for a few seconds can kill the patient.
+
+Losing is legible: the scene plays the ending out before the card
 appears, and the card names which of the five things that were killing you did the most of it.
 
 ## Running it

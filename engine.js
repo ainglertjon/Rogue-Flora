@@ -522,11 +522,36 @@
   }
   function seedSum(s, k) { let t = 0; for (const m of seedsOf(s)) t += m[k]; return t; }
 
+  // Where along the body the colony is. env.at is [surface, tissue]: for each, the share of
+  // those cells in each region. Cells in a metastatic focus are in none of them (that organ
+  // has its own numbers), so whatever is missing from the sum counts as neutral ground.
+  function regionMix(s, env, k, layer) {
+    const w = env.at && env.at[layer], reg = SC[s.scen].regions;
+    if (!w || !reg) return 1;
+    let v = 0, sum = 0;
+    for (let i = 0; i < reg.length; i++) { const x = w[i] || 0; sum += x; v += x * (reg[i][k] === undefined ? 1 : reg[i][k]); }
+    return v + Math.max(0, 1 - sum);
+  }
+
   const mixLayer = (fr, k) => fr[0] * LAYER[k][0] + fr[1] * LAYER[k][1] + fr[2] * LAYER[k][2];
   function capOf(s) {
     const c = ORGS[s.org].cap, fr = s.fr;
-    const cells = fr[0] * Math.pow(10, LAYER.cap[0]) + fr[1] * Math.pow(10, c + LAYER.cap[1]) + fr[2] * Math.pow(10, c + LAYER.cap[2]);
+    const cells = fr[0] * Math.pow(10, LAYER.cap[0]) + fr[1] * (s.regRoom || 1) * Math.pow(10, c + LAYER.cap[1]) + fr[2] * Math.pow(10, c + LAYER.cap[2]);
     return Math.log10(Math.max(10, cells * (1 + seedSum(s, 'room'))));
+  }
+
+  // the first time the colony really arrives in a region, both notebooks say so
+  function visit(s, sc, env) {
+    const w = env.at && env.at[1];
+    if (!w || !sc.regions || env.fr[1] < 0.3) return;
+    s.regSeen = s.regSeen || [];
+    for (let i = 0; i < sc.regions.length; i++) {
+      if (!(w[i] > 0.35) || s.regSeen.includes(i)) continue;
+      const r = sc.regions[i];
+      s.regSeen.push(i);
+      say(s, 'grow', `You are in the ${r.name}. ${r.tag}.`, r.bio);
+      if (r.emr) emr(s, 'note', r.emr, r.bio);
+    }
   }
 
   // env, from the scene each tick:
@@ -534,6 +559,7 @@
   //   push    0..1, how hard the player is pressing into the barrier or host cells
   //   hunker  0..1, the player has stopped and gone dormant
   //   hold    0..1, how much of the surface population is touching the lining, not floating
+  //   at      where along the body: [surface shares, tissue shares], one number per region
   //   iron    0..1, how much iron the colony is sitting on (released by killing host cells)
   function tick(s, dt, env) {
     if (s.over || dt <= 0) return null;
@@ -547,7 +573,10 @@
     // Everything that comes for you arrives in the blood — phagocytes, complement, antibody,
     // the drug — and so does your food. Where no vessel runs, none of it reaches you.
     const perf = clamp(env.perf === undefined ? 1 : env.perf, 0, 1);
-    const deliver = 0.18 + 0.82 * perf;                  // immune and drug delivery
+    const here = (k, layer) => regionMix(s, env, k, layer);
+    s.regRoom = here('room', 1);
+    const deliver = (0.18 + 0.82 * perf) * here('reach', 1);   // immune and drug delivery
+    visit(s, sc, env);
     const feed = 0.45 + 0.55 * perf;                     // nutrient and oxygen supply
 
     // Getting into the blood does not move you: it scatters you. Almost every cell in the
@@ -602,7 +631,7 @@
     const iron = has(s, 'sidero') ? 1 : 0.72 + 0.28 * clamp(env.iron || 0, 0, 1);
     // a few founders on open surface are not short of food; a crowd of them is
     const founders = 0.4 * clamp(6.2 - s.pop, 0, 1) * s.fr[0];
-    const growth = org.base * 2.1 * fitness(s) * iron * crowd * (mixLayer(s.fr, 'food') + founders)
+    const growth = org.base * 2.1 * fitness(s) * iron * crowd * (mixLayer(s.fr, 'food') + founders + s.fr[1] * LAYER.food[1] * (here('food', 1) - 1))
       * (has(s, 'biofilm') ? 0.8 : 1) * (has(s, 'adhesin') ? 1.1 : 1) * (1 - 0.85 * (env.hunker || 0))
       * (1 - 0.5 * shield) * (1 + 1.5 * bursting);
 
@@ -631,7 +660,7 @@
     // on an open surface you are not attacked, you are simply washed away
     // — unless you are touching the lining. Attachment is what makes a coloniser.
     const hold = clamp(env.hold || 0, 0, 1);
-    const wash = sc.flow * 2.8 * s.fr[0] * (1 - 0.9 * hold) * (has(s, 'adhesin') ? 0.25 : 1) * (has(s, 'biofilm') ? 0.5 : 1);
+    const wash = sc.flow * here('flow', 0) * 2.8 * s.fr[0] * (1 - 0.9 * hold) * (has(s, 'adhesin') ? 0.25 : 1) * (has(s, 'biofilm') ? 0.5 : 1);
 
     s.toll.innate += innateKill * f; s.toll.mac += macKill * f; s.toll.adapt += adaptKill * f;
     s.toll.drug += drugKill * f; s.toll.wash += wash * f;
@@ -646,7 +675,7 @@
 
     // breaching the barrier: pressing against it, helped by numbers and by sticking to it
     if (env.push && s.breach < 1) {
-      const rate = (0.22 + 0.16 * clamp(s.pop - 5, 0, 4)) * (has(s, 'adhesin') ? 1.35 : 1) * (has(s, 'toxin') ? 1.3 : 1);
+      const rate = (0.22 + 0.16 * clamp(s.pop - 5, 0, 4)) * (has(s, 'adhesin') ? 1.35 : 1) * (has(s, 'toxin') ? 1.3 : 1) * here('thin', 0);
       s.breach = clamp(s.breach + env.push * rate * f * 6, 0, 1);
       if (s.breach >= 1 && before.deepest === 0) say(s, 'grow', `You are through the ${sc.zones[1]}. Beyond it there is food and room — and the immune system.`, 'Crossing an epithelial barrier is the step that turns colonisation into infection. It is also a population bottleneck: only a small fraction of the cells pressing against a surface ever get through it.');
     }
@@ -662,14 +691,16 @@
 
     const crowded = s.pop >= 7;
     const dmg = Math.max(0, s.pop - 5) * 4 * (has(s, 'toxin') ? 1.6 : 1) * (has(s, 'qs') && crowded ? 1.5 : 1)
-      * mixLayer(s.fr, 'dmg') * (1 + 0.6 * (env.push || 0)) * (1 + 0.8 * bursting)
+      * (mixLayer(s.fr, 'dmg') + s.fr[1] * LAYER.dmg[1] * (here('harm', 1) - 1)) * (1 + 0.6 * (env.push || 0)) * (1 + 0.8 * bursting)
       * (1 + seedSum(s, 'dmg'));
     const sepsis = s.fr[2] > 0.3 && org.gram === '-' ? 3.2 : 0;
     const nephro = s.drugs.includes('colistin') ? 3 : 0;
     // what you destroy locally accumulates as a lesion; the patient falls ill from the lesion,
     // not from the colony directly, so there is a visible lag between invading and illness
-    s.lesion = clamp(s.lesion + (dmg - 1.6) * f, 0, 100);
-    const systemic = s.lesion * 0.3 + sepsis + seedSum(s, 'kill');
+    // ground you have left starts to heal, so easing off really does buy the patient time
+    const repair = 1.6 + 3 * s.fr[0];
+    s.lesion = clamp(s.lesion + (dmg - repair) * f, 0, 100);
+    const systemic = s.lesion * 0.25 + sepsis + seedSum(s, 'kill');
     const regen = 5 * (0.35 + 0.65 * (s.health / 100));
     s.harm = systemic + nephro - regen;          // net: what the host-health readout is doing
     s.health = clamp(s.health - s.harm * f, 0, 100);
@@ -679,7 +710,7 @@
     const symptomatic = 0.3 + 1.1 * clamp((100 - s.health) / 100, 0, 1) + 0.9 * clamp(s.lesion / 100, 0, 1);
     if (s.pop > 5.2) s.trans = Math.min(100, s.trans + (s.pop - 5.2) * org.trans
       * (1 + (has(s, 'toxin') ? 0.5 : 0) + (has(s, 'adhesin') ? 0.3 : 0)) * (has(s, 'biofilm') ? 0.5 : 1)
-      * (mixLayer(s.fr, 'shed') + 0.26 * seedSum(s, 'shed')) * symptomatic * SHED * f);
+      * (s.fr[0] * LAYER.shed[0] * here('shed', 0) + s.fr[1] * LAYER.shed[1] * here('shed', 1) + 0.26 * seedSum(s, 'shed')) * symptomatic * SHED * f);
 
     s.dna += Math.max(3, (s.pop - 3) * 1.7) * (1 + bursting) * f;
     if (!s.draft && s.dna >= s.dnaNeed) s.draft = draftCards(s);
