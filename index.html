@@ -99,6 +99,12 @@
   .ov{position:fixed;inset:0;z-index:30;display:none;place-items:center;padding:20px;
     background:rgba(4,5,12,.74);backdrop-filter:blur(13px);overflow:auto}
   .ov.on{display:grid}
+  #start{background:radial-gradient(120% 70% at 50% 0,rgba(4,5,12,.10),rgba(4,5,12,.62) 70%,rgba(4,5,12,.86));backdrop-filter:none;align-items:start}
+  #start .box{max-height:none;overflow:visible}
+  #start h1{font-size:clamp(40px,8vw,92px);letter-spacing:-.01em;margin-top:clamp(12px,5vh,54px);background:linear-gradient(180deg,#fff 20%,#9ff7da 58%,#35e0b0);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 26px rgba(0,0,0,.75)) drop-shadow(0 0 34px rgba(53,224,176,.35))}
+  #start .sub{color:#dfe7fb;font-size:16.5px;text-shadow:0 1px 10px #000,0 0 3px #000;margin-bottom:clamp(16px,4vh,40px)}
+  #start .lv,#start .pickbtn{background:linear-gradient(165deg,rgba(18,24,46,.88),rgba(7,10,22,.90))} #start .lv[aria-pressed=true]{background:linear-gradient(165deg,rgba(18,74,66,.93),rgba(7,26,30,.93));box-shadow:0 0 0 1px var(--bug),0 8px 34px rgba(53,224,176,.22)}
+  #start #pickw,#start #how{text-shadow:0 1px 8px #000,0 0 3px #000;color:#cdd7f0} #start .pickbtn:hover{background:linear-gradient(165deg,rgba(18,64,60,.92),rgba(7,22,28,.92))}
   .box{width:min(1000px,100%);max-height:calc(100dvh - 40px);overflow:auto}
   h1{font:800 clamp(26px,5vw,44px)/1.05 Sora,sans-serif;letter-spacing:.03em;text-align:center}
   .sub{text-align:center;color:var(--mut);margin:10px 0 26px;font-size:15px}

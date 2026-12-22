@@ -70,15 +70,11 @@
   };
 
   function orgSvg(o) {
-    const c = '#35e0b0';
-    let g = '';
-    for (let i = 0; i < 7; i++) {
-      const x = 16 + (i % 4) * 27 + (i > 3 ? 13 : 0), y = 14 + Math.floor(i / 4) * 19;
-      if (o.shape === 'rod') { const L = o.id === 'paer' ? 20 : 14, w = o.id === 'paer' ? 4.2 : 5.8; g += `<g transform="translate(${x} ${y}) rotate(${-25 + i * 13})"><rect x="${-L / 2}" y="${-w / 2}" width="${L}" height="${w}" rx="${w / 2}" fill="${c}" opacity=".9"/></g>`; }
-      else if (o.shape === 'diplo') g += `<g transform="translate(${x} ${y}) rotate(${i * 24})"><ellipse cx="-4" cy="0" rx="5" ry="3.5" fill="${c}" opacity=".9"/><ellipse cx="4" cy="0" rx="5" ry="3.5" fill="${c}" opacity=".9"/></g>`;
-      else { const n = 3 + (i % 3); for (let k = 0; k < n; k++) g += `<circle cx="${x + Math.cos(k * 2.4) * 4.5}" cy="${y + Math.sin(k * 2.4) * 4.5}" r="3.5" fill="${c}" opacity=".9"/>`; }
-    }
-    return `<svg class="osvg" viewBox="0 0 130 52" aria-hidden="true">${g}</svg>`;
+    const id = 'os' + o.id, r = (n => () => (n = (n * 16807) % 2147483647) / 2147483647)(o.id.length * 977 + o.id.charCodeAt(1)), it = [], F = `fill="url(#${id})"`;
+    if (o.shape === 'rod') { const L = o.id === 'paer' ? 25 : 18, w = o.id === 'paer' ? 4.4 : 6.8; for (let i = 0; i < 17; i++) { const x = 12 + i * 11.4 + r() * 5, y = 14 + r() * 36, a = -34 + Math.sin(i * .8) * 26 + r() * 20; it.push([r(), `<g transform="translate(${x} ${y}) rotate(${a})">${o.id === 'paer' ? `<path d="M${-L / 2} 0q-5 -5 -9 0t-9 0" fill="none" stroke="#35e0b0" stroke-opacity=".45"/>` : ''}<rect x="${-L / 2}" y="${-w / 2}" width="${L}" height="${w}" rx="${w / 2}" ${F}/><rect x="${-L / 2 + w * .4}" y="${-w * .32}" width="${L * .55}" height="${w * .2}" rx="${w * .1}" fill="#fff" opacity=".5"/></g>`]); } }
+    else if (o.shape === 'diplo') for (let i = 0; i < 13; i++) { const x = 14 + i * 14.6 + r() * 5, y = 15 + r() * 34, a = r() * 180; it.push([r(), `<g transform="translate(${x} ${y}) rotate(${a})"><ellipse rx="13" ry="8.6" fill="#8fd4ff" opacity=".16"/>${[-1, 1].map(k => `<ellipse cx="${k * 4.7}" rx="5.3" ry="4.2" ${F}/><ellipse cx="${k * 4.7 - 1.2}" cy="-1.5" rx="1.6" ry="1" fill="#fff" opacity=".6"/>`).join('')}</g>`]); }
+    else for (let i = 0; i < 9; i++) { const x = 16 + i * 21 + r() * 6, y = 20 + r() * 24, n = 1 + Math.floor(r() * 13); for (let k = n - 1; k >= 0; k--) { const q = 6.6 * Math.sqrt(k), t = k * 2.4 + i, cx = x + Math.cos(t) * q, cy = y + Math.sin(t) * q * .85; it.push([i + (n - k) / 20, `<circle cx="${cx}" cy="${cy}" r="4.9" ${F}/><circle cx="${cx - 1.5}" cy="${cy - 1.7}" r="1.2" fill="#fff" opacity=".6"/>`]); } }
+    return `<svg class="osvg" viewBox="0 0 208 64" aria-hidden="true"><defs><radialGradient id="${id}" cx=".36" cy=".28" r=".85"><stop offset="0" stop-color="#a9ffe2"/><stop offset=".42" stop-color="#35e0b0"/><stop offset="1" stop-color="#0a5c4b"/></radialGradient></defs>${it.sort((a, b) => a[0] - b[0]).map(x => x[1]).join('')}</svg>`;
   }
 
   const TICON = {
@@ -136,7 +132,7 @@
     }).join('');
     const l = M.LEVELS[selLv], sc = M.SCENARIOS[l.scen], keep = prog.keep;
     $('pickw').innerHTML = `<b>${esc(sc.when)}.</b> ${esc(sc.how)} ${esc(l.note)} <br>${esc(l.why)}${keep.length ? `<br>You carry <b>${keep.map(id => esc(B.traitFor(B.ORGS[Object.keys(sc.orgs)[0]], id).name)).join(', ')}</b> from the last patient.` : ''}`;
-    $('orgs').innerHTML = Object.keys(sc.orgs).map(id => { const o = B.ORGS[id], g = B.SIGN[id]; return `<button class="pickbtn" data-org="${id}">${orgSvg(o)}<b>${esc(o.name)}</b><span class="gram">Gram-${o.gram === '+' ? 'positive' : 'negative'} · ${esc(o.micro.size)}</span><span>${esc(sc.orgs[id])}</span><span class="sg">${esc(g.name)}: ${esc(g.eff)}</span></button>`; }).join('');
+    $('orgs').innerHTML = Object.keys(sc.orgs).map(id => { const o = B.ORGS[id], g = B.SIGN[id]; return `<button class="pickbtn" data-org="${id}">${orgSvg(o)}<b>${esc(o.name)}</b><span class="gram">Gram-${o.gram === '+' ? 'positive' : 'negative'} · ${esc(o.micro.size)}</span><span>${esc(sc.orgs[id])}</span><span class="sg">${esc(g.name)}: ${esc(g.eff.replace(/(\d) s\b/g, '$1\u00a0s'))}</span></button>`; }).join('');
     $('unlock').hidden = prog.open >= M.LEVELS.length;
   }
   $('levels').addEventListener('click', e => { const b = e.target.closest('[data-lv]'); if (b) { selLv = +b.dataset.lv; renderLevels(); if (innerWidth < 820) $('pick').scrollIntoView({ block: 'start' }); } });
@@ -495,7 +491,7 @@
   let last = 0, acc = 0, failN = 0, hb = 0;
   function fail(m) { $('err').textContent = m; $('err').classList.add('on'); }
   function frame(now) {
-    requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (!S || document.hidden) return;
+    requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (document.hidden) return; if (!S) { try { attract(Math.min(.05, Math.max(0, raw)), raw * 1000); } catch (e) { console.error(e); demo = 0; } return; }
     try { step(Math.min(.05, Math.max(0, raw)), raw * 1000); $('err').classList.contains('on') && failN === 0 && $('err').classList.remove('on'); }
     catch (e) { console.error(e); if (++failN > 3) fail('Something broke: ' + e.message + '. Press Levels to start again.'); }
   }
@@ -515,12 +511,33 @@
     shake = Math.max(0, shake - dt * 22); const sx = still ? 0 : (Math.random() - .5) * shake, sy = still ? 0 : (Math.random() - .5) * shake, ox = V.x, oy = V.y; V.x += sx; V.y += sy;
     life.scene(S, V, w.site); rd.draw(S, V, T); overlay(); V.x = ox; V.y = oy;
     if ((uiT -= dt) <= 0) { uiT = .12; renderUI(); let ch = false; for (const t of toasts) { t.t -= .12; if (t.t <= 0) ch = true; } if (ch) { toasts = toasts.filter(t => t.t > 0); drawToasts(); } }
+    tune(ms);
+  }
+  function tune(ms) {
     // keep it smooth on weaker graphics: trade sharpness for speed
     if (ms < 2500) msAvg += (Math.min(ms, 250) - msAvg) * .08;
     if (++frames > 26 && msAvg > 26 && !rd.flat) {
       if (q > .45) { q = Math.max(.45, q * (msAvg > 60 ? .6 : .82)); frames = 0; msAvg = 16; size(); }
       else if (msAvg > 75) { const n = cv.cloneNode(); cv.replaceWith(n); cv = n; rd = RR.makeFlat(cv); life = RR.Life(rd, true); q = 1; frames = 0; msAvg = 16; size(); }   // no usable graphics card
     }
+  }
+  // the start screen: the chosen patient, with the infection already at work
+  let demo = null, demoKey = '', demoN = 0;
+  function attract(dt, ms) {
+    if (demo === 0 || (still && demoN > 8 && demoKey === selLv + '')) return;
+    if (demoKey !== selLv + '') {
+      demoKey = selLv + ''; demoN = 0; const sc = M.SCENARIOS[M.LEVELS[selLv].scen], o = Object.keys(sc.orgs)[0];
+      demo = C.newGame(selLv, o, 77); demo.ev.length = 0; const n = M.NICHE[sc.start]; demo.sw.n = 44; demo.at = n;
+      demo.bases[n.id] = { id: n.id, n: 88, home: true, sh: 0, shMax: 0, low: false, wall: 0, born: 0, sleep: 0, ban: 0, hit: 0, dose: 0, emb: 9, said: 0 };
+      for (let j = 0; j < C.GH; j++) for (let i = 0; i < C.GW; i++) { const d = hyp((i + .5) * C.CELL - n.x, (j + .5) * C.CELL - n.y); if (d < 330) { const c = j * C.GW + i; demo.dmg[c] = Math.max(0, 1.05 - d / 330); demo.hot[c] = 1; } }
+      life = RR.Life(rd, still); V.z = W < 820 ? .85 : 1.2; V.x = n.x - (W < 820 ? .10 : .34) * W / V.z; V.y = n.y + .33 * H / V.z;
+    }
+    T += dt; demoN++; const n = demo.at, w = demo.sw, a = T * .32, rx = 185 + 40 * Math.sin(T * .21), x = n.x + Math.cos(a) * rx, y = n.y + Math.sin(a) * rx * .8;
+    w.vx = (x - w.x) / Math.max(dt, .01) * .5; w.vy = (y - w.y) / Math.max(dt, .01) * .5; w.x = x; w.y = y; demo.t += dt;
+    if (T % 1.3 < dt && !still) { const b = Math.random() * 6.3, q = 130 + Math.random() * 150; demo.ev.push({ k: 'burst', x: n.x + Math.cos(b) * q, y: n.y + Math.sin(b) * q }); }
+    for (const e of demo.ev) life.event(e, demo); demo.ev.length = 0; life.update(demo, dt);
+    V.x = n.x - (W < 820 ? .10 : .34) * W / V.z + (still ? 0 : Math.sin(T * .13) * 26); V.y = n.y + .33 * H / V.z + (still ? 0 : Math.cos(T * .1) * 18);   // the colony sits beside the title
+    life.scene(demo, V, null); rd.draw(demo, V, T); tune(ms);
   }
   addEventListener('visibilitychange', () => { last = performance.now(); });
 

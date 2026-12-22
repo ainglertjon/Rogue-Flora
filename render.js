@@ -10,7 +10,7 @@
   const BFS = `#version 300 es
   precision highp float;
   uniform vec2 uRes, uCam, uSw; uniform float uZ, uT, uReach, uDrug, uExpo, uSick, uSep;
-  uniform vec4 uB[6]; uniform vec4 uMv[4]; uniform vec4 uAm; uniform float uBeat, uBreath;
+  uniform vec4 uB[6]; uniform vec4 uMv[4]; uniform vec4 uAm; uniform float uBeat, uBreath, uKind;
   uniform sampler2D uMap, uHue, uField; out vec4 o;
   const vec2 WORLD = vec2(${M.W}., ${M.H}.);
   float h1(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -38,9 +38,11 @@
       else p += vec2(cos(p.y*.012 - uT*1.1), sin(p.x*.010 - uT*1.4)) * w; }
     vec4 m = texture(uMap, p / WORLD); vec4 hu = texture(uHue, p / WORLD);
     float pulse = thump(uBeat - m.w*.00032); float bd = m.x, vd = m.y - 5.*pulse*step(.001,uAm.x), oe = m.z; vec2 texel = 1.3 * vec2(${TX}.) / WORLD;
-    vec2 pj = p + (vec2(vn(p*.021), vn(p*.021+40.))-.5)*70. + (h1(gl_FragCoord.xy)-.5)*22.; int look = int(texelFetch(uHue, ivec2(clamp(pj, vec2(0.), WORLD-1.)/${TX}.), 0).a + .5);
+    vec2 pj = p + ((vec2(vn(p*.021), vn(p*.021+40.))-.5)*70. + (h1(gl_FragCoord.xy)-.5)*22.) * smoothstep(16., 60., oe); int look = int(texelFetch(uHue, ivec2(clamp(pj, vec2(0.), WORLD-1.)/${TX}.), 0).a + .5);
     float org = smoothstep(-10., 26., oe); if(oe < 4.) look = 0;
-    vec3 hue = mix(vec3(.60,.42,.78), hu.rgb / max(hu.r, max(hu.g, max(hu.b, .3))), org);
+    float big = fbm(p*.00105 + 7.), big2 = vn(p*.0017 + 31.);
+    vec3 loose = mix(mix(vec3(.46,.36,.80), vec3(.80,.36,.56), smoothstep(.40,.68,big)), vec3(.24,.46,.70), smoothstep(.52,.86,big2)*.8);
+    vec3 hue = mix(loose, hu.rgb / max(hu.r, max(hu.g, max(hu.b, .3))), org);
 
     // --- tissue: what kind, how big, how stretched ---
     float size = 62., ratio = 1.; float ang = .7; float fib = 0., macro = 0., thin = 0.;
@@ -73,7 +75,7 @@
     float hgt = dome * (.9 + .5*inf*(1.-burst)) + nuc*.22;
     vec3 base = hue; float lum = .62 + .38*id;
 
-    if(look==0){ float s = sin((q.y*1.25 + fbm(q*1.1)*1.5)*6.283); fib = smoothstep(-.2, 1., s); hgt = hgt*.55 + fib*.42; lum *= .75; nuc *= .7; }
+    if(look==0){ float s = sin((q.y*1.25 + fbm(q*1.1)*1.5)*6.283); fib = smoothstep(-.2, 1., s); hgt = hgt*.55 + fib*.34; lum *= .75; nuc *= .7; }
     if(look==2){ float s = sin(q.x*ratio*22.); hgt += .09*s*dome; lum *= .82 + .22*s; }
     if(look==3){ vec2 g = p/190.; float ed, i2; vec2 c2; vor(g, ed, c2, i2); float r = length(g-c2); float l = sin(r*44.); hgt = .45 + l*.16*smoothstep(.06,.14,r) + smoothstep(.05,.0,ed)*.3 - smoothstep(.10,.05,r)*.8 + dome*.12; lum = .62+.2*l*.5; nuc *= .25; wall *= .3; }
     if(look==4){ hgt = 1.15*exp(-e*e*160.) + .1*vn(p*.05); lum = mix(.24, 1.1, exp(-e*e*120.)); nuc *= exp(-e*30.); wall = 0.; }
@@ -91,8 +93,8 @@
     hgt = mix(hgt, ring*.8 + rag*.18 - .35, crater);
     // --- being rebuilt: fibrin first, then collagen ---
     vec2 fp = p + 22.*vec2(vn(p*.031), vn(p*.031+50.)); float w1 = abs(vn(mat2(.8,-.6,.6,.8)*fp*.045)-.5), w2 = abs(vn(mat2(.5,.87,-.87,.5)*fp*.062 + 17.)-.5);
-    float fibrin = (smoothstep(.055,.0,w1) + smoothstep(.05,.0,w2)) * healing * smoothstep(.02,.25,F.r);
-    hgt += fibrin * .7;
+    float fibrin = (smoothstep(.12,.0,w1) + .6*smoothstep(.10,.0,w2)) * healing * smoothstep(.05,.45,F.r) * (.35 + .65*vn(p*.013+3.));
+    hgt += fibrin * .28;
     float cg = sin(dot(p, vec2(.11,.07)) + fbm(p*.01)*6.) * .5 + .5; hgt = mix(hgt, .5 + cg*.5, scar*.55);
 
     // --- light it ---
@@ -108,16 +110,38 @@
     col += base * nuc * (.10 + .20*dif) * (1.-burst) * vec3(.75,.8,1.3);
     col *= 1. - wall*.55;
     // infection inside the cell: bacteria filling it up
-    vec2 bq = (p + vec2(sin(uT*1.3+id*30.), cos(uT*1.1+id*50.))*3.5) / 15.5, bi = floor(bq), bo = fract(bq) - .5 - (h2(bi+id)-.5)*.42; float bl = length(bo)/.27; float sp = step(h1(bi+3.3), inf*.95) * smoothstep(1.08, .92, bl); vec3 BN = vec3(bo/.27, sqrt(max(1.-bl*bl,0.)));
-    col = mix(col, col*vec3(1.05,.8,.62) + vec3(.02,.12,.085), inf*.8*(1.-burst));
+    float sp = 0., spD = 0.; vec3 BN = vec3(0.,0.,1.);
+    if(inf > .01 && burst < 1.) for(int k=0;k<2;k++){                 // two layers, the lower one darker and out of step
+      float fk = float(k), gs = uKind < .5 ? 25. : uKind < 1.5 ? 24. : uKind < 2.5 ? 29. : 23., ka = id*6.28 + fk*1.1; mat2 kr = mat2(cos(ka), -sin(ka), sin(ka), cos(ka));
+      vec2 bq = kr * (p + fk*vec2(41.,17.) + vec2(sin(uT*1.3+id*30.+fk), cos(uT*1.1+id*50.))*3.) / gs, bi = floor(bq), bo = fract(bq) - .5, hh = h2(bi + id*9. + fk*5.);
+      if(h1(bi*1.7 + id + fk) > inf*(.55 + .65*vn(cw*.05 + bi*.35 + fk*9.))) continue;
+      float ba = hh.x*6.283 + sin(uT*.8 + hh.y*20.)*.25; vec2 ax = vec2(cos(ba), sin(ba)); bo -= (hh - .5)*.20; float rr = 9.; vec2 nb = vec2(0.);
+      if(uKind < .5){ float cnt = 1. + floor(hh.y*4.); for(int j=0;j<4;j++){ if(float(j) >= cnt) break; float ja = ba + float(j)*2.1; vec2 c1 = j==0 ? vec2(0.) : vec2(cos(ja), sin(ja))*.225; vec2 d1 = (bo - c1)/.135; float l1 = length(d1); if(l1 < rr){ rr = l1; nb = d1; } } }
+      else if(uKind < 2.5){ float hl = uKind < 1.5 ? .20 : .27, wd = uKind < 1.5 ? .118 : .072, t1 = clamp(dot(bo, ax), -hl, hl); nb = (bo - ax*t1)/wd; rr = length(nb); }
+      else { vec2 a1 = (bo - ax*.13)/.15, a2 = (bo + ax*.13)/.15; float l1 = length(a1), l2 = length(a2); rr = min(l1, l2); nb = l1 < l2 ? a1 : a2; }
+      float on = smoothstep(1.10, .90, rr); if(k==0){ sp = on; if(on > .0) BN = vec3(transpose(kr)*nb, sqrt(max(1.-rr*rr, 0.))); } else spD = on*(1.-sp);
+    }
+    col = mix(col, col*vec3(1.05,.8,.62) + vec3(.015,.075,.052), inf*.62*(1.-burst));
+    col *= 1. - spD*.25; col += vec3(.05,.42,.30)*spD*(1.-burst)*.8;
     col = mix(col, vec3(.16,1.,.70)*(.10 + .85*max(dot(BN, L),0.)) + pow(max(dot(BN, normalize(L+vec3(0,0,1))),0.),30.)*.5, sp*(1.-burst)*.92);
     col += vec3(1.,.42,.16) * wall * smoothstep(.40,.60,dm) * (1.-burst) * hot * (.8 + .4*sin(uT*11.+id*30.));
     vec3 dead = vec3(.15,.045,.05)*(.45+dif) + vec3(.70,.33,.22)*ring*(.2+dif*.8) + vec3(1.,.34,.10)*hot*(.05 + .13*rag*rag + .24*ring)*(.75+.25*sin(uT*2.+id*20.));
     col = mix(col, dead, crater);
-    col += vec3(1.,.80,.42) * fibrin * (.16 + .42*dif);
+    float fresh = healing * smoothstep(.02,.3,F.r); col = mix(col, vec3(.98,.42,.48)*(.06 + .72*dif)*(.55 + .6*dome) + vec3(1.,.75,.72)*spec*.25, fresh*.62);   // granulation: new cells, pink with new capillaries
+    col += vec3(1.,.10,.16) * fresh * smoothstep(.09,.0,abs(vn(p*.0095 + 9.)-.5)) * .16;
+    col += vec3(1.,.80,.50) * fibrin * (.05 + .20*dif);
     col = mix(col, vec3(.86,.72,.70)*(.10+.34*dif)*(.6+.5*cg), scar*.5);
-    col += vec3(.55,.9,1.) * healing * smoothstep(.02,.3,F.r) * smoothstep(.10,.03,abs(rc - .55*grow)) * .16;
 
+    if(oe < 8.){ float la = .5 + 1.6*vn(p*.0009+4.); mat2 cr = mat2(cos(la), -sin(la), sin(la), cos(la)); vec2 cp = cr * (p + 60.*vec2(vn(p*.006), vn(p*.006+13.)));
+      float b1 = abs(vn(vec2(cp.x*.0030, cp.y*.021)) - .5), b2 = abs(vn(vec2(cp.x*.0050+8., cp.y*.040+3.)) - .5), cf = smoothstep(.13,.0,b1)*.8 + smoothstep(.10,.0,b2)*.4; cf *= smoothstep(.30,.66,vn(p*.0032+17.)) * (1.-crater) * (1.-org);
+      col = mix(col, mix(vec3(.92,.70,.80), hue, .35) * (.08 + .46*dif + .2*rim), clamp(cf,0.,1.)*.42); }
+    if(oe > -70. && oe < 90. && bd < -10.){
+      float shd = texture(uMap, (p + vec2(-20.,-28.)) / WORLD).z; col *= 1. - .58*smoothstep(-26., 22., shd)*(1.-org);
+      col *= mix(1., .50 + .50*smoothstep(2., 74., oe), org);
+      if(abs(oe) < 24.){ vec2 og = vec2(texture(uMap, (p+vec2(26.,0.))/WORLD).z - texture(uMap, (p-vec2(26.,0.))/WORLD).z, texture(uMap, (p+vec2(0.,26.))/WORLD).z - texture(uMap, (p-vec2(0.,26.))/WORLD).z); og /= max(length(og), .001);
+        float ow = oe + 6.*(vn(p*.018)-.5), ck = clamp(ow/9.5, -1., 1.), cm = smoothstep(10.5, 7., abs(ow)); vec3 CN = normalize(vec3(-og*ck*1.15 + (vec2(vn(p*.05), vn(p*.05+5.))-.5)*.35, sqrt(max(1.-ck*ck,.02)) + .15));
+        float cd = max(dot(CN, L), 0.), cs = pow(max(dot(CN, normalize(L+vec3(0,0,1))), 0.), 26.); vec3 cc3 = mix(vec3(.80,.50,.58), hue, .55) * (.80 + .25*vn(vec2(dot(p, vec2(-og.y, og.x))*.035, ow*.3)));
+        col = mix(col, cc3*(.05 + .62*cd) + vec3(1.)*cs*.20, cm*(1. - .75*crater)); } }
     // --- a second, deeper layer showing between the cells ---
     vec2 pd = uCam + (p-uCam)*1.32 + 900.; float e2, i3; vec2 c3; vor(pd/96., e2, c3, i3);
     col += hue * smoothstep(.0,.35,e2) * .035 * i3 * (1. + wall*2. + crater*2.);
@@ -130,12 +154,17 @@
       col *= mix(1., .35 + .65*smoothstep(0., 60., vd), .8);
       vec3 VN = normalize(vec3(vn2 * (1. - dep), .35 + dep));
       float vdif = max(dot(-VN*vec3(1,1,-1), L), 0.);
-      float st = vn(vec2(dot(p,tn)*.010 - uT*1.7, dot(p,vn2)*.055)) * .6 + vn(vec2(dot(p,tn)*.022 - uT*3.1, dot(p,vn2)*.12 + 5.)) * .4;
+      float sd2 = dot(vn2, vec2(.62,.78)) > 0. ? 0. : 17., al = m.w; float st = vn(vec2(al*.0065 - uT*1.3, vd*.050 + sd2)) * .6 + vn(vec2(al*.016 - uT*2.6, vd*.11 + 5. + sd2)) * .4;
       vec3 lum2 = vec3(.50,.045,.085)*(.20 + .75*vdif) * (.55+.9*st) * (1. + .45*pulse) + vec3(1.,.22,.25)*pow(1.-dep, 3.)*.16;
+      lum2 = mix(lum2, lum2*vec3(.55,.40,.52), smoothstep(.15,.9,dep)*.55);                 // deeper in the middle
+      if(vd < -8.) for(int k=0;k<2;k++){ float fk = float(k); vec2 g1 = vec2((al - uT*(95.+45.*fk))/(31.-6.*fk), (vd + sd2*3.)/(25.-4.*fk) + fk*.5), gi = floor(g1), h3 = h2(gi + fk*7.); vec2 go = (fract(g1) - .5 - (h3-.5)*.34) * mat2(cos(h3.x*3.), -sin(h3.x*3.), sin(h3.x*3.), cos(h3.x*3.)); go.y *= 1. + 1.5*h3.y; float gl2 = length(go)/.33;
+        lum2 = mix(lum2, vec3(.44,.035,.06)*(.30 + .75*smoothstep(1.,.45,gl2)*smoothstep(.0,.55,gl2) + .25*(1.-dep)), smoothstep(1.12,.80,gl2)*step(.28,h3.x)*(.62 - .22*fk)*smoothstep(-8.,-20.,vd)); }
+      lum2 += vec3(1.,.55,.50)*pow(max(dot(normalize(vec3(-vn2*(1.-dep)*.9, .55 + dep*.4)), normalize(L+vec3(0.,0.,1.))), 0.), 22.)*.13*(.6+.8*st);     // light along the wet curve of the tube
       col = mix(col, lum2, smoothstep(2., -5., vd));
-      float wl = smoothstep(24., 15., vd) * smoothstep(-7., 1., vd); float wq = sin(dot(p,tn)*.13 + sin(vd*.4)*.6);
+      float wl = smoothstep(24., 15., vd) * smoothstep(-7., 1., vd); float wu = m.w/38. + sd2, wf = fract(wu), wq = sqrt(max(1.-pow(abs(wf-.5)*2.,6.),0.))*2.2 - 1.2 + .8*(h1(vec2(floor(wu), sd2))-.5); float wnu = smoothstep(1.,.6,length(vec2((wf-.5)*3.2, (vd-9.)/5.)));
       vec3 WN = normalize(vec3(vn2*(vd-9.)/9., .7)); float wdif = max(dot(WN, L), 0.);
-      col = mix(col, vec3(.95,.36,.42)*(.13+.62*wdif)*(.88+.14*wq) + vec3(1.)*pow(wdif,14.)*.22, wl);
+      col = mix(col, vec3(.95,.36,.42)*(.13+.62*wdif)*(.88+.14*wq) + vec3(1.)*pow(wdif,14.)*.24 - vec3(.10,.06,.0)*wnu*(.3+.7*wdif), wl);
+      col += vec3(.55,.05,.07) * exp(-max(vd-20.,0.)/16.) * step(18.,vd) * .10 * (1. + pulse);
     }
     // --- drug front: spreads along the vessels and soaks outwards ---
     if(uReach > 0.){ float k = uReach - m.w; float band = exp(-k*k/36000.) + .28*smoothstep(0.,200.,k)*exp(-max(k,0.)/2600.);
@@ -149,10 +178,12 @@
       col = mix(col, vec3(dot(col, vec3(.4,.45,.15))) * vec3(.92,.62,.88) + vec3(.05,.0,.035)*lace, uSep*.62*(.40 + .60*lace)); }
     // --- the edge of the body ---
     float skin = smoothstep(-46., -20., bd) * smoothstep(4., -4., bd);
-    col = mix(col, vec3(.95,.66,.55)*(.10 + .25*vn(vec2(p.x*.05+p.y*.05, bd*.2))) , skin*.85);
+    col = mix(col, mix(vec3(.95,.56,.48), vec3(1.,.86,.70), smoothstep(-24.,-8.,bd))*(.10 + .22*vn(vec2(p.x*.05+p.y*.05, bd*.2)) + .20*smoothstep(.55,1.,sin(bd*.75 + 5.*vn(p*.016) + 2.*vn(p*.06)))*smoothstep(-34.,-10.,bd)) , skin*.85);
     col += vec3(.45,.75,1.) * exp(-bd*bd/260.) * .28;
     vec3 outc = vec3(.010,.014,.032) + vec3(.02,.035,.07)*fbm(p*.002+uT*.01) + vec3(.10,.2,.34)*exp(-max(bd,0.)/90.)*.35;
     col = mix(col, outc, smoothstep(-2., 4., bd));
+    // a shaft of light through the section
+    float shaft = smoothstep(.45,.95, vn(vec2(dot(p, vec2(.80,-.60))*.0021 + uT*.012, dot(p, vec2(.60,.80))*.00035))); col += (col*.55 + vec3(.012,.020,.034)) * shaft * .55;
     // --- mood ---
     col = mix(col, col*vec3(1.22,.86,.82), uSick*.5);
     vec2 v = px / uRes; col *= 1. - dot(v,v)*.95; col = max(col, 0.) * .70; col = (col*(2.2*col+.16)) / (col*(1.75*col+.85)+.13); col = pow(col, vec3(.90)); float lm = dot(col, vec3(.3,.6,.1)); col = mix(vec3(lm), col, 1.10) + vec3(-.004,.0,.012)*(1.-lm);
@@ -187,8 +218,8 @@
       float dna = smoothstep(.62,.2,length(vec2(p.x/max(s.x,1.)*1.15, p.y/R))) ; m.rgb += K.rgb*dna*.35 + vec3(.5,.9,1.)*dna*.10;
       float dot3 = P > .02 ? smoothstep(.62,.80, vn(p*.75 + sd*31.)) * smoothstep(.45,.85,q) * P : 0.;
       m.rgb = mix(m.rgb, vec3(1.,.82,.34)*1.15, clamp(dot3*1.4,0.,1.));
-      float halo = smoothstep(1.28,.95,q) * (1.-in1) * .30;
-      c = vec4(m.rgb*in1 + K.rgb*halo, in1 + halo*.3);
+      float halo = smoothstep(1.28,.95,q) * (1.-in1) * .13;
+      c = vec4(m.rgb*in1 + K.rgb*halo, in1 + halo*.6);
     } else if(k==1||k==2){                                     // a phagocyte
       float th = atan(v.y, v.x), big = k==2 ? .17 : .11;
       float R = .90 + big*(vn(vec2(th*1.7+sd*9., uT*1.3+sd))-.5)*2. + (k==2 ? .05*sin(th*9.+uT*2.+sd) : 0.);
@@ -345,7 +376,7 @@
         gl.uniform2f(u.uRes, w, h); gl.uniform2f(u.uCam, V.x, V.y); gl.uniform1f(u.uZ, V.z * w / V.w); gl.uniform1f(u.uT, T % 900); gl.uniform2f(u.uSw, s.sw.down > 0 ? -9999 : s.sw.x, s.sw.y);
         gl.uniform1f(u.uReach, s.front ? s.front.t * 1000 : -1); gl.uniform1f(u.uDrug, s.front ? Math.max(0, 1 - s.front.t / 11) : 0); gl.uniform1f(u.uSick, s.sick || 0); gl.uniform1f(u.uSep, s.sep || 0);
         const B = new Float32Array(24); near.forEach((b, i) => { B[i * 4] = b[0]; B[i * 4 + 1] = b[1]; B[i * 4 + 2] = b[2]; }); gl.uniform4fv(u.uB, B);
-        gl.uniform4fv(u.uMv, MV.flatMap(o => [o.x, o.y, o.rx, o.ry])); const mo = V.still ? 0 : 1; gl.uniform4f(u.uAm, .055 * mo, .030 * mo, .030 * mo, 9 * mo); gl.uniform1f(u.uBeat, V.beat || 0); gl.uniform1f(u.uBreath, V.breath || 0);
+        gl.uniform4fv(u.uMv, MV.flatMap(o => [o.x, o.y, o.rx, o.ry])); const mo = V.still ? 0 : 1; gl.uniform4f(u.uAm, .055 * mo, .030 * mo, .030 * mo, 9 * mo); gl.uniform1f(u.uBeat, V.beat || 0); gl.uniform1f(u.uBreath, V.breath || 0); gl.uniform1f(u.uKind, { saureus: 0, sepi: 0, ecoli: 1, paer: 2, spneumo: 3 }[s.org]);
         gl.uniform1i(u.uMap, 0); gl.uniform1i(u.uHue, 1); gl.uniform1i(u.uField, 2);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.useProgram(sp.p); gl.bindVertexArray(vs); gl.bindBuffer(gl.ARRAY_BUFFER, ib); gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, n * ST);
@@ -396,13 +427,29 @@
       if (shape(s) === 'diplo') { const dx = Math.cos(rot) * d[0] * .82 * sc, dy = Math.sin(rot) * d[0] * .82 * sc; if (C.has(s, 'capsule')) rd.put(12, x, y, d[0] * 2.5 * sc, d[0] * 1.9 * sc, rot, [.5, .8, 1], .55, seed, 0, z); rd.put(0, x - dx, y - dy, d[0] * sc, d[1] * sc, rot, c, 1, seed, s.sw.expo, z); rd.put(0, x + dx, y + dy, d[0] * sc, d[1] * sc, rot, c, 1, seed + .3, s.sw.expo, z); }
       else { if (C.has(s, 'capsule')) rd.put(12, x, y, d[0] * 1.55 * sc + 3, d[1] * 1.55 * sc + 3, rot, [.5, .8, 1], .5, seed, 0, z); rd.put(0, x, y, d[0] * sc, d[1] * sc, rot, c, 1, seed, s.sw.expo, z); }
     };
+    // where each cell of a colony sits, worked out once: staphylococci in clumps of every size, rods lying
+    // side by side in rafts, pneumococci in short chains. Sorted so the colony fills out from the middle.
+    const COLN = {}; let colOrg = '';
+    function colony(s, n) {
+      if (colOrg !== s.org) { colOrg = s.org; for (const k in COLN) delete COLN[k]; } if (COLN[n.id]) return COLN[n.id];
+      let sd = n.x * 7 + n.y * 13; const r = () => (sd = (sd * 16807 + 11) % 2147483647) / 2147483647, out = [], f = shape(s), d = DIM[s.org], ph = r() * 6.3; let c = 0;
+      while (out.length < 108) {
+        const at = r() * 6.283, R0 = 9.4 * Math.sqrt(out.length + 1) * (.92 + .22 * Math.sin(at * 3 + ph) + .14 * Math.sin(at * 5 + ph * 2)), cx = Math.cos(at) * R0, cy = Math.sin(at) * R0, a0 = f === 'rod' ? ph + Math.sin(cx * .022 + ph) * 1.5 + Math.cos(cy * .025) * 1.5 : r() * 6.3, m = f === 'cluster' ? 1 + Math.floor(r() * r() * 14) : f === 'rod' ? 1 + Math.floor(r() * 4) : 1 + Math.floor(r() * 3); c++;
+        for (let i = 0; i < m; i++) { let x, y;
+          if (f === 'cluster') { const q = d[0] * 1.55 * Math.sqrt(i), t = i * 2.4 + a0; x = Math.cos(t) * q; y = Math.sin(t) * q; }
+          else if (f === 'rod') { const o = (i - (m - 1) / 2) * d[1] * 2.1, l = (r() - .5) * d[0] * .7; x = -Math.sin(a0) * o + Math.cos(a0) * l; y = Math.cos(a0) * o + Math.sin(a0) * l; }
+          else { const l = (i - (m - 1) / 2) * d[0] * 3.3; x = Math.cos(a0) * l; y = Math.sin(a0 + i * .25) * l; }
+          out.push({ x: cx + x, y: cy + y, a: a0 + (f === 'cluster' ? i : (r() - .5) * .24), h: r(), u: f === 'cluster' ? 1 - i / m : r(), c }); }
+      }
+      return COLN[n.id] = out.slice(0, 108).sort((p, q) => hyp(p.x, p.y) - hyp(q.x, q.y));
+    }
     function event(e, s) {
       const k = e.k;
       if (k === 'door') { ring(e.x, e.y, 170, [1, .3, .3], .9); spray(e.x, e.y, 18, 160, COL.rbc, 8, 3); }
       else if (k === 'raid') { spray(e.x, e.y, 26, 300, COL.rbc, 8, 3); ring(e.x, e.y, 230, [1, .4, .2], .7); }
       else if (k === 'shock') { ring(s.sw.x, s.sw.y, 620, COL.bad, 1.6); ring(s.sw.x, s.sw.y, 360, [1, .5, .5], 1.1); }
       else if (k === 'duo') { ring(s.sw.x, s.sw.y, 260, COL.gold, 1); ring(s.sw.x, s.sw.y, 180, COL.bug, .8); spray(s.sw.x, s.sw.y, 26, 240, COL.gold, 6, 0); }
-      else if (k === 'burst') { spray(e.x, e.y, 9, 210, [1, .55, .3], 7); spray(e.x, e.y, 6, 120, COL.bug, 5, 0); ring(e.x, e.y, 74, [1, .62, .34], .5); part(4, e.x, e.y, 0, 0, .45, 95, 95, [1, .55, .28], .55, { spin: 0 }); }
+      else if (k === 'burst') { spray(e.x, e.y, 9, 210, [1, .55, .3], 7); spray(e.x, e.y, 6, 120, COL.bug, 5, 0); ring(e.x, e.y, 66, [1, .52, .26], .4, .42); part(4, e.x, e.y, 0, 0, .4, 84, 84, [1, .45, .18], .26, { spin: 0 }); }
       else if (k === 'pop') { const c = e.c === 'm' ? COL.mac : COL.neut; spray(e.x, e.y, e.how === 'old' ? 5 : 13, e.how === 'old' ? 60 : 230, c, 8); if (e.how !== 'old') { ring(e.x, e.y, 90, c, .5); part(4, e.x, e.y, 0, 0, .4, 110, 110, c, .6, { spin: 0 }); } }
       else if (k === 'hit') { if (e.how === 'eat') { spray(e.x, e.y, 5, 110, COL.bug, 4.5); ring(e.x, e.y, 46, [1, .8, .4], .3, .7); } else { spray(s.sw.x, s.sw.y, 16, 220, COL.bug, 6); ring(s.sw.x, s.sw.y, 150, COL.drug, .7); } }
       else if (k === 'found') { ring(e.x, e.y, 260, COL.bug, .9); ring(e.x, e.y, 160, [1, 1, 1], .6); spray(e.x, e.y, 26, 260, COL.bug, 6, 0); }
@@ -480,7 +527,7 @@
       for (const d of C.doors(s)) if (on(d.x, d.y)) { const q = .5 + .5 * Math.sin(T * 2.2 + d.x); rd.put(4, d.x, d.y, 150, 150, 0, [1, .16, .20], .42 + .2 * q); rd.put(27, d.x, d.y, 92, 92, d.a, [1, .55, .34], .95, (d.x * .37) % 1, .92, .01); rd.put(14, d.x, d.y, 60, 60, T * .04, COL.gold, .55, .7); }
       if (w.wall > .02 && !w.inV && w.down <= 0) rd.put(27, w.wx, w.wy, 60 + 75 * w.wall, 60 + 75 * w.wall, 0, [1, .72, .55], 1, .37, Math.min(1, .25 + w.wall * .8), .02);
       for (const h of s.holes) if (on(h.x, h.y)) rd.put(14, h.x, h.y, 62, 62, 0, [1, .75, .4], Math.min(1, 1.3 - h.t / 22), .3);   // platelets and fibrin plugging the tear
-      for (const n of M.NICHES) { const b = s.bases[n.id]; if ((b && b.n > 0) || !on(n.x, n.y)) continue; const act = site === n.id; rd.put(4, n.x, n.y, 170, 170, 0, b && b.sleep > 0 ? COL.gold : COL.blue, act ? .5 : .22); rd.put(13, n.x, n.y, act ? 104 : 88, act ? 104 : 88, 0, b && b.ban > 0 ? [.5, .5, .6] : act ? COL.bug : COL.blue, .9, 0, act ? w.plant : 0); if (b && b.sleep > 0) for (let i = 0; i < 6; i++) bug(s, n.x + Math.cos(i * 2.4) * 9 * Math.sqrt(i), n.y + Math.sin(i * 2.4) * 9 * Math.sqrt(i), i, .8, i / 6, 0, [.45, .5, .5]); }
+      for (const n of M.NICHES) { const b = s.bases[n.id]; if ((b && b.n > 0) || s.at || !on(n.x, n.y)) continue; const act = site === n.id; rd.put(4, n.x, n.y, 170, 170, 0, b && b.sleep > 0 ? COL.gold : COL.blue, act ? .5 : .22); rd.put(13, n.x, n.y, act ? 104 : 88, act ? 104 : 88, 0, b && b.ban > 0 ? [.5, .5, .6] : act ? COL.bug : COL.blue, .9, 0, act ? w.plant : 0); if (b && b.sleep > 0) for (let i = 0; i < 6; i++) bug(s, n.x + Math.cos(i * 2.4) * 9 * Math.sqrt(i), n.y + Math.sin(i * 2.4) * 9 * Math.sqrt(i), i, .8, i / 6, 0, [.45, .5, .5]); }
       for (const n of s.nets) if (on(n.x, n.y)) rd.put(10, n.x, n.y, n.r * 1.45, n.r * 1.45, n.a, COL.net, Math.min(.9, n.t / 4), (n.a * 7) % 1);
       for (const t of s.trail) if (on(t.x, t.y)) for (let i = 0; i < t.n; i++) bug(s, t.x + Math.cos(t.a + i * 2.4) * 11 * Math.sqrt(i), t.y + Math.sin(t.a + i * 2.4) * 11 * Math.sqrt(i), t.a + i, .82, (t.a + i * .3) % 1, -.02, [.16, .74, .54]);
       for (const p of s.picks) if (on(p.x, p.y)) { const y = p.y + Math.sin(T * 1.6 + p.t) * 7, c = p.k === 'iron' ? [1, .52, .24] : COL.drug; rd.put(4, p.x, y, 62, 62, 0, c, .42); rd.put(8, p.x, y, p.k === 'iron' ? 15 : 27, p.k === 'iron' ? 15 : 27, 0, c, 1, 0, p.k === 'iron' ? 0 : 1, .03); }
@@ -490,17 +537,17 @@
         const n = M.NICHE[b.id]; if (!on(n.x, n.y, 150)) continue;
         const k = Math.min(96, Math.round(b.n * .95)), rr = 9.4 * Math.sqrt(k) + 14, dim = b.low ? .5 : 1, tint = [COL.bug[0] * dim, COL.bug[1] * dim, COL.bug[2] * dim + (b.low ? .1 : 0)], rod = shape(s) === 'rod';
         shade(n.x, n.y, rr * 1.75, .85); rd.put(4, n.x, n.y, rr * 2.4, rr * 2.4, 0, COL.bug, .20 * dim + (s.surge > 0 ? .3 : 0));
-        for (let i = k - 1; i >= 0; i--) { const h = Math.abs(Math.sin(i * 78.233 + n.x) * 43758.5) % 1, a = i * 2.39996 + n.y, q = 9.4 * Math.sqrt(i) * (.86 + h * .3), top = 1 - i / k, br = 1 + .03 * Math.sin(T * 1.8 + i); bug(s, n.x + Math.cos(a) * q * br, n.y + Math.sin(a) * q * br, rod ? h * 6.3 + Math.sin(T * .6 + i) * .2 : h * 6, .86 + top * .34, h, top * .07, [tint[0] * (.55 + .5 * top) + top * .12, tint[1] * (.55 + .5 * top), tint[2] * (.55 + .5 * top)]); }
+        const P = colony(s, n); for (let i = k - 1; i >= 0; i--) { const g = P[i], h = g.h, top = Math.max(0, 1 - hyp(g.x, g.y) / rr) * .8 + g.u * .2, br = 1 + .03 * Math.sin(T * 1.8 + g.c); bug(s, n.x + g.x * br, n.y + g.y * br, g.a + Math.sin(T * .6 + g.c) * (rod ? .12 : .05), .86 + top * .34, h, top * .07, [tint[0] * (.55 + .5 * top) + top * .12, tint[1] * (.55 + .5 * top), tint[2] * (.55 + .5 * top)]); }
         if (b.sh > 1) rd.put(12, n.x, n.y, rr * 1.36, rr * 1.36, 0, [.42, .86, 1], .35 + .65 * b.sh / Math.max(1, b.shMax), n.x % 1, 0, .05);
         if (b.wall > 0) rd.put(14, n.x, n.y, rr * 1.6, rr * 1.6, T * .05, COL.gold, .5 + .08 * b.wall, .5);
       }
       // the swarm
       if (w.down <= 0) {
         const hid = w.sign > 0 && (s.org === 'saureus' || s.org === 'sepi'), rr = 26 + 7 * Math.sqrt(w.n);
-        shade(w.x, w.y, rr * 1.55, .62); rd.put(4, w.x, w.y, rr * 3, rr * 3, 0, COL.bug, hid ? .08 : .20);
+        shade(w.x, w.y, rr * 1.55, .62); rd.put(4, w.x, w.y, rr * 3, rr * 3, 0, COL.bug, hid ? .06 : .11);
         if (swim) for (const c of cells) { const L = s.org === 'paer' ? 26 : 20, d = DIM[s.org][0] + L * .8; rd.put(16, c.x - Math.cos(c.rot) * d, c.y - Math.sin(c.rot) * d, L, 7, c.rot + Math.PI, [.5, 1, .85], .55, c.sd); }
-        const tint = hid ? [.3, .55, .62] : COL.bug;
-        for (const c of cells) bug(s, c.x, c.y, c.rot, 1 + c.pop * .45, c.sd, ((c.sd * 13) % 1) * .04, [tint[0] + c.pop * .5, tint[1], tint[2] + c.pop * .3]);
+        const tint = hid ? [.3, .55, .62] : [.24, .92, .70];
+        for (const c of cells) bug(s, c.x, c.y, c.rot, 1 + c.pop * .45, c.sd, ((c.sd * 13) % 1) * .04, ((g, p) => [tint[0] * g + p * .30, tint[1] * g + p * .1, tint[2] * g + p * .2])(.56 + .40 * ((c.sd * 13) % 1), c.pop));
         if (hid) rd.put(s.org === 'saureus' ? 2 : 12, w.x, w.y, rr * 1.5, rr * 1.5, T * .2, s.org === 'saureus' ? COL.neut : [.42, .86, 1], .45, .2);
         if (w.expo > .55) for (let i = 0; i < 5; i++) { const a = i * 1.257 + T * .5; if (s.ab > .3) rd.put(6, w.x + Math.cos(a) * (rr + 8), w.y + Math.sin(a) * (rr + 8), 10, 11, a + 1.57, COL.gold, w.expo); }
       }

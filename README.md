@@ -2,7 +2,7 @@
 
 **[Play it](https://ainglertjon.github.io/Rogue-Flora/)** in a browser, on a computer or a phone.
 
-![P. aeruginosa in the airway climbing onto a gloved hand, with the next patient a quarter full beside the body map](docs/screenshot.jpg)
+![A raft of P. aeruginosa in the right lung, neutrophils and macrophages closing in, and infected cells filling with rods](docs/screenshot.jpg)
 
 You are the infection. Steer a swarm of bacteria through a whole human body, plant bases in its organs, and move on while the immune system and the hospital deal with the last one. You win by reaching the next patient, so the host has to be ill enough to spread you and alive long enough to do it.
 
@@ -49,7 +49,7 @@ Each hospital has one, about a third of the way through. The game pauses to say 
 
 - **Colonisation is not infection.** Nothing in the immune system attacks a base on an outside surface. There, the threat is nursing care.
 - **Site and organism match.** Skin flora start in the wound, gut flora on the catheter, airway flora after a cold.
-- **Shape and arrangement.** *S. aureus* travels in uneven clusters, pneumococci in capsule-wrapped pairs, and *P. aeruginosa* is longer and thinner than *E. coli*.
+- **Shape and arrangement.** *S. aureus* travels in uneven clusters, pneumococci in capsule-wrapped pairs, and *P. aeruginosa* is longer and thinner than *E. coli*. Colonies follow suit: staphylococci heap up in clumps of every size, rods lie side by side in rafts, and infected cells fill with the shape of the species you chose.
 - **Complement.** C3b marks every organism for phagocytes. Only Gram-negatives can be burst by the membrane attack complex, and a long O-antigen stops that. A capsule hides you until antibody arrives.
 - **Bacteraemia is not sepsis.** Bacteraemia is bacteria in the blood. Sepsis is the body's own response damaging its organs. The game goes through the usual order: shivering and blood cultures, falling blood pressure and rising lactate, then shock that needs noradrenaline. A base on a heart valve feeds it all the time. Gram-negatives cause it faster here, because of endotoxin.
 - **Infection beside a vein weakens it.** The weak spots stand for septic thrombophlebitis, one real way a local infection reaches the blood.
@@ -80,4 +80,4 @@ Plain HTML, CSS and JavaScript, with no libraries and no build step. Open `index
 node test/play.js 5 fair
 ```
 
-That plays every level with a script that spreads out, reacts slowly and picks cards loosely. The levels are tuned with three such scripts, not with a large group of human players: a skilled one wins every level, a careful but slow one loses the odd late patient to sepsis, and a careless one loses about a third of its games.
+That plays every level with a script that spreads out, reacts slowly and picks cards loosely. The levels are tuned with three such scripts, not with a large group of human players: a skilled one wins nearly every time, a careful but slow one loses the odd late patient to sepsis, and a careless one loses about a third of its games.
