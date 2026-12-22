@@ -3,7 +3,7 @@
 (function (G) {
   if (typeof require !== 'undefined' && !G.RogueBio) { require('./biology.js'); require('./body.js'); }
   const B = G.RogueBio, M = G.RogueBody, { ORGS, DRUGS, TRAIT, SIGN, traitFor, canEvolve, efficacy } = B;
-  const HARM = +(typeof process !== 'undefined' && process.env.HARM) || .2, SPREAD = +(typeof process !== 'undefined' && process.env.SPREAD) || .15, STAY = 1200;
+  const HARM = .2, SPREAD = .09, STAY = 1500;
   const DAY = 40, NMAX = 60, CELL = 40, GW = Math.ceil(M.W / CELL), GH = Math.ceil(M.H / CELL);
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const hyp = Math.hypot;
@@ -46,15 +46,15 @@
   function newGame(level, orgId, seed, keep) {
     const lv = M.LEVELS[level], scen = lv.scen, sc = M.SCENARIOS[scen], o = ORGS[orgId], h = M.NICHE[sc.start];
     const s = {
-      v: 2, level, lv, scen, org: orgId, t: 0, over: null, seed: seed || (Date.now() % 2147483647) || 1,
+      v: 3, level, lv, scen, org: orgId, t: 0, over: null, seed: seed || (Date.now() % 2147483647) || 1,
       sw: { x: h.x, y: h.y + 60, vx: 0, vy: 0, n: 30, expo: 0, wall: 0, plant: 0, inV: false, down: 0, sign: 0, stuck: 0, nid: null },
       bases: {}, cells: [], nets: [], picks: [], crew: [], trail: [], holes: [],
       health: 100, trans: 0, dna: 0, need: 9, draws: 0, draft: null, ab: lv.ab0, sick: 0,
       traits: o.start.concat((keep || []).filter(id => !o.start.includes(id) && canEvolve(o, id))), skill: { sign: 0, toxin: 0, qs: 0, phase: 0 }, surge: 0,
       squadAt: 48, macAt: 0, pickAt: 0, crewAt: 6, careAt: lv.care + 25, scanAt: 210 + lv.scan * .3, act: 1,
       doc: { on: false, drugs: [], dose: 0, doseAt: 1e9, stage: -1, at: 0, cultures: 0, reAt: 1e9, ast: null, escAt: 0 },
-      intents: [], front: null, auto: null,
-      toll: { neut: 0, mac: 0, mac9: 0, drug: 0, net: 0, care: 0, scan: 0 }, stat: { founded: 0, lost: 0, burst: 0, killed: 0, healed: 0, best: 0, deep: [] },
+      intents: [], front: null, auto: null, carrier: null, carAt: 62, ways: {},
+      toll: { neut: 0, mac: 0, mac9: 0, drug: 0, net: 0, care: 0, scan: 0 }, stat: { founded: 0, lost: 0, burst: 0, killed: 0, healed: 0, best: 0, deep: [], rides: 0, missed: 0 },
       emr: [], lis: [], log: [], ev: []
     };
     s.dmg = new Float32Array(GW * GH); s.gran = new Float32Array(GW * GH); s.scar = new Float32Array(GW * GH); s.hot = new Float32Array(GW * GH); s.row = 0;
@@ -365,7 +365,7 @@
     for (const n of s.nets) n.t -= dt; s.nets = s.nets.filter(n => n.t > 0);
 
     // --- bases ---
-    let load = 0, shed = 0, B4 = live(s), income = 0;
+    let load = 0, B4 = live(s), income = 0;
     for (const b of Object.values(s.bases)) {
       const n = M.NICHE[b.id]; b.ban = Math.max(0, b.ban - dt);
       if (b.sleep > 0) { b.sleep -= dt; if (b.sleep <= 0) { b.n = 15; b.ban = 0; b.sleep = 0; s.ev.push({ k: 'wake', id: b.id, x: n.x, y: n.y }); say(s, 'base', `Sleepers woke: ${n.name} is back.`, TRAIT.persister.bio); } }
@@ -374,7 +374,7 @@
       let g = .034 * n.grow * (b.home ? 1.25 : 1) * (b.low ? .15 : 1) * surge;
       b.n = Math.min(n.cap, b.n + (g * b.n * (1 - b.n / n.cap) + .12) * dt);
       if (has(s, 'biofilm')) { b.shMax = 12 + b.n * .35; b.hit -= dt; if (b.hit <= 0) b.sh = Math.min(b.shMax, b.sh + 2.2 * dt); }
-      load += b.n / 100 * n.harm * (b.low ? .3 : 1); shed += b.n / 100 * n.shed * (b.low ? .3 : 1) * (s.surge > 0 ? 2 : 1);
+      load += b.n / 100 * n.harm * (b.low ? .3 : 1); b.shed = b.n / 100 * n.shed * (b.low ? .3 : 1) * (s.surge > 0 ? 2 : 1);
       income += b.n / 100 * (n.dna || 1) * (b.low ? .4 : 1);
       b.dt = (b.dt || 0) + dt; if (b.dt > .25) { hurt(s, n.x, n.y, 70 + b.n * 1.5, b.dt * .22); b.dt = 0; }
       if (n.emboli) { b.emb -= dt; if (b.emb <= 0) { b.emb = 20; const t = B4.filter(e => e !== b).sort((p, q) => p.n - q.n)[0]; if (w.down <= 0 && w.n < 32) { w.n = Math.min(NMAX, w.n + 12); s.ev.push({ k: 'emboli', x: w.x, y: w.y }); } else if (t) { t.n = Math.min(M.NICHE[t.id].cap, t.n + 10); s.ev.push({ k: 'emboli', x: M.NICHE[t.id].x, y: M.NICHE[t.id].y }); } } }
@@ -476,8 +476,7 @@
     s.icu = s.doc.on && s.health < 42;                       // organ support buys time, for them and for you
     s.dh = -load * HARM * (.45 + .55 * s.health / 100) + heal * (1 - Math.min(1, load * .22)) + (s.icu ? .2 : 0);
     s.health = clamp(s.health + s.dh * dt, 0, 100);
-    s.dtr = shed * (.02 + SPREAD * s.sick) * s.lv.iso;
-    s.trans = Math.min(100, s.trans + s.dtr * dt);
+    transmit(s, dt, down);
     for (const [h, t, bio] of VIT) if (s.health < h && (s.vit === undefined || s.vit > h)) { s.vit = h; emr(s, 'vital', t, bio); s.ev.push({ k: 'vital', h, text: t }); }
     const act = s.trans > 55 ? 4 : B4.length >= 3 || s.act >= 3 ? 3 : B4.length >= 2 || s.act >= 2 ? 2 : 1;
     if (act > s.act) { s.act = act; s.ev.push({ k: 'act', act }); }
@@ -497,6 +496,37 @@
     if (b.sh > 0) { const k = Math.min(b.sh, q); b.sh -= k; q -= k; }
     b.n -= q; s.toll[how] += q;
     if (b.n < 2) loseBase(s, b, how === 'drug' ? 'Cleared by antibiotics.' : 'Eaten by immune cells.');
+  }
+
+  // ---- getting out: a trickle from every base that opens to the outside, and carriers to ride ----
+  const illness = s => 1 + SPREAD / .02 * s.sick;            // an ill patient coughs, leaks and is handled more
+  function leave(s, id, q) { const w = M.NICHE[id].way; s.trans = Math.min(100, s.trans + q); s.ways[w] = (s.ways[w] || 0) + q; }
+  function transmit(s, dt, down) {
+    const w = s.sw; s.dtr = 0;
+    for (const b of live(s)) {
+      b.rate = (b.shed || 0) * .016 * illness(s) * s.lv.iso; if (!b.rate) continue;
+      s.dtr += b.rate; leave(s, b.id, b.rate * dt); b.out = (b.out || 0) + b.rate * dt;
+      if (b.out > .4) { const n = M.NICHE[b.id]; s.ev.push({ k: 'shed', id: b.id, way: n.way, x: n.x, y: n.y, q: b.out }); b.out = 0; }
+    }
+    const c = s.carrier;
+    if (!c) {
+      if (s.t < s.carAt) return;
+      const l = live(s).filter(b => M.NICHE[b.id].shed >= .25 && b.n > 16 && !b.low && !s.intents.some(i => i.target === b.id));
+      if (!l.length) { s.carAt = s.t + 4; return; }
+      let r = rand(s) * l.reduce((a, b) => a + M.NICHE[b.id].shed, 0), i = 0; while (i < l.length - 1 && (r -= M.NICHE[l[i].id].shed) > 0) i++;
+      const n = M.NICHE[l[i].id]; s.carrier = { id: n.id, way: n.way, t: 0, life: 21, fill: 0 };
+      s.ev.push({ k: 'carrier', id: n.id, way: n.way, x: n.x, y: n.y });
+      if (!s.saidW) s.saidW = {}; if (!s.saidW[n.way]) { s.saidW[n.way] = 1; say(s, 'spread', `${M.WAYS[n.way].carrier} at the ${n.name.toLowerCase()}: a way out.`, M.WAYS[n.way].bio); }
+      return;
+    }
+    const n = M.NICHE[c.id], b = s.bases[c.id]; c.t += dt;
+    if (!b || b.n <= 0 || c.t > c.life) { s.carrier = null; s.carAt = s.t + 15 / s.lv.iso; s.stat.missed++; s.ev.push({ k: 'missed', id: c.id, way: c.way, x: n.x, y: n.y }); return; }
+    if (!down && w.n > 10 && c.t > 1.2 && hyp(n.x - w.x, n.y - w.y) < 250) c.fill += dt / 2.2; else c.fill = Math.max(0, c.fill - dt / 3);
+    if (c.fill >= 1) {
+      const go = Math.min(12, w.n - 6), q = (1.2 + 2.9 * s.sick) * Math.min(1, .45 + b.n / 100) * s.lv.iso; w.n -= go; s.dna += 1; s.stat.rides++;
+      leave(s, c.id, q); s.carrier = null; s.carAt = s.t + 23 / s.lv.iso;
+      s.ev.push({ k: 'board', id: c.id, way: c.way, x: n.x, y: n.y, q, n: Math.round(go) });
+    }
   }
 
   function repair(s, dt, down) {
@@ -573,5 +603,5 @@
   function save(s) { const o = Object.assign({}, s, { ev: [] }); for (const k of ['dmg', 'gran', 'scar', 'hot']) o[k] = Array.from(s[k], x => Math.round(x * 100) / 100); return o; }
   function load(o) { for (const k of ['dmg', 'gran', 'scar', 'hot']) o[k] = Float32Array.from(o[k]); o.ev = []; return o; }
 
-  G.RogueFlora = { DAY, STAY, NMAX, CELL, GW, GH, COST, STAGE, newGame, tick, useSkill, skills, takeOver, toggleLow, pick, reroll, cards, answers, live, noise, stageOf, freeSite, nearBase, route, day, has, efficacy, resembles, save, load, names, rand };
+  G.RogueFlora = { DAY, STAY, NMAX, CELL, GW, GH, COST, STAGE, newGame, tick, useSkill, skills, takeOver, toggleLow, pick, reroll, cards, answers, live, noise, stageOf, freeSite, nearBase, route, illness, day, has, efficacy, resembles, save, load, names, rand };
 })(typeof window !== 'undefined' ? window : globalThis);

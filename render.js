@@ -10,7 +10,7 @@
   const BFS = `#version 300 es
   precision highp float;
   uniform vec2 uRes, uCam, uSw; uniform float uZ, uT, uReach, uDrug, uExpo, uSick;
-  uniform vec4 uB[6];
+  uniform vec4 uB[6]; uniform vec4 uMv[4]; uniform vec4 uAm; uniform float uBeat, uBreath;
   uniform sampler2D uMap, uHue, uField; out vec4 o;
   const vec2 WORLD = vec2(${M.W}., ${M.H}.);
   float h1(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -27,11 +27,17 @@
     e = max(-log(ac)/20., 0.);
     c = p + mr; id = h1(n + mg + 3.1);
   }
+  float thump(float f){ f = fract(f); return exp(-pow((f-.14)/.065,2.)) + .5*exp(-pow((f-.36)/.075,2.)); }   // lub, dub
   void main(){
     vec2 px = gl_FragCoord.xy - .5*uRes; px.y = -px.y;
     vec2 p = uCam + px / uZ;
+    // organs move: the heart beats, the lungs fill, the gut squeezes its contents along
+    for(int i=0;i<4;i++){ vec2 r = (p-uMv[i].xy)/uMv[i].zw; float l = length(r); if(l > 1.25) continue; float w = smoothstep(1.25,.45,l) * uAm[i];
+      if(i==0) p -= (p-uMv[i].xy) * w * (thump(uBeat - l*.10) - .25);
+      else if(i<3) p -= (p-uMv[i].xy) * w * sin(uBreath);
+      else p += vec2(cos(p.y*.012 - uT*1.1), sin(p.x*.010 - uT*1.4)) * w; }
     vec4 m = texture(uMap, p / WORLD); vec4 hu = texture(uHue, p / WORLD);
-    float bd = m.x, vd = m.y, oe = m.z; vec2 texel = 1.3 * vec2(${TX}.) / WORLD;
+    float pulse = thump(uBeat - m.w*.00032); float bd = m.x, vd = m.y - 5.*pulse*step(.001,uAm.x), oe = m.z; vec2 texel = 1.3 * vec2(${TX}.) / WORLD;
     vec2 pj = p + (vec2(vn(p*.021), vn(p*.021+40.))-.5)*70. + (h1(gl_FragCoord.xy)-.5)*22.; int look = int(texelFetch(uHue, ivec2(clamp(pj, vec2(0.), WORLD-1.)/${TX}.), 0).a + .5);
     float org = smoothstep(-10., 26., oe); if(oe < 4.) look = 0;
     vec3 hue = mix(vec3(.60,.42,.78), hu.rgb / max(hu.r, max(hu.g, max(hu.b, .3))), org);
@@ -80,7 +86,7 @@
     if(look==12){ hgt = hgt*.8 + .25*sin(p.y*.05+fbm(p*.01)*4.); }
 
     // --- destroyed: a torn membrane round a crater, embers still cooling ---
-    float rag = vn(q*9. + id*7.), ring = smoothstep(.16, .05, abs(e - .07)) * smoothstep(.35, .62, rag);
+    float rag = vn(mat2(.8,-.6,.6,.8)*q*7. + id*7. + 2.*vn(q*3.+id))*.6 + vn(mat2(.5,.87,-.87,.5)*q*15. + id*3.)*.4, ring = smoothstep(.16, .05, abs(e - .07)) * smoothstep(.35, .62, rag);
     float crater = burst * (1. - healing);
     hgt = mix(hgt, ring*.8 + rag*.18 - .35, crater);
     // --- being rebuilt: fibrin first, then collagen ---
@@ -95,7 +101,10 @@
     vec3 L = normalize(vec3(-.55, -.72, .62)); float dif = max(dot(N, L), 0.), spec = pow(max(dot(N, normalize(L + vec3(0,0,1))), 0.), 42.);
     float rim = pow(1. - N.z, 1.6);
     float cloud = .55 + .75*fbm(p*.0016 + 4.);
-    base = pow(base, vec3(1.25)); vec3 col = base * (.07 + .56*dif*lum) * cloud + base*rim*.26*lum + vec3(1.)*spec*.16;
+    base = pow(base, vec3(1.25)); vec3 col = base * (.07 + .56*dif*lum) * cloud + base*rim*.26*lum + vec3(1.)*spec*.20;
+    float fill = max(dot(N, normalize(vec3(.62,.60,.30))), 0.); col += (base*.5 + vec3(.05,.09,.16)) * fill * fill * .16;
+    float sheen = pow(max(dot(N, normalize(vec3(-.30,-.42,.95))), 0.), 12.) * smoothstep(.42,.72, fbm(p*.0075 + vec2(uT*.018,-uT*.012))); col += (base*.35 + vec3(.20,.24,.30)) * sheen * .20;
+    col *= .62 + .38*smoothstep(.0,.20, e);
     col += base * nuc * (.10 + .20*dif) * (1.-burst) * vec3(.75,.8,1.3);
     col *= 1. - wall*.55;
     // infection inside the cell: bacteria filling it up
@@ -122,7 +131,7 @@
       vec3 VN = normalize(vec3(vn2 * (1. - dep), .35 + dep));
       float vdif = max(dot(-VN*vec3(1,1,-1), L), 0.);
       float st = vn(vec2(dot(p,tn)*.010 - uT*1.7, dot(p,vn2)*.055)) * .6 + vn(vec2(dot(p,tn)*.022 - uT*3.1, dot(p,vn2)*.12 + 5.)) * .4;
-      vec3 lum2 = vec3(.50,.045,.085)*(.20 + .75*vdif) * (.55+.9*st) + vec3(1.,.22,.25)*pow(1.-dep, 3.)*.16;
+      vec3 lum2 = vec3(.50,.045,.085)*(.20 + .75*vdif) * (.55+.9*st) * (1. + .45*pulse) + vec3(1.,.22,.25)*pow(1.-dep, 3.)*.16;
       col = mix(col, lum2, smoothstep(2., -5., vd));
       float wl = smoothstep(24., 15., vd) * smoothstep(-7., 1., vd); float wq = sin(dot(p,tn)*.13 + sin(vd*.4)*.6);
       vec3 WN = normalize(vec3(vn2*(vd-9.)/9., .7)); float wdif = max(dot(WN, L), 0.);
@@ -142,7 +151,7 @@
     col = mix(col, outc, smoothstep(-2., 4., bd));
     // --- mood ---
     col = mix(col, col*vec3(1.22,.86,.82), uSick*.5);
-    vec2 v = px / uRes; col *= 1. - dot(v,v)*.95; col = col / (1. + col*.28); col = pow(max(col, 0.), vec3(.80));
+    vec2 v = px / uRes; col *= 1. - dot(v,v)*.95; col = max(col, 0.) * .70; col = (col*(2.2*col+.16)) / (col*(1.75*col+.85)+.13); col = pow(col, vec3(.90)); float lm = dot(col, vec3(.3,.6,.1)); col = mix(vec3(lm), col, 1.10) + vec3(-.004,.0,.012)*(1.-lm);
     col += (h1(gl_FragCoord.xy + fract(uT)) - .5) * .012;
     o = vec4(col, 1.);
   }`;
@@ -213,6 +222,23 @@
     } else if(k==14){ float th = atan(v.y,v.x); float g = smoothstep(.14,.0,abs(r-.86)); float w = smoothstep(.09,.0,abs(vn(vec2(th*9.,r*18.)+sd)-.5)) + smoothstep(.09,.0,abs(vn(vec2(th*13.+5.,r*11.)+sd)-.5)); c = vec4(K.rgb*g*(.25+w), g*(.3+.4*w));
     } else if(k==15){ float g = smoothstep(1.,.55,r); c = vec4(K.rgb*g*(.7+.5*smoothstep(.5,.95,r)), g*.28);
     } else if(k==16){ float x = v.x*.5+.5; float y = v.y - .55*sin(x*13.-uT*17.+sd*20.)*(.25+x)*.8; float f = fwidth(v.y); float g = smoothstep(.10+f,.10-f,abs(y))*(1.-x*.75); c = vec4(K.rgb*g, g*.6); }
+    else if(k==17){                                          // a gloved hand, fingers towards -y
+      vec2 p = v; float d = 9.; const float K2 = .055;
+      #define SM(b) { float h = clamp(.5 + .5*(b-d)/K2, 0., 1.); d = mix(b, d, h) - K2*h*(1.-h); }
+      #define CP(A1,B1,R1) { vec2 pa = p-(A1), ba = (B1)-(A1); float hh = clamp(dot(pa,ba)/dot(ba,ba),0.,1.); float q = length(pa-ba*hh) - mix(R1, (R1)*.80, hh); SM(q) }
+      vec2 pb = abs(p-vec2(.0,.30)) - vec2(.24,.20); d = length(max(pb,0.)) + min(max(pb.x,pb.y),0.) - .12;
+      float w = .04*sin(uT*1.3); 
+      CP(vec2(-.27,.12), vec2(-.42,-.44-w), .092) CP(vec2(-.09,.06), vec2(-.14,-.72+w), .098) CP(vec2(.10,.06), vec2(.14,-.76-w), .098) CP(vec2(.27,.12), vec2(.40,-.56+w), .092) CP(vec2(.28,.42), vec2(.66,.02), .105) CP(vec2(0.,.55), vec2(0.,1.05), .25)
+      float f = fwidth(d), in1 = smoothstep(f,-f,d); float t = clamp(-d/.11,0.,1.); float z = sqrt(1.-(1.-t)*(1.-t)); vec2 g = vec2(dFdx(d), dFdy(d)) / max(f,1e-5); 
+      vec2 gl2 = normalize(g + 1e-5); float cr = vn(mat2(.8,-.6,.6,.8)*v*11.+sd*7.) - .5;
+      vec3 N = normalize(vec3(gl2*vec2(1.,-1.)*(1.-z), z + .15) + vec3(cr*.22, cr*.16, 0.)); vec3 L = normalize(vec3(-.52,-.66,.60)); float df = max(dot(N,L),0.), sp = pow(max(dot(N,normalize(L+vec3(0,0,1))),0.), 26.);
+      vec3 b2 = K.rgb*(.16 + .85*df)*(.86+.28*vn(v*6.)) + vec3(.7,.85,1.)*sp*.45 + K.rgb*pow(1.-z,2.)*.35; b2 *= smoothstep(1.02,.62,v.y);
+      c = vec4(b2, 1.) * in1 * smoothstep(1.02,.55,v.y);
+    } else if(k==18){                                          // a droplet, with passengers
+      float q = r, f = fwidth(q), in1 = smoothstep(1.,1.-f*1.5,q); vec3 N = vec3(v, sqrt(max(1.-q*q,0.))); vec3 L = lit(); float rm = pow(q,3.5), sp = pow(max(dot(N,normalize(L+vec3(0,0,1))),0.),50.), cau = pow(max(dot(N.xy,-L.xy),0.)*q,2.);
+      float g = 0.; for(int i=0;i<3;i++){ float fi = float(i)+sd*9.; g += smoothstep(.21,.14,length(v-vec2(cos(fi*2.1),sin(fi*2.1))*.42)); }
+      c = vec4(K.rgb*(.16+1.0*rm+.8*cau) + vec3(1.)*sp*.9 + vec3(.2,1.,.7)*min(g,1.)*.75*P, .16+.35*rm+.55*min(g,1.)*P)*in1;
+    } else if(k==19){ c = vec4(0.,0.,0., pow(max(1.-r,0.),1.4)); }
     o = c * a; if(k==4||k==7) o.a = c.a * a;
     if(o.a < .002 && dot(o.rgb,o.rgb) < 1e-6) discard;
   }`;
@@ -223,8 +249,34 @@
     const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error('Shader: ' + gl.getShaderInfoLog(x)); return x; };
     const prog = (v, f) => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, v)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, f)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error('Link: ' + gl.getProgramInfoLog(p)); const u = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n.replace('[0]', '')] = gl.getUniformLocation(p, n); } return { p, u }; };
     const bg = prog(BVS, BFS), sp = prog(SVS, SFS);
+    // the glow: everything is drawn to a picture first, its bright parts are blurred and added back
+    const PV = `#version 300 es
+    in vec2 q; out vec2 t; void main(){ t = q*.5+.5; gl_Position = vec4(q,0.,1.); }`;
+    const blur = prog(PV, `#version 300 es
+    precision highp float; in vec2 t; uniform sampler2D uS; uniform vec2 uD; uniform float uCut; out vec4 o;
+    vec3 g(vec2 p){ vec3 c = texture(uS,p).rgb; if(uCut > 0.){ float l = max(c.r,max(c.g,c.b)); c *= smoothstep(uCut, 1., l); } return c; }
+    void main(){ vec3 c = g(t)*.227; for(int i=1;i<5;i++){ float f = float(i), w = i==1?.1945:i==2?.1216:i==3?.0541:.0162; c += (g(t+uD*f)+g(t-uD*f))*w; } o = vec4(c,1.); }`);
+    const fin = prog(PV, `#version 300 es
+    precision highp float; in vec2 t; uniform sampler2D uS, uB1, uB2; uniform vec2 uPx; uniform float uHurt; out vec4 o;
+    float L(vec3 c){ return dot(c, vec3(.3,.59,.11)); }
+    void main(){
+      vec3 m = texture(uS,t).rgb, a = texture(uS,t+uPx*vec2(-1,-1)*.75).rgb, b = texture(uS,t+uPx*vec2(1,-1)*.75).rgb, c = texture(uS,t+uPx*vec2(-1,1)*.75).rgb, d = texture(uS,t+uPx*vec2(1,1)*.75).rgb;
+      float la=L(a), lb=L(b), lc=L(c), ld=L(d), lm=L(m), lo=min(lm,min(min(la,lb),min(lc,ld))), hi=max(lm,max(max(la,lb),max(lc,ld)));
+      vec3 col = m;
+      if(hi-lo > .055){ vec2 dir = vec2(-((la+lb)-(lc+ld)), (la+lc)-(lb+ld)); dir = clamp(dir/(min(abs(dir.x),abs(dir.y))+.06), -6., 6.)*uPx;   // smooth along edges
+        vec3 r1 = .5*(texture(uS,t+dir*(1./3.-.5)).rgb+texture(uS,t+dir*(2./3.-.5)).rgb), r2 = r1*.5+.25*(texture(uS,t-dir*.5).rgb+texture(uS,t+dir*.5).rgb); float l2=L(r2); col = (l2<lo||l2>hi)?r1:r2; }
+      vec3 g1 = texture(uB1,t).rgb, g2 = texture(uB2,t).rgb; vec3 gl = g1*.34 + g2*.46;
+      col = 1. - (1.-col)*(1.-min(gl,vec3(1.))*.85);
+      vec2 v = t-.5; col *= mix(vec3(1.), vec3(1.05,.55,.55), uHurt*smoothstep(.25,.72,length(v)));
+      o = vec4(col,1.); }`);
+    const mk = u => { const t = gl.createTexture(), f = gl.createFramebuffer(); gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return { t, f, u, w: 0, h: 0 }; };
+    const FB = [3, 4, 5, 6, 7].map(mk);
+    const fit = (b, w, h) => { if (b.w === w && b.h === h) return; b.w = w; b.h = h; gl.activeTexture(gl.TEXTURE0 + b.u); gl.bindTexture(gl.TEXTURE_2D, b.t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.bindFramebuffer(gl.FRAMEBUFFER, b.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, b.t, 0); };
+    const MV = ['heart', 'lungL', 'lungR', 'gut'].map(id => M.ORGANS.find(o => o.id === id));
     const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     const vb = gl.createVertexArray(); gl.bindVertexArray(vb); let l = gl.getAttribLocation(bg.p, 'q'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2, gl.FLOAT, false, 0, 0);
+    const vp = [blur, fin].map(P => { const a = gl.createVertexArray(); gl.bindVertexArray(a); const k = gl.getAttribLocation(P.p, 'q'); gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, 2, gl.FLOAT, false, 0, 0); return a; });
+    const pass = (src, dst, dx, dy, cut) => { gl.bindFramebuffer(gl.FRAMEBUFFER, dst.f); gl.viewport(0, 0, dst.w, dst.h); gl.uniform1i(blur.u.uS, src.u); gl.uniform2f(blur.u.uD, dx, dy); gl.uniform1f(blur.u.uCut, cut || 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
     const MAXI = 2600, ST = 13, data = new Float32Array(MAXI * ST), ib = gl.createBuffer();
     const vs = gl.createVertexArray(); gl.bindVertexArray(vs); l = gl.getAttribLocation(sp.p, 'q'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, ib); gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
@@ -246,15 +298,23 @@
       draw(s, V, T) {
         const w = cv.width, h = cv.height, near = C.live(s).map(b => { const o = M.NICHE[b.id]; return [o.x, o.y, Math.max(b.n, 14), hyp(o.x - V.x, o.y - V.y)]; }).sort((a, b) => a[3] - b[3]).slice(0, 6);
         if (T - fT > .1 || T < fT) { fT = T; for (let i = 0, k = 0; i < s.dmg.length; i++, k += 4) { fd[k] = s.dmg[i]; fd[k + 1] = s.gran[i]; fd[k + 2] = s.scar[i]; fd[k + 3] = s.hot[i]; } gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, ft); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, C.GW, C.GH, gl.RGBA, gl.FLOAT, fd); }
+        const w4 = Math.max(1, w >> 2), h4 = Math.max(1, h >> 2), wb = Math.max(1, w >> 4), hb = Math.max(1, h >> 4);
+        fit(FB[0], w, h); fit(FB[1], w4, h4); fit(FB[2], w4, h4); fit(FB[3], wb, hb); fit(FB[4], wb, hb); gl.bindFramebuffer(gl.FRAMEBUFFER, FB[0].f);
         gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.useProgram(bg.p); gl.bindVertexArray(vb); const u = bg.u;
         gl.uniform2f(u.uRes, w, h); gl.uniform2f(u.uCam, V.x, V.y); gl.uniform1f(u.uZ, V.z * w / V.w); gl.uniform1f(u.uT, T % 900); gl.uniform2f(u.uSw, s.sw.down > 0 ? -9999 : s.sw.x, s.sw.y);
         gl.uniform1f(u.uReach, s.front ? s.front.t * 1000 : -1); gl.uniform1f(u.uDrug, s.front ? Math.max(0, 1 - s.front.t / 11) : 0); gl.uniform1f(u.uSick, s.sick || 0);
         const B = new Float32Array(24); near.forEach((b, i) => { B[i * 4] = b[0]; B[i * 4 + 1] = b[1]; B[i * 4 + 2] = b[2]; }); gl.uniform4fv(u.uB, B);
+        gl.uniform4fv(u.uMv, MV.flatMap(o => [o.x, o.y, o.rx, o.ry])); const mo = V.still ? 0 : 1; gl.uniform4f(u.uAm, .055 * mo, .030 * mo, .030 * mo, 9 * mo); gl.uniform1f(u.uBeat, V.beat || 0); gl.uniform1f(u.uBreath, V.breath || 0);
         gl.uniform1i(u.uMap, 0); gl.uniform1i(u.uHue, 1); gl.uniform1i(u.uField, 2);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.useProgram(sp.p); gl.bindVertexArray(vs); gl.bindBuffer(gl.ARRAY_BUFFER, ib); gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, n * ST);
         gl.uniform2f(sp.u.uRes, w, h); gl.uniform2f(sp.u.uCam, V.x, V.y); gl.uniform1f(sp.u.uZ, V.z * w / V.w); gl.uniform1f(sp.u.uT, T % 900);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+        gl.disable(gl.BLEND); gl.useProgram(blur.p); gl.bindVertexArray(vp[0]);
+        pass(FB[0], FB[1], 1.5 / w4, 0, .64); pass(FB[1], FB[2], 0, 1.5 / h4); pass(FB[2], FB[3], 1.6 / wb, 0); pass(FB[3], FB[4], 0, 1.6 / hb);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.useProgram(fin.p); gl.bindVertexArray(vp[1]);
+        gl.uniform1i(fin.u.uS, 3); gl.uniform1i(fin.u.uB1, 5); gl.uniform1i(fin.u.uB2, 7); gl.uniform2f(fin.u.uPx, 1 / w, 1 / h); gl.uniform1f(fin.u.uHurt, Math.max(0, (s.sick || 0) - .5) * 1.4);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
     };
   }
@@ -263,7 +323,7 @@
   function makeFlat(cv) {
     const g = cv.getContext('2d'), list = [], css = (c, a) => `rgba(${c.map(v => Math.min(255, Math.round(v * 255))).join()},${a})`;
     return {
-      flat: true, begin() { list.length = 0; }, put(...a) { if (a[0] !== 4 && a[0] !== 15 && a[0] !== 10) list.push(a); },
+      flat: true, begin() { list.length = 0; }, put(...a) { if (a[0] !== 4 && a[0] !== 15 && a[0] !== 10 && a[0] !== 19) list.push(a); },
       draw(s, V) {
         const k = V.z * cv.width / V.w; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#05070f'; g.fillRect(0, 0, cv.width, cv.height);
         g.setTransform(k, 0, 0, k, cv.width / 2 - V.x * k, cv.height / 2 - V.y * k); g.lineCap = 'round';
@@ -271,7 +331,7 @@
         for (const o of M.ORGANS) { g.fillStyle = css(o.hue, .2); g.beginPath(); g.ellipse(o.x, o.y, o.rx, o.ry, 0, 0, 7); g.fill(); }
         for (const v of M.SEGS) { g.strokeStyle = '#5c0f22'; g.lineWidth = v.r * 2; g.beginPath(); g.moveTo(v.x1, v.y1); g.lineTo(v.x2, v.y2); g.stroke(); }
         for (let i = 0; i < s.dmg.length; i++) if (s.dmg[i] > .1) { g.fillStyle = s.gran[i] > .3 ? 'rgba(255,210,120,.25)' : `rgba(255,110,40,${s.dmg[i] * .35})`; g.fillRect((i % C.GW) * C.CELL, Math.floor(i / C.GW) * C.CELL, C.CELL, C.CELL); }
-        for (const a of list) { g.save(); g.translate(a[1], a[2]); g.rotate(a[5]); g.beginPath(); g.ellipse(0, 0, a[3], a[4], 0, 0, 7); if (a[0] === 7 || a[0] >= 12) { g.strokeStyle = css(a[6], a[7] * .7); g.lineWidth = 3; g.stroke(); } else { g.fillStyle = css(a[6], a[7]); g.fill(); } g.restore(); }
+        for (const a of list) { g.save(); g.translate(a[1], a[2]); g.rotate(a[5]); g.beginPath(); g.ellipse(0, 0, a[3], a[4], 0, 0, 7); if (a[0] === 17) { g.fillStyle = css(a[6], a[7]); g.fillRect(-a[3] * .4, -a[4] * .1, a[3] * .8, a[4] * .9); for (let i = 0; i < 4; i++) g.fillRect(a[3] * (-.4 + i * .21), -a[4] * .7, a[3] * .16, a[4] * .7); } else if (a[0] === 7 || a[0] >= 12) { g.strokeStyle = css(a[6], a[7] * .7); g.lineWidth = 3; g.stroke(); } else { g.fillStyle = css(a[6], a[7]); g.fill(); } g.restore(); }
       }
     };
   }
@@ -279,7 +339,11 @@
   // ---- cosmetic life: individual cells, debris, blood. None of it feeds back into the rules. ----
   const COL = { bug: [.20, .98, .70], neut: [1, .56, .18], mac: [.55, .62, 1], rbc: [.95, .16, .18], gold: [1, .82, .4], net: [.72, .92, 1], drug: [.72, .42, 1], bad: [1, .30, .30], blue: [.4, .72, 1] };
   function Life(rd, still) {
-    let cells = [], parts = [], orgId = '', T = 0;
+    let cells = [], parts = [], orgId = '', T = 0, beat = 0, breath = 0, flow = 0, way = null;
+    const OUT = {}; for (const n of M.NICHES) { const e = 60, gx = M.bodyD(n.x + e, n.y) - M.bodyD(n.x - e, n.y), gy = M.bodyD(n.x, n.y + e) - M.bodyD(n.x, n.y - e), l = hyp(gx, gy) || 1; OUT[n.id] = n.way === 'urine' || n.way === 'stool' ? [.12, 1] : n.way === 'cough' ? [0, -1] : [gx / l, gy / l]; }   // which way out lies
+    const FLUID = { hands: [.55, .85, 1], cough: [.62, .86, 1], urine: [1, .82, .30], stool: [.78, .62, .34] };
+    // droplets leaving the body: coughs fly at the lens, the rest run out
+    const drops = (e, n, v, sz) => { const o = OUT[e.id], c = FLUID[e.way]; for (let i = 0; i < (still ? Math.ceil(n / 3) : n); i++) { const a = Math.atan2(o[1], o[0]) + R(-.5, .5), q = R(.5, 1) * v; part(18, e.x + R(-40, 40), e.y + R(-40, 40), Math.cos(a) * q, Math.sin(a) * q, R(1.1, 2), sz * R(.6, 1.3), sz * R(.6, 1.3), c, .95, { p: 1, spin: R(-.6, .6), vz: e.way === 'cough' ? R(.35, 1) : .06, drag: .5, keep: 1 }); } };
     const part = (kind, x, y, vx, vy, life, w, h, c, a, o) => { if (parts.length < (still ? 90 : 480)) parts.push(Object.assign({ kind, x, y, vx, vy, t: 0, life, w, h, c, a: a === undefined ? 1 : a, rot: R(0, 6.3), spin: R(-2, 2), sd: Math.random(), grow: 0, p: 0 }, o)); };
     const ring = (x, y, r, c, life, a) => part(7, x, y, 0, 0, life || .5, r * .2, r * .2, c, a || .9, { grow: r * .8 / (life || .5), p: .09, spin: 0 });
     const spray = (x, y, n, v, c, sz, kind) => { for (let i = 0; i < (still ? n / 3 : n); i++) { const a = R(0, 6.3), q = R(.25, 1) * v; part(kind === undefined ? 9 : kind, x, y, Math.cos(a) * q, Math.sin(a) * q, R(.4, 1.1), R(.5, 1.2) * sz, R(.5, 1.2) * sz, c); } };
@@ -308,6 +372,10 @@
       else if (k === 'care') { for (let i = 0; i < 30; i++) part(4, e.x + R(-220, 220), e.y + R(-160, 160), R(260, 520), R(-30, 30), R(.5, 1), 24, 24, [.7, .9, 1], .7); ring(e.x, e.y, 260, [.8, .95, 1], .7); }
       else if (k === 'drain') { ring(e.x, e.y, 280, [1, 1, 1], .8); spray(e.x, e.y, 36, 340, COL.gold, 8); }
       else if (k === 'swarmdead') { spray(e.x, e.y, 40, 300, COL.bug, 7); ring(e.x, e.y, 220, COL.bad, .9); }
+      else if (k === 'shed') drops(e, e.way === 'cough' ? 5 : 4, 170, 15);
+      else if (k === 'carrier') { ring(e.x, e.y, 250, FLUID[e.way], .9); }
+      else if (k === 'board') { if (way) { way.end = 0; way.got = e.n; } drops(e, 16, 420, 24); ring(e.x, e.y, 320, COL.bug, .9); ring(e.x, e.y, 200, [1, 1, 1], .6); part(4, e.x, e.y, 0, 0, .7, 360, 360, FLUID[e.way], .8, { spin: 0 }); spray(e.x, e.y, 22, 330, COL.bug, 7, 0); }
+      else if (k === 'missed') { if (way) way.end = 0; }
       else if (k === 'emboli') { ring(e.x, e.y, 130, COL.rbc, .7); spray(e.x, e.y, 10, 120, COL.bug, 5, 0); }
     }
     function update(s, dt) {
@@ -334,17 +402,21 @@
         c.x += c.vx * dt; c.y += c.vy * dt; if (hyp(c.x - w.x, c.y - w.y) > 420) { c.x = w.x; c.y = w.y; }
         const wantR = cl ? c.rot + dt * .3 : sp > 40 ? head + Math.sin(T * 5 + c.sd * 20) * .25 : c.rot + Math.sin(T + c.sd * 9) * dt; let d = wantR - c.rot; d = Math.atan2(Math.sin(d), Math.cos(d)); c.rot += d * Math.min(1, dt * 7); c.pop = Math.max(0, c.pop - dt * 2.4);
       }
-      for (const p of parts) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 1 - dt * 2.6; p.vy *= 1 - dt * 2.6; p.w += p.grow * dt; p.h += p.grow * dt; p.rot += p.spin * dt; }
+      for (const p of parts) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; const dr = 1 - dt * (p.drag || 2.6); p.vx *= dr; p.vy *= dr; if (p.vz) p.z = (p.z || .03) + p.vz * dt; p.w += p.grow * dt; p.h += p.grow * dt; p.rot += p.spin * dt; }
       parts = parts.filter(p => p.t < p.life);
-      T += dt;
+      T += dt; const f = beat % 1, th = Math.exp(-(((f - .14) / .065) ** 2)) + .5 * Math.exp(-(((f - .36) / .075) ** 2));
+      beat += dt * (1.1 + 1.15 * (s.sick || 0)); breath += dt * (1.5 + 2 * (s.sick || 0)); flow += dt * 150 * (still ? 1 : .62 + 1.35 * th);   // a sick heart races
+      if (s.carrier && (!way || way.id !== s.carrier.id || way.end !== undefined)) way = { id: s.carrier.id, way: s.carrier.way, t: 0 };
+      if (way) { way.t += dt; if (way.end !== undefined) { way.end += dt; if (way.end > 1.5) way = null; } else if (!s.carrier) way = null; else if (way.way !== 'hands' && Math.random() < dt * 8) { const n = M.NICHE[way.id]; drops({ id: way.id, way: way.way, x: n.x, y: n.y }, 1, way.way === 'cough' ? 300 : 230, 21); } }
     }
     function scene(s, V, site) {
       const hw = V.w / V.z / 2 + 160, hh = V.h / V.z / 2 + 160, on = (x, y, m) => Math.abs(x - V.x) < hw + (m || 0) && Math.abs(y - V.y) < hh + (m || 0), w = s.sw, swim = s.org === 'ecoli' || s.org === 'paer';
-      rd.begin();
+      rd.begin(); V.beat = beat; V.breath = breath; V.still = still;
+      const shade = (x, y, r, a) => rd.put(19, x + r * .22, y + r * .30, r, r, 0, [0, 0, 0], a);   // everything standing on the tissue throws a shadow
       // blood cells, carried along each vessel
       for (const g of M.SEGS) {
         if (!on((g.x1 + g.x2) / 2, (g.y1 + g.y2) / 2, 60)) continue;
-        const gap = 1500 / g.r, off = T * 150, tx = (g.x2 - g.x1) / g.L, ty = (g.y2 - g.y1) / g.L;
+        const gap = 1500 / g.r, off = flow, tx = (g.x2 - g.x1) / g.L, ty = (g.y2 - g.y1) / g.L;
         for (let m = Math.ceil((g.d0 - off) / gap); m * gap + off < g.d0 + g.L; m++) { const u = m * gap + off - g.d0, h = Math.abs(Math.sin(m * 12.9898 + g.r) * 43758.5453) % 1, l = (h - .5) * 1.7 * (g.r - 15), wob = Math.sin(T * 2 + m) * 5; rd.put(3, g.x1 + tx * u - ty * (l + wob), g.y1 + ty * u + tx * (l + wob), 14, 14, h * 6.3 + T * (h - .5), COL.rbc, .5 + .5 * h, h, 0, (h - .5) * .05); }
       }
       for (const h of s.holes) if (on(h.x, h.y)) rd.put(14, h.x, h.y, 62, 62, 0, [1, .75, .4], Math.min(1, 1.3 - h.t / 22), .3);   // platelets and fibrin plugging the tear
@@ -352,12 +424,12 @@
       for (const n of s.nets) if (on(n.x, n.y)) rd.put(10, n.x, n.y, n.r * 1.45, n.r * 1.45, n.a, COL.net, Math.min(.9, n.t / 4), (n.a * 7) % 1);
       for (const t of s.trail) if (on(t.x, t.y)) for (let i = 0; i < t.n; i++) bug(s, t.x + Math.cos(t.a + i * 2.4) * 11 * Math.sqrt(i), t.y + Math.sin(t.a + i * 2.4) * 11 * Math.sqrt(i), t.a + i, .82, (t.a + i * .3) % 1, -.02, [.16, .74, .54]);
       for (const p of s.picks) if (on(p.x, p.y)) { const y = p.y + Math.sin(T * 1.6 + p.t) * 7, c = p.k === 'iron' ? [1, .52, .24] : COL.drug; rd.put(4, p.x, y, 62, 62, 0, c, .42); rd.put(8, p.x, y, p.k === 'iron' ? 15 : 27, p.k === 'iron' ? 15 : 27, 0, c, 1, 0, p.k === 'iron' ? 0 : 1, .03); }
-      for (const c of s.crew) if (on(c.x, c.y)) { const a = Math.min(1, c.t * 2, c.life * 2); if (c.k === 'p') rd.put(2, c.x, c.y, 25, 25, c.a, [.62, .8, 1], a, c.a / 7, c.eat ? 1 : 0); else rd.put(5, c.x, c.y, 58, 17, c.a + (c.work ? Math.sin(T * 3 + c.a) * .35 : 0), [1, .84, .56], a, c.a / 7); }
+      for (const c of s.crew) if (on(c.x, c.y)) { const a = Math.min(1, c.t * 2, c.life * 2); if (c.k === 'p') rd.put(2, c.x, c.y, 25, 25, c.a, [.62, .8, 1], a, c.a / 7, c.eat ? 1 : 0); else shade(c.x, c.y, 40, .4), rd.put(5, c.x, c.y, 58, 17, c.a + (c.work ? Math.sin(T * 3 + c.a) * .35 : 0), [1, .84, .56], a, c.a / 7); }
       // bases: a mound of cells, highest in the middle
       for (const b of C.live(s)) {
         const n = M.NICHE[b.id]; if (!on(n.x, n.y, 150)) continue;
         const k = Math.min(96, Math.round(b.n * .95)), rr = 9.4 * Math.sqrt(k) + 14, dim = b.low ? .5 : 1, tint = [COL.bug[0] * dim, COL.bug[1] * dim, COL.bug[2] * dim + (b.low ? .1 : 0)], rod = shape(s) === 'rod';
-        rd.put(4, n.x, n.y, rr * 2.4, rr * 2.4, 0, COL.bug, .20 * dim + (s.surge > 0 ? .3 : 0));
+        shade(n.x, n.y, rr * 1.75, .85); rd.put(4, n.x, n.y, rr * 2.4, rr * 2.4, 0, COL.bug, .20 * dim + (s.surge > 0 ? .3 : 0));
         for (let i = k - 1; i >= 0; i--) { const h = Math.abs(Math.sin(i * 78.233 + n.x) * 43758.5) % 1, a = i * 2.39996 + n.y, q = 9.4 * Math.sqrt(i) * (.86 + h * .3), top = 1 - i / k, br = 1 + .03 * Math.sin(T * 1.8 + i); bug(s, n.x + Math.cos(a) * q * br, n.y + Math.sin(a) * q * br, rod ? h * 6.3 + Math.sin(T * .6 + i) * .2 : h * 6, .86 + top * .34, h, top * .07, [tint[0] * (.55 + .5 * top) + top * .12, tint[1] * (.55 + .5 * top), tint[2] * (.55 + .5 * top)]); }
         if (b.sh > 1) rd.put(12, n.x, n.y, rr * 1.36, rr * 1.36, 0, [.42, .86, 1], .35 + .65 * b.sh / Math.max(1, b.shMax), n.x % 1, 0, .05);
         if (b.wall > 0) rd.put(14, n.x, n.y, rr * 1.6, rr * 1.6, T * .05, COL.gold, .5 + .08 * b.wall, .5);
@@ -365,19 +437,30 @@
       // the swarm
       if (w.down <= 0) {
         const hid = w.sign > 0 && (s.org === 'saureus' || s.org === 'sepi'), rr = 26 + 7 * Math.sqrt(w.n);
-        rd.put(4, w.x, w.y, rr * 3, rr * 3, 0, COL.bug, hid ? .08 : .20);
+        shade(w.x, w.y, rr * 1.55, .62); rd.put(4, w.x, w.y, rr * 3, rr * 3, 0, COL.bug, hid ? .08 : .20);
         if (swim) for (const c of cells) { const L = s.org === 'paer' ? 26 : 20, d = DIM[s.org][0] + L * .8; rd.put(16, c.x - Math.cos(c.rot) * d, c.y - Math.sin(c.rot) * d, L, 7, c.rot + Math.PI, [.5, 1, .85], .55, c.sd); }
         const tint = hid ? [.3, .55, .62] : COL.bug;
         for (const c of cells) bug(s, c.x, c.y, c.rot, 1 + c.pop * .45, c.sd, ((c.sd * 13) % 1) * .04, [tint[0] + c.pop * .5, tint[1], tint[2] + c.pop * .3]);
         if (hid) rd.put(s.org === 'saureus' ? 2 : 12, w.x, w.y, rr * 1.5, rr * 1.5, T * .2, s.org === 'saureus' ? COL.neut : [.42, .86, 1], .45, .2);
         if (w.expo > .55) for (let i = 0; i < 5; i++) { const a = i * 1.257 + T * .5; if (s.ab > .3) rd.put(6, w.x + Math.cos(a) * (rr + 8), w.y + Math.sin(a) * (rr + 8), 10, 11, a + 1.57, COL.gold, w.expo); }
       }
-      for (const c of s.cells) { if (!on(c.x, c.y) || c.t < 0) continue; const sz = c.k === 'm' ? 44 : 31, a = Math.atan2(c.vy, c.vx), st = c.stun > 0; rd.put(4, c.x, c.y, sz * 2.1, sz * 2.1, 0, c.mad ? COL.bad : c.k === 'm' ? COL.mac : COL.neut, .20); rd.put(c.k === 'm' ? 2 : 1, c.x, c.y, sz, sz, a, st ? [.5, .5, .55] : c.mad ? [1, .35, .3] : c.k === 'm' ? COL.mac : COL.neut, 1, (c.id % 97) / 97, c.ate ? 1 : .3, .02); }
-      for (const p of parts) { const k = 1 - p.t / p.life; rd.put(p.kind, p.x, p.y, p.w * (p.grow ? 1 : .4 + .6 * k), p.h * (p.grow ? 1 : .4 + .6 * k), p.rot, p.c, p.a * k, p.sd, p.p, .03); }
+      for (const c of s.cells) { if (!on(c.x, c.y) || c.t < 0) continue; const sz = c.k === 'm' ? 44 : 31, a = Math.atan2(c.vy, c.vx), st = c.stun > 0; shade(c.x, c.y, sz * 1.6, .75); rd.put(4, c.x, c.y, sz * 2.1, sz * 2.1, 0, c.mad ? COL.bad : c.k === 'm' ? COL.mac : COL.neut, .20); rd.put(c.k === 'm' ? 2 : 1, c.x, c.y, sz, sz, a, st ? [.5, .5, .55] : c.mad ? [1, .35, .3] : c.k === 'm' ? COL.mac : COL.neut, 1, (c.id % 97) / 97, c.ate ? 1 : .3, .02); }
+      for (const p of parts) { const k = 1 - p.t / p.life; rd.put(p.kind, p.x, p.y, p.w * (p.grow ? 1 : .4 + .6 * k), p.h * (p.grow ? 1 : .4 + .6 * k), p.rot, p.c, p.a * (p.keep ? Math.min(1, k * 3) : k), p.sd, p.p, p.z || .03); }
+      if (way) carrier(s, w);
       // out-of-focus things drifting past the lens
       for (let i = 0; i < 9; i++) { const z = .5 + (i % 3) * .35, sx = 1500, sy = 1150, h = (i * .618) % 1, x = ((i * 419 + T * (9 + i) - V.x * z) % sx + sx) % sx - sx / 2, y = ((i * 733 - T * 6 - V.y * z) % sy + sy) % sy - sy / 2; rd.put(15, V.x + x, V.y + y, 60 + h * 90, 54 + h * 70, h * 6, i % 3 ? [.55, .22, .36] : [.2, .42, .5], .20); }
     }
-    return { event, update, scene, burstAll: s => { for (const c of cells) spray(c.x, c.y, 6, 180, COL.bug, 6); }, get cells() { return cells; } };
+    // the way out, while it is there
+    function carrier(s, w) {
+      const n = M.NICHE[way.id], o = OUT[way.id], c = FLUID[way.way], out = way.end === undefined ? 0 : way.end / 1.5, near = hyp(w.x - n.x, w.y - n.y) < 250, f = s.carrier ? s.carrier.fill : 0;
+      if (!out) { const p = .5 + .5 * Math.sin(T * 4); rd.put(7, n.x, n.y, 250, 250, 0, near ? COL.bug : c, .35 + .3 * p, 0, .035); rd.put(13, n.x, n.y, 150, 150, 0, near ? COL.bug : c, .9, 0, f, .02); rd.put(4, n.x, n.y, 330, 330, 0, c, .16 + .10 * p); }
+      if (way.way === 'hands') {                             // a gloved hand comes down, rests, and leaves with whatever is on it
+        const a = 1 - Math.pow(1 - Math.min(1, way.t / 1.3), 3), e = out * out * 900, d = 165 + (1 - a) * 620 + e + Math.sin(T * 1.1) * 7, x = n.x + o[0] * d, y = n.y + o[1] * d, rot = Math.atan2(o[1], o[0]) - Math.PI / 2;
+        rd.put(19, x + 46, y + 62, 300, 300, 0, [0, 0, 0], .75 * a); rd.put(17, x, y, 255, 255, rot, [.16, .36, .95], Math.min(1, a * 1.5) * (1 - out * out), .3, 0, .10);
+        const g = way.got || Math.round(f * 12); for (let i = 0; i < g; i++) { const h = Math.abs(Math.sin(i * 41.3) * 9713) % 1, u = -95 + (i % 4) * 58 + h * 18, v = -172 + h * 70 + (i % 4 === 0 || i % 4 === 3 ? 40 : 0); bug(s, x + u * Math.cos(rot) - v * Math.sin(rot), y + u * Math.sin(rot) + v * Math.cos(rot), h * 6, 1.15, h, .12); }
+      }
+    }
+    return { event, update, scene, get beat() { return beat; }, burstAll: s => { for (const c of cells) spray(c.x, c.y, 6, 180, COL.bug, 6); }, get cells() { return cells; } };
   }
   G.RogueRender = { make, makeFlat, Life, COL };
 })(window);

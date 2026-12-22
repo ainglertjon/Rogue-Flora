@@ -23,8 +23,10 @@ function play(sc, org, seed, style, trace, stop) {
       think = style === 'good' ? .5 : style === 'fair' ? 2 : 1.5; inp.plant = false;
       const site = C.freeSite(s);
       const want = style === 'sitter' ? 1 : style === 'good' ? (s.health < 45 ? 3 : 6) : 5;
-      const home = C.nearBase(s);
-      if (site && nb.length < want && w.n > 16 && (style !== 'sitter' || site.id === M.SCENARIOS[M.LEVELS[sc].scen].start)) { inp.plant = true; s.auto = [[site.x, site.y]]; goal = null; }
+      const home = C.nearBase(s), car = s.carrier, cn = car && M.NICHE[car.id];
+      if (car && car.seen === undefined) car.seen = style === 'good' ? 1 : style === 'fair' ? r() < .55 : 0;
+      if (car && car.seen && w.n > 14 && car.life - car.t > 3) { if (hyp(cn.x - w.x, cn.y - w.y) > 200 && !(goal === cn && s.auto)) { goal = cn; s.auto = C.route(w.x, w.y, cn.x, cn.y); } }
+      else       if (site && nb.length < want && w.n > 16 && (style !== 'sitter' || site.id === M.SCENARIOS[M.LEVELS[sc].scen].start)) { inp.plant = true; s.auto = [[site.x, site.y]]; goal = null; }
       else if (home && w.n < 40) { s.auto = null; goal = null; }
       else if (nb.length < want && style !== 'sitter' && (!s.auto || !goal)) {
         const free = M.NICHES.filter(n => !(s.bases[n.id] && (s.bases[n.id].n > 0 || s.bases[n.id].ban > 0)));
@@ -52,9 +54,9 @@ if (require.main === module) {
   for (const st of styles) {
     const tot = {}; let T = 0, k = 0;
     for (const [sc, o] of PAIRS) {
-      const r = {}; let t = 0, d = 0, f = 0, l = 0, b = 0;
-      for (let i = 1; i <= N; i++) { const g = play(sc, o, i * 7919, st); r[g.how] = (r[g.how] || 0) + 1; tot[g.how] = (tot[g.how] || 0) + 1; t += g.t; d += g.drafts.length; f += g.s.stat.founded; l += g.s.stat.lost; b += g.s.stat.best; T += g.t; k++; }
-      console.log(st.padEnd(7), ((sc + 1) + ' ' + M.LEVELS[sc].scen + '/' + o).padEnd(20), JSON.stringify(r).padEnd(44), (t / N / 60).toFixed(1) + ' min', 'drafts', (d / N).toFixed(1), 'founded', (f / N).toFixed(1), 'lost', (l / N).toFixed(1), 'best', (b / N).toFixed(1));
+      const r = {}; let t = 0, d = 0, f = 0, l = 0, b = 0, rd = 0;
+      for (let i = 1; i <= N; i++) { const g = play(sc, o, i * 7919, st); r[g.how] = (r[g.how] || 0) + 1; tot[g.how] = (tot[g.how] || 0) + 1; t += g.t; d += g.drafts.length; f += g.s.stat.founded; l += g.s.stat.lost; b += g.s.stat.best; rd += g.s.stat.rides; T += g.t; k++; }
+      console.log(st.padEnd(7), ((sc + 1) + ' ' + M.LEVELS[sc].scen + '/' + o).padEnd(20), JSON.stringify(r).padEnd(44), (t / N / 60).toFixed(1) + ' min', 'drafts', (d / N).toFixed(1), 'founded', (f / N).toFixed(1), 'lost', (l / N).toFixed(1), 'best', (b / N).toFixed(1), 'rides', (rd / N).toFixed(1));
     }
     console.log(st, JSON.stringify(tot), (T / k / 60).toFixed(1) + ' min\n');
   }

@@ -62,25 +62,25 @@
   //   shed      reaches the next host   surface  outside the body proper: no squads, but nursing care
   //   blood     how well supplied it is: immune cells and drugs arrive through it
   const N = [
-    { id: 'wound', name: 'Surgical wound', org: 'skinL', x: 1570, y: 5470, cap: 100, grow: 1, harm: .25, shed: 1, blood: .7, surface: 1, care: 'DRESSING CHANGE',
+    { id: 'wound', way: 'hands', name: 'Surgical wound', org: 'skinL', x: 1570, y: 5470, cap: 100, grow: 1, harm: .25, shed: 1, blood: .7, surface: 1, care: 'DRESSING CHANGE',
       dx: 'Surgical site infection', perk: 'Spreads by pus and hands', bio: 'Most surgical-site infections come from the patient’s own skin flora, carried in at the time of the operation.' },
-    { id: 'bladder', name: 'Bladder wall', org: 'bladder', x: 2600, y: 4960, cap: 100, grow: 1.05, harm: .25, shed: 1, blood: .6, surface: 1, care: 'CATHETER CHANGE',
+    { id: 'bladder', way: 'urine', name: 'Bladder wall', org: 'bladder', x: 2600, y: 4960, cap: 100, grow: 1.05, harm: .25, shed: 1, blood: .6, surface: 1, care: 'CATHETER CHANGE',
       dx: 'Catheter-associated infection', perk: 'Spreads in the urine', bio: 'A catheter defeats the bladder’s main defence, which is simply flushing.' },
-    { id: 'nose', name: 'Nasopharynx', org: 'nose', x: 2560, y: 1180, cap: 100, grow: .95, harm: .15, shed: 1, blood: .5, surface: 1, care: 'NASAL DECOLONISATION',
+    { id: 'nose', way: 'cough', name: 'Nasopharynx', org: 'nose', x: 2560, y: 1180, cap: 100, grow: .95, harm: .15, shed: 1, blood: .5, surface: 1, care: 'NASAL DECOLONISATION',
       dx: 'Nasal carriage', perk: 'Spreads by coughs and hands', bio: 'Carriage in the nose is where most staphylococcal and pneumococcal infections start, and where they spread from.' },
-    { id: 'throat', name: 'Above the airway cuff', org: 'nose', x: 2660, y: 1330, cap: 100, grow: 1, harm: .3, shed: 1, blood: .5, surface: 1, care: 'AIRWAY SUCTION',
+    { id: 'throat', way: 'hands', name: 'Above the airway cuff', org: 'nose', x: 2660, y: 1330, cap: 100, grow: 1, harm: .3, shed: 1, blood: .5, surface: 1, care: 'AIRWAY SUCTION',
       dx: 'Tracheobronchitis', perk: 'Spreads on tubing and gloves', bio: 'Secretions pool above the inflated cuff of a breathing tube, where no cough can shift them.' },
-    { id: 'ear', name: 'Middle ear', org: 'brain', x: 2100, y: 980, cap: 65, grow: .9, harm: .3, shed: .5, blood: .35,
+    { id: 'ear', way: 'hands', name: 'Middle ear', org: 'brain', x: 2100, y: 980, cap: 65, grow: .9, harm: .3, shed: .5, blood: .35,
       dx: 'Otitis media', perk: 'Quiet, and leaks to the outside', bio: 'The middle ear is a closed box reached up the eustachian tube. Pressure builds, the drum perforates, and the infection vents to the outside.' },
     { id: 'mening', name: 'Meninges', org: 'brain', x: 2820, y: 470, cap: 90, grow: 1.35, harm: 2.4, shed: 0, blood: .3,
       dx: 'Bacterial meningitis', perk: 'Almost undefended. Kills quickly', bio: 'Cerebrospinal fluid has almost no complement and no resident phagocytes, so bacteria grow unopposed. Most of the damage is the inflammation that follows.' },
-    { id: 'lungLu', name: 'Right upper lobe', org: 'lungL', x: 1880, y: 2010, cap: 100, grow: 1.1, harm: .9, shed: .9, blood: 1,
+    { id: 'lungLu', way: 'cough', name: 'Right upper lobe', org: 'lungL', x: 1880, y: 2010, cap: 100, grow: 1.1, harm: .9, shed: .9, blood: 1,
       dx: 'Lobar pneumonia', perk: 'Coughed out: spreads well', bio: 'A lung base sheds with every cough. It also fills air sacs with pus, and each one is lost to breathing.' },
-    { id: 'lungLb', name: 'Right lung base', org: 'lungL', x: 1900, y: 2830, cap: 115, grow: 1.2, harm: 1.1, shed: .7, blood: 1,
+    { id: 'lungLb', way: 'cough', name: 'Right lung base', org: 'lungL', x: 1900, y: 2830, cap: 115, grow: 1.2, harm: 1.1, shed: .7, blood: 1,
       dx: 'Aspiration pneumonia', perk: 'Large, and coughed out', bio: 'Gravity sends most of the lung’s blood to the bases, and most of what is breathed in by accident as well.' },
-    { id: 'lungRu', name: 'Left upper lobe', org: 'lungR', x: 3330, y: 2010, cap: 100, grow: 1.1, harm: .9, shed: .9, blood: 1,
+    { id: 'lungRu', way: 'cough', name: 'Left upper lobe', org: 'lungR', x: 3330, y: 2010, cap: 100, grow: 1.1, harm: .9, shed: .9, blood: 1,
       dx: 'Lobar pneumonia', perk: 'Coughed out: spreads well', bio: 'The whole cardiac output passes through the lungs, so they catch more circulating bacteria than any other organ.' },
-    { id: 'lungRb', name: 'Left lung base', org: 'lungR', x: 3340, y: 2840, cap: 115, grow: 1.2, harm: 1.1, shed: .7, blood: 1,
+    { id: 'lungRb', way: 'cough', name: 'Left lung base', org: 'lungR', x: 3340, y: 2840, cap: 115, grow: 1.2, harm: 1.1, shed: .7, blood: 1,
       dx: 'Pneumonia with effusion', perk: 'Large, and coughed out', bio: 'Pus in the space around the lung is an empyema. Drugs reach it poorly and it needs a drain.' },
     { id: 'valve', name: 'Heart valve', org: 'heart', x: 2820, y: 2560, cap: 60, grow: .8, harm: 1.25, shed: 0, blood: .12,
       dx: 'Infective endocarditis', perk: 'Every 20 s, sends cells to refill your swarm or a weak base', emboli: 1, bio: 'A valve has no blood supply of its own, so no neutrophil can be delivered into the vegetation on it. Every heartbeat throws infected fragments downstream.' },
@@ -90,11 +90,11 @@
       dx: 'Splenic abscess', perk: 'Antibody builds half as fast', spleen: 1, bio: 'The spleen filters blood and is where much of the early antibody response is made. People without one are at lifelong risk from encapsulated bacteria.' },
     { id: 'spine', name: 'Vertebra', org: 'spine', x: 2830, y: 3700, cap: 85, grow: .75, harm: .5, shed: 0, blood: .2,
       dx: 'Vertebral osteomyelitis', perk: 'Safe house: few defences get in', bio: 'Vertebrae have sluggish end-arterial flow, so circulating cocci settle there. Bone is walled off from phagocytes and most drugs, which is why treatment takes six weeks.' },
-    { id: 'kidL', name: 'Right kidney', org: 'kidL', x: 1770, y: 4130, cap: 100, grow: 1.1, harm: 1, shed: .55, blood: .85,
+    { id: 'kidL', way: 'urine', name: 'Right kidney', org: 'kidL', x: 1770, y: 4130, cap: 100, grow: 1.1, harm: 1, shed: .55, blood: .85,
       dx: 'Pyelonephritis', perk: 'Spreads in the urine', bio: 'Deep in the kidney the tissue is salty and short of oxygen, and both blunt phagocytes and complement.' },
-    { id: 'kidR', name: 'Left kidney', org: 'kidR', x: 3470, y: 4150, cap: 100, grow: 1.1, harm: 1, shed: .55, blood: .85,
+    { id: 'kidR', way: 'urine', name: 'Left kidney', org: 'kidR', x: 3470, y: 4150, cap: 100, grow: 1.1, harm: 1, shed: .55, blood: .85,
       dx: 'Pyelonephritis', perk: 'Spreads in the urine', bio: 'E. coli usually reaches the kidney by climbing the ureter, gripping the wall with P fimbriae against the flow.' },
-    { id: 'gutL', name: 'Gut wall', org: 'gut', x: 2280, y: 4260, cap: 120, grow: 1.15, harm: .5, shed: .6, blood: .7, genes: 1,
+    { id: 'gutL', way: 'stool', name: 'Gut wall', org: 'gut', x: 2280, y: 4260, cap: 120, grow: 1.15, harm: .5, shed: .6, blood: .7, genes: 1,
       dx: 'Intra-abdominal infection', perk: 'Gene market: one extra card per draft', bio: 'The gut holds the densest bacterial community known. Resistance genes change hands here on plasmids all the time.' },
     { id: 'thigh', name: 'Thigh muscle', org: 'thigh', x: 2190, y: 6170, cap: 140, grow: 1.35, harm: .55, shed: 0, blood: 1,
       dx: 'Pyomyositis', perk: 'Biggest and fastest growing', bio: 'Healthy muscle has a rich blood supply and is hard to infect. When it does happen, S. aureus is the usual cause.' },
@@ -102,17 +102,25 @@
       dx: 'Osteomyelitis', perk: 'Safe house: few defences get in', bio: 'In bone, S. aureus lives in channels narrower than itself, where no neutrophil can follow. Infection can return decades later.' },
     { id: 'knee', name: 'Knee joint', org: 'knee', x: 3455, y: 6850, cap: 85, grow: 1.1, harm: .6, shed: 0, blood: .45,
       dx: 'Septic arthritis', perk: 'Quiet: draws half the attention', quiet: .5, bio: 'Joint lining has no basement membrane, so bacteria slip in from the blood easily. Cartilage starts dying within days.' },
-    { id: 'shin', name: 'Dermal vessels', org: 'shin', x: 1840, y: 7010, cap: 85, grow: .95, harm: .6, shed: .6, blood: .5,
+    { id: 'shin', way: 'hands', name: 'Dermal vessels', org: 'shin', x: 1840, y: 7010, cap: 85, grow: .95, harm: .6, shed: .6, blood: .5,
       dx: 'Necrotic skin ulcer', perk: 'Opens to the outside', bio: 'P. aeruginosa invades the walls of small skin vessels and leaves a black ulcer, ecthyma gangrenosum.' },
-    { id: 'armL', name: 'Soft tissue of the arm', org: 'armL', x: 975, y: 3640, cap: 100, grow: 1, harm: .4, shed: .25, blood: .45,
+    { id: 'armL', way: 'hands', name: 'Soft tissue of the arm', org: 'armL', x: 975, y: 3640, cap: 100, grow: 1, harm: .4, shed: .25, blood: .45,
       dx: 'Cellulitis', perk: 'Far from the heart: squads take longer to arrive', bio: 'Fat is poorly supplied with blood, which is one reason antibiotic doses go up with body weight.' },
-    { id: 'line', name: 'Drip line', org: 'armR', x: 4420, y: 3640, cap: 90, grow: .9, harm: .5, shed: .6, blood: .3, plastic: 1,
+    { id: 'line', way: 'hands', name: 'Drip line', org: 'armR', x: 4420, y: 3640, cap: 90, grow: .9, harm: .5, shed: .6, blood: .3, plastic: 1,
       dx: 'Line-associated bloodstream infection', perk: 'Plastic: immune cells bite at half strength', bio: 'Plastic has no living surface to defend itself. On a line, a biofilm usually cannot be cleared, and the line has to come out.' },
     { id: 'nodeL', name: 'Armpit lymph node', org: '', x: 1330, y: 2330, cap: 60, grow: .85, harm: .3, shed: 0, blood: .8, node: 1,
       dx: 'Suppurative lymphadenitis', perk: 'Listening post: squads arrive a quarter smaller', bio: 'Lymph nodes are where immune cells are briefed. A node full of pus briefs nobody.' },
     { id: 'nodeR', name: 'Groin lymph node', org: '', x: 3260, y: 5060, cap: 60, grow: .85, harm: .3, shed: 0, blood: .8, node: 1,
       dx: 'Suppurative lymphadenitis', perk: 'Listening post: squads arrive a quarter smaller', bio: 'Lymph from the leg drains through the groin. Swollen groin nodes are often the first thing a patient notices.' }
   ];
+
+  // How bacteria leave one patient for the next. A carrier is a moment when a lot can leave at once.
+  const WAYS = {
+    hands: { name: 'On hands', carrier: 'Gloved hands', left: 'left on a glove', bio: 'Hands are the commonest route between patients in a hospital. Gloves carry bacteria as well as skin does if they are not changed, which is why hands are cleaned before and after every patient.' },
+    cough: { name: 'In coughs', carrier: 'Coughing fit', left: 'coughed out', bio: 'A cough throws out thousands of droplets. Most land within a couple of metres, on surfaces, hands and the next bed.' },
+    urine: { name: 'In urine', carrier: 'Urine bag emptied', left: 'left in the urine', bio: 'Urine bags are emptied several times a day. A jug or a glove used for two patients is a known cause of ward outbreaks.' },
+    stool: { name: 'In stool', carrier: 'Bedpan emptied', left: 'left in the bedpan', bio: 'The gut is the largest reservoir of resistant bacteria in a hospital, and shared toilets and bedpans pass them on.' }
+  };
 
   const HOME = {                                            // where each organism is at its best
     saureus: ['wound', 'nose', 'shin', 'armL', 'spine', 'femur', 'valve', 'knee', 'thigh'], sepi: ['line', 'valve', 'wound'],
@@ -218,5 +226,5 @@
   }
   for (const n of N) { const v = vesselAt(n.x, n.y); n.hd = v.dist; n.vx = v.x; n.vy = v.y; n.vd = v.d; }
 
-  G.RogueBody = { W, H, LIMBS, ORGANS, SEGS, NICHES: N, NICHE: Object.fromEntries(N.map(n => [n.id, n])), HOME, SCENARIOS, LEVELS, bodyD, vesselAt, organAt, segD };
+  G.RogueBody = { W, H, LIMBS, ORGANS, SEGS, NICHES: N, NICHE: Object.fromEntries(N.map(n => [n.id, n])), HOME, WAYS, SCENARIOS, LEVELS, bodyD, vesselAt, organAt, segD };
 })(typeof window !== 'undefined' ? window : globalThis);

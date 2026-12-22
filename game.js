@@ -120,7 +120,7 @@
   function size() {
     W = innerWidth; H = innerHeight; dpr = Math.min(devicePixelRatio || 1, 2);
     const s = Math.min(dpr, 1.6) * q; cv.width = Math.round(W * s); cv.height = Math.round(H * s); ov.width = W * dpr; ov.height = H * dpr;
-    mp.width = mp.clientWidth * dpr || 1; mp.height = mp.clientHeight * dpr || 1; V.w = W; V.h = H; mapBase = null;
+    mp.width = mp.clientWidth * dpr || 1; mp.height = mp.clientHeight * dpr || 1; V.w = W; V.h = H; mapBase = null; nextIn = null;
   }
   addEventListener('resize', size);
 
@@ -150,7 +150,7 @@
     toast('base', `${LV.hosp}. ${LV.host}.`);
   }
   function adopt() {
-    ORG = B.ORGS[S.org]; LV = S.lv; life = RR.Life(rd, still); V.x = S.sw.x; V.y = S.sw.y; floats = []; toasts = []; $('toasts').innerHTML = ''; paused = false; endT = 0; shown = false; lastDest = null; closeCard(); coachT = 0;
+    ORG = B.ORGS[S.org]; LV = S.lv; life = RR.Life(rd, still); V.x = S.sw.x; V.y = S.sw.y; floats = []; packs = []; shownT = S.trans; toasts = []; $('toasts').innerHTML = ''; paused = false; endT = 0; shown = false; lastDest = null; closeCard(); coachT = 0;
     $('start').classList.remove('on'); $('end').classList.remove('on'); $('draft').classList.remove('on'); $('ui').hidden = false; $('pause').textContent = 'Pause'; size(); renderAbil(true); renderUI();
   }
 
@@ -163,7 +163,7 @@
     if (S.draft && '1234'.includes(k) && k) { const id = S.draft[+k - 1]; if (id) takeCard(id); return; }
     if (k === 'c') openLab(!$('lab').classList.contains('on'));
     if (anyOpen()) return;
-    if (k === 'p') togglePause(); if (k === 'q') quiet();
+    if (k === 'p') togglePause(); if (k === 'q') quiet(); if (k === 'f' && S.carrier) goTo(S.carrier.id);
     if ('1234'.includes(k)) { const l = C.skills(S)[+k - 1]; if (l) use(l.id); }
   });
   addEventListener('keyup', e => { keys[e.key.toLowerCase()] = 0; }); addEventListener('blur', () => { for (const k in keys) keys[k] = 0; ptr = null; plantBtn = false; });
@@ -188,7 +188,25 @@
   $('abil').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.k; if (k === 'plant') return; if (k === 'low') quiet(); else use(k); });
 
   // ---------------------------------------------------------------- body map
-  let mapBase = null; const mapT = () => { const k = Math.min(mp.width / M.W, mp.height / M.H); return { k, ox: (mp.width - M.W * k) / 2, oy: (mp.height - M.H * k) / 2 }; };
+  let mapBase = null; const mapT = () => { const k = Math.min(mp.width * .7 / M.W, mp.height / M.H); return { k, ox: mp.width - M.W * k, oy: (mp.height - M.H * k) / 2 }; };
+  // the next patient: the same body, smaller, filling from the feet as you reach it
+  let packs = []; const nextT = () => { const t = mapT(), w = t.ox - 6 * dpr, k = Math.min(w / (M.W * .92), mp.height * .62 / M.H); return { k, ox: (w - M.W * k) / 2 + 1 * dpr, oy: mp.height * .56 - M.H * k / 2 }; };
+  const limbs = (c, col, w) => { c.lineCap = 'round'; c.strokeStyle = col; for (const l of M.LIMBS) { c.lineWidth = l[4] * 2 + (w || 0); c.beginPath(); c.moveTo(l[0], l[1]); c.lineTo(l[2] + .1, l[3] + .1); c.stroke(); } };
+  let nextIn = null, nextOut = null, nextPop = 0, shownT = 0;
+  function drawNext() {
+    const t = nextT(), c = mg, y = v => t.oy + v * t.k;
+    if (!nextIn) { [nextOut, nextIn] = [['rgba(120,170,230,.45)', '#121a30'], ['#1fae88', '#35e0b0']].map(p => { const n = document.createElement('canvas'); n.width = mp.width; n.height = mp.height; const g = n.getContext('2d'); g.setTransform(t.k, 0, 0, t.k, t.ox, t.oy); limbs(g, p[0], 190); limbs(g, p[1], 0); return n; }); }
+    shownT += (S.trans - shownT) * .12; if (Math.abs(S.trans - shownT) > 30) shownT = S.trans; nextPop = Math.max(0, nextPop - .08);
+    c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(nextOut, 0, 0); const top = y(M.H * (1 - shownT / 100) - 60 + 60 * shownT / 100 * 2), wv = still ? 0 : 1.6 * dpr;
+    c.save(); c.beginPath(); c.moveTo(0, mp.height); for (let x = 0; x <= t.ox + M.W * t.k; x += 3 * dpr) c.lineTo(x, top + Math.sin(x / (5 * dpr) + T * 2.4) * wv); c.lineTo(t.ox + M.W * t.k, mp.height); c.clip(); c.drawImage(nextIn, 0, 0); c.restore();
+    const cx = t.ox + M.W * t.k / 2, sm = W < 820; c.textAlign = 'center'; c.fillStyle = '#d9fff0'; c.font = `700 ${(sm ? 13 : 17) * (1 + nextPop * .3) * dpr}px Sora,sans-serif`; c.fillText(Math.floor(S.trans) + '%', cx, y(0) - 9 * dpr);
+    c.fillStyle = '#a9b6d6'; c.font = `600 ${(sm ? 10.5 : 12) * dpr}px Inter,sans-serif`; c.fillText('Next', cx, y(M.H) + (sm ? 13 : 17) * dpr); c.fillText('patient', cx, y(M.H) + (sm ? 25 : 32) * dpr);
+  }
+  // each escape crosses from the base that sent it to the next patient
+  function drawPacks() {
+    const c = mg, a = mapT(), b = nextT(); c.setTransform(1, 0, 0, 1, 0, 0);
+    for (const p of packs) { const n = M.NICHE[p.id], x0 = a.ox + n.x * a.k, y0 = a.oy + n.y * a.k, x1 = b.ox + M.W * b.k / 2, y1 = b.oy + M.H * b.k * .45, u = Math.min(1, p.t / 1.1); for (let i = 0; i < p.n; i++) { const v = Math.max(0, Math.min(1, u * 1.35 - i * .06)); if (v <= 0 || v >= 1) continue; const e = v * v * (3 - 2 * v); c.fillStyle = p.n > 5 ? '#eafff7' : '#35e0b0'; c.beginPath(); c.arc(x0 + (x1 - x0) * e, y0 + (y1 - y0) * e - Math.sin(e * 3.14) * (14 + i * 2) * dpr, (p.n > 5 ? 2.5 : 1.9) * dpr, 0, 7); c.fill(); } }
+  }
   function drawMap() {
     const t = mapT(), k = t.k;
     if (!mapBase) {
@@ -206,11 +224,14 @@
       if (on && S.intents.some(i => i.target === n.id)) { c.strokeStyle = '#c98bff'; c.lineWidth = 1.6 * u; c.beginPath(); c.arc(n.x, n.y, r + (4 + 2 * Math.sin(T * 6)) * u, 0, 7); c.stroke(); }
     }
     for (const a of S.cells) { if (a.t < 0) continue; c.fillStyle = a.k === 'm' ? 'rgba(140,155,255,.8)' : '#ff8a2b'; c.fillRect(a.x - .9 * u, a.y - .9 * u, 1.8 * u, 1.8 * u); }
+    if (S.carrier) { const n = M.NICHE[S.carrier.id]; c.strokeStyle = '#7ef5c8'; c.lineWidth = 2 * u; for (const f of [0, .5]) { const g = (T * .8 + f) % 1; c.globalAlpha = 1 - g; c.beginPath(); c.arc(n.x, n.y, (3 + g * 13) * u, 0, 7); c.stroke(); } c.globalAlpha = 1; }
     c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = u; c.strokeRect(V.x - W / V.z / 2, V.y - H / V.z / 2, W / V.z, H / V.z);
     if (S.sw.down <= 0) { c.fillStyle = '#fff'; c.beginPath(); c.arc(S.sw.x, S.sw.y, 2.7 * u, 0, 7); c.fill(); c.strokeStyle = '#35e0b0'; c.lineWidth = 1.5 * u; c.beginPath(); c.arc(S.sw.x, S.sw.y, (4.5 + Math.sin(T * 4)) * u, 0, 7); c.stroke(); }
+    drawNext(); drawPacks();
   }
   mp.addEventListener('click', e => {
     const r = mp.getBoundingClientRect(), t = mapT(), x = ((e.clientX - r.left) * dpr - t.ox) / t.k, y = ((e.clientY - r.top) * dpr - t.oy) / t.k;
+    if (x < -200) return;
     const n = M.NICHES.slice().sort((a, b) => hyp(a.x - x, a.y - y) - hyp(b.x - x, b.y - y))[0]; if (n) openCard(n.id);
   });
   function openCard(id) { card = id; renderCard(); $('card').classList.add('on'); }
@@ -264,17 +285,27 @@
     const lb = C.live(S), w = S.sw, dy = C.day(S);
     $('stats').innerHTML = [['Spread to next patient', Math.floor(S.trans) + '%', S.trans, 'var(--bug)', 1], ['Patient', Math.ceil(S.health) + '%', S.health, S.health < 35 ? 'var(--blood2)' : 'var(--gold)', 1], ['Swarm', Math.round(w.n), w.n / C.NMAX * 100, 'var(--bug2)'], ['Exposure', w.expo > .98 ? 'Full' : Math.round(w.expo * 100) + '%', w.expo * 100, 'var(--c3)'], ['Next gene', Math.floor(Math.min(1, S.dna / S.need) * 100) + '%', S.dna / S.need * 100, 'var(--drug2)'], ['Day', dy, S.t / C.STAY * 100, 'var(--mut)']]
       .map(a => `<div class="st${a[4] ? ' wide' : ''}"><span>${innerWidth < 820 && a[4] && a[0] !== 'Patient' ? 'Spread' : a[0]}</span><b>${a[1]}</b>${bar(a[2], a[3])}</div>`).join('');
-    $('intents').innerHTML = S.intents.slice().sort((a, b) => a.at - b.at).slice(0, 2).map(i => { const l = Math.max(0, Math.ceil(i.at - S.t)); return `<div class="intent ${['empiric', 'targeted', 'escalate'].includes(i.kind) ? 'med' : ''} ${l < 6 ? 'near' : ''}">${esc(i.label)}<em>${l} s</em></div>`; }).join('');
-    const steps = [['Plant your first base', S.stat.founded > 0], ['Tear into a blood vessel', !!S.saidB], ['Hold three bases at once', S.stat.best >= 3], ['Make the patient ill', S.health < 80 || S.trans > 20], ['Spread to 100% before they die', false]]; let now = steps.findIndex(x => !x[1]);
-    $('goals').innerHTML = `<h2>Level ${S.level + 1}: ${esc(LV.hosp)}</h2><ul>${steps.map((x, i) => `<li class="${x[1] ? 'done' : i === now ? 'now' : ''}">${x[0]}</li>`).join('')}</ul>`;
+    const cr = S.carrier, cw = cr && M.WAYS[cr.way];
+    $('intents').innerHTML = (cr ? `<button class="intent way" data-way="${cr.id}">${esc(cw.carrier.toUpperCase())} → ${esc(M.NICHE[cr.id].name.toUpperCase())}<em>${Math.max(0, Math.ceil(cr.life - cr.t))} s</em></button>` : '') + S.intents.slice().sort((a, b) => a.at - b.at).slice(0, cr && W < 820 ? 1 : 2).map(i => { const l = Math.max(0, Math.ceil(i.at - S.t)); return `<div class="intent ${['empiric', 'targeted', 'escalate'].includes(i.kind) ? 'med' : ''} ${l < 6 ? 'near' : ''}">${esc(i.label)}<em>${l} s</em></div>`; }).join('');
+    const steps = [['Plant your first base', S.stat.founded > 0], ['Tear into a blood vessel', !!S.saidB], ['Hold three bases at once', S.stat.best >= 3], ['Ride a carrier out of the body', S.stat.rides > 0], ['Make the patient ill, so more of you gets out', S.health < 70], ['Fill the next patient before this one dies', false]]; let now = steps.findIndex(x => !x[1]);
+    $('goals').innerHTML = `<h2>Level ${S.level + 1}: ${esc(LV.hosp)}</h2><ul>${steps.map((x, i) => `<li class="${x[1] ? 'done' : i === now ? 'now' : ''}">${x[0]}</li>`).join('')}</ul>` + outNow(lb);
     const c = coach(lb); $('coach').textContent = c; $('coach').style.display = c ? '' : 'none';
     renderAbil(); drawMap(); if (card) renderCard(); $('goals').style.visibility = '';
   }
+  // what is getting out right now, from where, and how much illness helps
+  function outNow(lb) {
+    const l = lb.filter(b => b.rate > 0).sort((a, b) => b.rate - a.rate); if (!l.length) return lb.length ? '<div class="out"><b>Nothing is getting out.</b> Plant where you can reach the outside.</div>' : '';
+    return `<div class="out"><div><b>Getting out</b><span>${(S.dtr * 60).toFixed(1)}%/min</span></div>` + l.slice(0, 3).map(b => `<div class="w"><span>${esc(M.NICHE[b.id].name)}, ${M.WAYS[M.NICHE[b.id].way].name.toLowerCase()}</span><span>${(b.rate * 60).toFixed(1)}</span></div>`).join('') + `<div class="ill"><span>Patient’s illness</span><span>×${C.illness(S).toFixed(1)}</span></div></div>`;
+  }
+  $('intents').addEventListener('pointerdown', e => { const b = e.target.closest('[data-way]'); if (b) { e.preventDefault(); goTo(b.dataset.way); } });
   // one line of advice, the most urgent first
   function coach(lb) {
     const w = S.sw, touch = matchMedia('(pointer:coarse)').matches, hold = touch ? 'Hold Plant base' : 'Hold Space';
     if (S.over) return ''; if (w.down > 0) return 'Your swarm is gone. The strongest base is sending out a new one.';
     const scan = S.intents.find(i => i.kind === 'scan'); if (scan && S.bases[scan.target] && !S.bases[scan.target].low && scan.at - S.t < 14) return `A scan is about to find your ${M.NICHE[scan.target].name.toLowerCase()} base. Make it lie low from the map, or lose most of it.`;
+    if (S.carrier) { const n = M.NICHE[S.carrier.id], c = S.carrier, lf = c.life - c.t, d = hyp(n.x - w.x, n.y - w.y), nm = n.name.toLowerCase();
+      if (d < 250) return w.n > 10 ? 'Stay here: your cells are getting on.' : 'Your swarm is too thin to send anyone. Wait to refill.';
+      if (!S.stat.rides || lf > 6) return { hands: `Gloved hands at your ${nm} base will carry you to the next patient.`, cough: `The patient is coughing. Meet it at your ${nm} base to get out.`, urine: `A urine bag is being emptied. Meet it at your ${nm} base to get out.`, stool: `A bedpan is being emptied. Meet it at your ${nm} base to get out.` }[c.way] + (S.auto && lastDest === c.id ? '' : touch ? ' Tap the green alert.' : ' Press F to go.'); }
     if (S.health < 25 && S.trans < 90) return 'The patient is dying, and a dead patient spreads nothing. Tell the bases that harm most to lie low.';
     if (w.expo > .8) return ORG.gram === '-' && !C.has(S, 'oag') ? 'Complement will soon burst your cells. Rest beside a base to shed it.' : 'Complement has marked you. Rest beside a base to shed it.';
     if (w.n < 16 && lb.length) return 'Your swarm is thin. Rest beside a base to refill it.';
@@ -306,6 +337,10 @@
       else if (e.k === 'pop') { if (seen && e.how !== 'old') Snd.lyse(); }
       else if (e.k === 'found') { Snd.breach(); shake = 6; } else if (e.k === 'lost' || e.k === 'swarmdead') { Snd.tone(240, 60, .7, 'sawtooth', .1); shake = seen ? 9 : 3; }
       else if (e.k === 'warn') Snd.warn(); else if (e.k === 'dose') Snd.wave(); else if (e.k === 'pick') Snd.divide(); else if (e.k === 'crew') { floats.push({ x: e.x, y: e.y - 20, t: 0, text: 'REPAIR STOPPED', c: '#ffd98a' }); Snd.divide(); } else if (e.k === 'enter') Snd.breach();
+      else if (e.k === 'shed') { packs.push({ id: e.id, t: 0, n: 3 }); if (seen) floats.push({ x: e.x + 90, y: e.y - 50, t: 0, text: `+${e.q.toFixed(1)}% out`, c: '#7ef5c8', s: .82 }); }
+      else if (e.k === 'carrier') { Snd.tone(520, 780, .22, 'triangle', .09); Snd.tone(780, 1040, .24, 'triangle', .08, .16); }
+      else if (e.k === 'board') { packs.push({ id: e.id, t: 0, n: 14 }); nextPop = 1; floats.push({ x: e.x, y: e.y - 120, t: -.6, text: `${e.n} CELLS ${M.WAYS[e.way].left.toUpperCase()}: +${e.q.toFixed(1)}%`, c: '#eafff7' }); shake = 7; Snd.gene(); Snd.breach(); }
+      else if (e.k === 'missed') { if (seen) floats.push({ x: e.x, y: e.y - 90, t: 0, text: 'IT LEFT WITHOUT YOU', c: '#ffd98a' }); }
       else if (e.k === 'draft') renderDraft();
       else if (e.k === 'act') toast('base', ['', '', 'Two bases. Keep one alive while you plant the next.', 'Three bases. The hospital will start looking for them.', 'More than half way. Everything is coming for you now.'][e.act]);
       else if (e.k === 'over') { endT = 4; if (e.how === 'cleared') life.burstAll(S); Snd.stopHum(); }
@@ -318,21 +353,21 @@
     const c = g2; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H); c.textAlign = 'center'; c.lineJoin = 'round';
     const txt = (s, x, y, col, font) => { c.font = font; c.strokeStyle = 'rgba(3,5,12,.88)'; c.lineWidth = 4; c.strokeText(s, x, y); c.fillStyle = col; c.fillText(s, x, y); };
     if (S.auto && S.auto.length) { c.strokeStyle = 'rgba(126,245,200,.55)'; c.lineWidth = 2.5; c.setLineDash([3, 11]); c.lineCap = 'round'; c.beginPath(); let p = toScr(S.sw.x, S.sw.y); c.moveTo(p[0], p[1]); for (const a of S.auto.slice(0, 30)) { p = toScr(a[0], a[1]); c.lineTo(p[0], p[1]); } c.stroke(); c.setLineDash([]); }
-    const put = [], top = W < 820 ? 150 : 96, right = W < 820 ? 128 : 226, left = 24;
+    const put = [], top = W < 820 ? 150 : 96, right = W < 820 ? 176 : W < 1081 ? 242 : 312, left = 24;
     for (const n of M.NICHES) {
-      const b = S.bases[n.id], on = b && b.n > 0, [x, y] = toScr(n.x, n.y), vis = x > -60 && x < W + 60 && y > -60 && y < H + 60, off = on ? (26 + 10 * Math.sqrt(b.n)) * V.z + 22 : 118 * V.z;
+      const b = S.bases[n.id], on = b && b.n > 0, isC = S.carrier && S.carrier.id === n.id, [x, y] = toScr(n.x, n.y), vis = x > -60 && x < W + 60 && y > -60 && y < H + 60, off = on ? (26 + 10 * Math.sqrt(b.n)) * V.z + 22 : 118 * V.z;
       if (vis) {
         txt(n.name, x, y - off, on ? '#d9fff0' : '#cfe6ff', '700 14px Sora,sans-serif');
         if (on) { const bw = 84; c.fillStyle = 'rgba(3,5,12,.75)'; c.fillRect(x - bw / 2 - 1, y - off + 6, bw + 2, 7); c.fillStyle = b.low ? '#5a8f82' : '#35e0b0'; c.fillRect(x - bw / 2, y - off + 7, bw * Math.min(1, b.n / n.cap), 5); if (b.sh > 0) { c.fillStyle = '#8fe4ff'; c.fillRect(x - bw / 2, y - off + 13, bw * Math.min(1, b.sh / Math.max(1, b.shMax)), 3); } if (b.low) txt('Lying low', x, y - off + 28, '#a9c9c0', '600 12px Inter,sans-serif'); }
         else if (b && (b.ban > 0 || b.sleep > 0)) txt(b.sleep > 0 ? `Sleepers wake in ${Math.ceil(b.sleep)} s` : `Cleared: ${Math.ceil(b.ban)} s`, x, y - off + 17, '#b9c3dd', '600 12px Inter,sans-serif');
       } else {
         // off screen: point the way to bases under attack, the chosen place, or the nearest free site
-        const att = on ? S.cells.filter(a => a.tgt === n.id && a.k === 'n' && a.st === 'fight').length : 0; if (!(att > 1 || lastDest === n.id && !on || (on && C.live(S).length < 5))) continue;
-        const dx = x - W / 2, dy = y - H / 2, k = Math.min((dx > 0 ? W / 2 - right : W / 2 - left) / Math.abs(dx || 1), (dy > 0 ? H / 2 - 150 : H / 2 - top - 40) / Math.abs(dy || 1)), px = W / 2 + dx * k, py = H / 2 + dy * k, a = Math.atan2(dy, dx), col = att > 1 ? '#ff9d57' : on ? '#35e0b0' : '#9fd4ff';
-        c.save(); c.translate(px, py); c.rotate(a); c.fillStyle = col; c.beginPath(); c.moveTo(11, 0); c.lineTo(-7, -7); c.lineTo(-7, 7); c.fill(); c.restore(); c.textAlign = dx > 0 ? 'right' : 'left'; if (put.some(q => Math.abs(q[0] - px) < 170 && Math.abs(q[1] - py) < 17)) { c.textAlign = 'center'; continue; } put.push([px, py]); txt(n.name + (att > 1 ? ': under attack' : ''), px + (dx > 0 ? -16 : 16), py + 4, col, '600 12.5px Inter,sans-serif'); c.textAlign = 'center';
+        const att = on ? S.cells.filter(a => a.tgt === n.id && a.k === 'n' && a.st === 'fight').length : 0; if (!(isC || att > 1 || lastDest === n.id && !on || (on && C.live(S).length < 5))) continue;
+        const dx = x - W / 2, dy = y - H / 2, k = Math.min((dx > 0 ? W / 2 - right : W / 2 - left) / Math.abs(dx || 1), (dy > 0 ? H / 2 - 205 : H / 2 - top - 40) / Math.abs(dy || 1)), px = W / 2 + dx * k, py = H / 2 + dy * k, a = Math.atan2(dy, dx), col = isC ? '#eafff7' : att > 1 ? '#ff9d57' : on ? '#35e0b0' : '#9fd4ff';
+        c.save(); c.translate(px, py); c.rotate(a); c.fillStyle = col; c.beginPath(); c.moveTo(11, 0); c.lineTo(-7, -7); c.lineTo(-7, 7); c.fill(); c.restore(); c.textAlign = dx > 0 ? 'right' : 'left'; if (put.some(q => Math.abs(q[0] - px) < 170 && Math.abs(q[1] - py) < 17)) { c.textAlign = 'center'; continue; } put.push([px, py]); txt(n.name + (isC ? ': way out' : att > 1 ? ': under attack' : ''), px + (dx > 0 ? -16 : 16), py + 4, col, '600 12.5px Inter,sans-serif'); c.textAlign = 'center';
       }
     }
-    for (const f of floats) { const [x, y] = toScr(f.x, f.y - f.t * 34), a = Math.min(1, (2 - f.t) * 1.6); c.globalAlpha = Math.max(0, a); const s = 1 + Math.max(0, .18 - f.t) * 2.4; txt(f.text, x, y, f.c, `700 ${Math.round(16 * s)}px Sora,sans-serif`); } c.globalAlpha = 1;
+    for (const f of floats) { const [x, y] = toScr(f.x, f.y - Math.max(0, f.t) * 34), a = Math.min(1, (2 - f.t) * 1.6); c.globalAlpha = Math.max(0, a); const s = (1 + Math.max(0, .18 - Math.max(0, f.t)) * 2.4) * (f.s || 1); txt(f.text, x, y, f.c, `700 ${Math.round(16 * s)}px Sora,sans-serif`); } c.globalAlpha = 1;
     if (S.sw.down <= 0) { const [x, y] = toScr(S.sw.x, S.sw.y), R = (30 + 7 * Math.sqrt(S.sw.n)) * V.z + 16; c.strokeStyle = 'rgba(255,255,255,.34)'; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, R - 13, 0, 6.29); c.stroke(); if (S.sw.wall > .04) { c.strokeStyle = '#ff5c7a'; c.lineWidth = 5; c.beginPath(); c.arc(x, y, R, -1.57, -1.57 + 6.28 * Math.min(1, S.sw.wall)); c.stroke(); } if (S.sw.expo > .25) { c.strokeStyle = S.sw.expo > .98 ? '#ff7d6b' : 'rgba(255,217,138,.85)'; c.lineWidth = 3; c.beginPath(); c.arc(x, y, R - 7, -1.57, -1.57 + 6.28 * S.sw.expo); c.stroke(); } }
     if (paused) txt('Paused', W / 2, H / 2 - 120, '#fff', '700 30px Sora,sans-serif');
     if (S.over && !shown) { c.fillStyle = `rgba(${S.over === 'dead' ? '60,0,10' : S.over === 'spread' ? '0,40,28' : '4,8,20'},${Math.min(.6, (4 - endT) * .3)})`; c.fillRect(0, 0, W, H); txt({ dead: 'The patient has died', cleared: 'Infection cleared', spread: 'You reached the next patient', home: 'The patient went home' }[S.over], W / 2, H * .42, S.over === 'spread' ? '#7ef5c8' : '#ffb3c0', `800 ${W < 600 ? 25 : 40}px Sora,sans-serif`); }
@@ -343,10 +378,12 @@
   function showEnd() {
     shown = true; const win = S.over === 'spread', t = S.toll, top = Object.entries({ 'neutrophils': t.neut, 'macrophages': t.mac, 'complement': t.mac9, 'antibiotics': t.drug, 'nursing care': t.care, 'surgery': t.scan }).sort((a, b) => b[1] - a[1])[0];
     $('endt').textContent = win ? 'You reached the next patient' : S.over === 'dead' ? 'The patient died first' : S.over === 'home' ? 'The patient went home' : 'The infection was cleared';
-    $('endx').textContent = win ? 'You made the host ill enough to spread you and kept it alive long enough to do it. That balance is what natural selection rewards.' : S.over === 'dead' ? `You reached ${Math.floor(S.trans)}% of the way to the next patient. A dead host stops coughing and stops being handled, so the infection ends with it. When the patient drops below 35%, make the bases that harm most lie low.` : S.over === 'home' ? `Twenty minutes in, you were ${Math.floor(S.trans)}% of the way there. A quiet infection is outlasted. Bases deeper in the body make the patient ill, and an ill patient spreads you faster.` : `Most of your losses were to ${top[0]}. With no base left, there was nowhere to come back from. Keep a second base somewhere defences barely reach, such as bone.`;
+    $('endx').textContent = win ? 'You made the host ill enough to spread you and kept it alive long enough to do it. That balance is what natural selection rewards.' : S.over === 'dead' ? `You reached ${Math.floor(S.trans)}% of the way to the next patient. A dead host stops coughing and stops being handled, so the infection ends with it. When the patient drops below 35%, make the bases that harm most lie low.` : S.over === 'home' ? `Twenty-five minutes in, you were ${Math.floor(S.trans)}% of the way there. A quiet infection is outlasted. Bases deeper in the body make the patient ill, and an ill patient spreads you faster.` : `Most of your losses were to ${top[0]}. With no base left, there was nowhere to come back from. Keep a second base somewhere defences barely reach, such as bone.`;
+    const wl = Object.entries(S.ways).sort((a, b) => b[1] - a[1]), wt = wl.reduce((a, x) => a + x[1], 0) || 1, person = f => { const id = 'p' + f; return `<svg viewBox="0 0 54 128" aria-hidden="true"><defs><clipPath id="${id}"><rect x="0" y="${128 - 1.28 * f}" width="54" height="${1.28 * f}"/></clipPath></defs>${['#26304f', `#35e0b0" clip-path="url(#${id})`].map(c => `<g fill="none" stroke="${c}" stroke-linecap="round"><path d="M27 12v.1" stroke-width="20"/><path d="M27 38v26" stroke-width="22"/><path d="M13 36 7 66M41 36l6 30" stroke-width="7"/><path d="M21 72v46M33 72v46" stroke-width="10"/></g>`).join('')}</svg>`; };
+    $('ways').innerHTML = person(S.over === 'cleared' || S.over === 'home' ? 0 : 100) + `<div>${wl.length ? wl.map(([k, v]) => `<div class="r"><span>${M.WAYS[k].name}</span><i><u style="width:${v / wt * 100}%"></u></i><em>${v.toFixed(0)}%</em></div>`).join('') : ''}<p>${S.stat.rides ? `${S.stat.rides} carrier${S.stat.rides > 1 ? 's' : ''} ridden, ${S.stat.missed} missed` : 'You rode no carriers. Each one sends as many of you as minutes of leaking.'}</p></div>` + person(Math.floor(S.trans));
     $('endr').textContent = 'Your strain resembles: ' + C.resembles(S);
     const mins = Math.floor(S.t / 60) + ':' + String(Math.floor(S.t % 60)).padStart(2, '0');
-    $('endstats').innerHTML = [[Math.floor(S.trans) + '%', 'spread'], [mins, 'played'], [S.stat.founded, 'bases planted'], [S.stat.lost, 'bases lost'], [S.stat.killed, 'immune cells killed'], [S.stat.burst, 'patches of tissue destroyed'], [S.stat.healed, 'patches repaired']].map(a => `<div><b>${a[0]}</b><span>${a[1]}</span></div>`).join('');
+    $('endstats').innerHTML = [[mins, 'played'], [S.stat.founded, 'bases planted'], [S.stat.lost, 'bases lost'], [S.stat.killed, 'immune cells killed'], [S.stat.burst, 'patches of tissue destroyed'], [S.stat.healed, 'patches repaired']].map(a => `<div><b>${a[0]}</b><span>${a[1]}</span></div>`).join('');
     const nx = S.level + 1 < M.LEVELS.length; $('next').hidden = !win; $('next').textContent = nx ? 'Next patient' : 'Finish'; $('again').className = win ? 'ghost' : 'prime';
     $('keepw').innerHTML = '';
     if (win) {
@@ -362,7 +399,7 @@
   $('again').addEventListener('click', () => begin(S.level, S.org)); $('endlab').addEventListener('click', () => openLab(true));
 
   // ---------------------------------------------------------------- the loop
-  let last = 0, acc = 0, failN = 0;
+  let last = 0, acc = 0, failN = 0, hb = 0;
   function fail(m) { $('err').textContent = m; $('err').classList.add('on'); }
   function frame(now) {
     requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (!S || document.hidden) return;
@@ -372,9 +409,10 @@
   function step(dt, ms) {
     T += dt; const go = !paused && !anyOpen();
     if (go && !S.over) { acc = Math.min(.1, acc + dt); const inp = input(); while (acc >= 1 / 60) { C.tick(S, 1 / 60, inp); acc -= 1 / 60; if (S.draft || S.over) break; } }
-    if (go || S.over) { life.update(S, dt); for (const f of floats) f.t += dt; floats = floats.filter(f => f.t < 2); }
+    if (go || S.over) { life.update(S, dt); for (const f of floats) f.t += dt; for (const p of packs) p.t += dt; packs = packs.filter(p => p.t < 1.4); floats = floats.filter(f => f.t < 2); }
     events();
     if (S.over && !shown && endT > 0) { endT -= dt; if (endT <= 0) showEnd(); }
+    if (S.health < 45 && !S.over && go && Math.floor(life.beat) !== hb) { Snd.tone(62, 38, .16, 'sine', .16); Snd.tone(54, 34, .14, 'sine', .10, .2); } hb = Math.floor(life.beat);
     // the camera looks ahead, and pulls back in the blood
     const w = S.sw, zt = (W < 820 ? .72 : Math.max(.8, Math.min(1.25, W / 1500))) * (w.inV ? .86 : 1), k = 1 - Math.exp(-dt * 3.6);
     if (w.down <= 0) { V.x += (w.x + w.vx * .32 - V.x) * k; V.y += (w.y + w.vy * .32 + (W < 820 ? 30 : 0) - V.y) * k; } V.z += (zt - V.z) * (1 - Math.exp(-dt * 1.6));
@@ -392,7 +430,7 @@
 
   // ---------------------------------------------------------------- start
   const hot = window.claude && window.claude.hot;
-  function boot(d) { if (d && d.s && d.s.v === 2) { try { S = C.load(d.s); adopt(); if (S.draft) renderDraft(); if (S.over) showEnd(); } catch (e) { S = null; } } if (!S) { selLv = Math.min(M.LEVELS.length, prog.open) - 1; renderLevels(); size(); } last = performance.now(); requestAnimationFrame(frame); }
+  function boot(d) { if (d && d.s && d.s.v === 3) { try { S = C.load(d.s); adopt(); if (S.draft) renderDraft(); if (S.over) showEnd(); } catch (e) { S = null; } } if (!S) { selLv = Math.min(M.LEVELS.length, prog.open) - 1; renderLevels(); size(); } last = performance.now(); requestAnimationFrame(frame); }
   if (hot && hot.snapshot) hot.snapshot(() => ({ s: S ? C.save(S) : null }));
   window.rogueFlora = { get s() { return S; }, C, M, V, begin, goTo, get q() { return q; }, get ms() { return msAvg; }, prog };
   if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
