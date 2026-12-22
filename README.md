@@ -6,7 +6,7 @@
 
 You are the infection. Steer a swarm of bacteria through a whole human body, plant bases in its organs, and move on while the immune system and the hospital deal with the last one. You win by reaching the next patient, so the host has to be ill enough to spread you and alive long enough to do it.
 
-A level takes about 8 to 18 minutes.
+A level takes about 8 to 23 minutes, and the patient goes home after 30.
 
 ## How to play
 
@@ -15,17 +15,19 @@ A level takes about 8 to 18 minutes.
 | Steer | Hold the mouse or a finger, or use WASD or the arrow keys |
 | Plant a base | Hold Space on a dashed ring (costs 12 cells) |
 | Travel | Pick a place on the body map, then **Go there** |
+| Break into the blood | Push against a red vessel for a few seconds. It takes 14 cells and costs 4 |
 | Get out | When a gloved hand, cough, urine bag or bedpan reaches one of your bases, go there and stay in the green ring for 2 seconds. **F** takes you to it |
 | Skills | 1 to 4 |
 | Fight a boss | **B** takes you to it. In the PET scan, Q quiets every base in the light's path |
 | Make a base lie low | Q beside it, or from the map |
 | Chart | C |
-| Help | H, or the Help button. The game also pauses to explain the first escape, attack and antibiotic |
+| Help | H, or the Help button. The game also pauses to explain the first escape, attack, antibiotic and trip through the blood |
 
 - **Bases** grow, feed you genes, make the patient ill, and make noise. Immune squads go to the loudest one. Each of the 25 sites plays differently: bone is a safe house, the lungs are coughed out, the meninges are almost undefended and kill quickly, and the gut is a gene market.
 - **Getting out** is how you win. Every base that opens to the outside leaks bacteria toward the next patient, and leaks faster the more ill the host is. Many can leave at once when a gloved hand touches a base, the patient coughs, or a urine bag or bedpan is emptied. The game pauses to explain the first one. The figure beside the body map fills as you reach the next patient.
+- **The blood** is the fast road between organs, and it is hard to get into. A base of 45 cells wears a weak spot in the vessel beside it that you can slip through. Time in the blood builds **sepsis**: some of it helps, because an ill patient spreads you faster, but septic shock kills them within minutes.
 - **Your swarm** picks up iron and plasmids, breaks up repair crews, and refills beside a base. Complement coats it while it travels, fastest in the blood.
-- **Genes** change what you can do: a toxin blast, a quorum signal to every base, bases that wake again after being wiped out, a fibrin wall that stops the first neutrophils.
+- **Genes** change what you can do: a toxin blast, a quorum signal to every base, bases that wake again after being wiped out, a fibrin wall that stops the first neutrophils. Five **gene pairs** do something extra together, such as biofilm with persisters, and the card tells you when one would complete a pair.
 - **Levels** are the next patients. Each has a healthier host and a better hospital, and you carry one gene across.
 
 ## The bosses
@@ -49,6 +51,8 @@ Each hospital has one, about a third of the way through. The game pauses to say 
 - **Site and organism match.** Skin flora start in the wound, gut flora on the catheter, airway flora after a cold.
 - **Shape and arrangement.** *S. aureus* travels in uneven clusters, pneumococci in capsule-wrapped pairs, and *P. aeruginosa* is longer and thinner than *E. coli*.
 - **Complement.** C3b marks every organism for phagocytes. Only Gram-negatives can be burst by the membrane attack complex, and a long O-antigen stops that. A capsule hides you until antibody arrives.
+- **Bacteraemia is not sepsis.** Bacteraemia is bacteria in the blood. Sepsis is the body's own response damaging its organs. The game goes through the usual order: shivering and blood cultures, falling blood pressure and rising lactate, then shock that needs noradrenaline. A base on a heart valve feeds it all the time. Gram-negatives cause it faster here, because of endotoxin.
+- **Infection beside a vein weakens it.** The weak spots stand for septic thrombophlebitis, one real way a local infection reaches the blood.
 - **Transmission has a route.** Wounds, drips and tubing spread on hands, lungs in coughs, kidneys and bladder in urine, and the gut in stool. Deep sites such as bone or a heart valve reach nobody.
 - **Infected tissue** fills with bacteria, swells and bursts. Then it is repaired in the real order: clot, scavenging macrophages, fibroblasts laying collagen, scar.
 - **Drugs follow the blood supply.** Each dose spreads from the heart along the vessels, so bone and heart valve are hard to treat.
@@ -67,7 +71,7 @@ Plain HTML, CSS and JavaScript, with no libraries and no build step. Open `index
 | `body.js` | The body map, vessels, infection sites, scenarios and levels |
 | `boss.js` | The eight boss encounters |
 | `engine.js` | The rules: a full simulation with no page attached |
-| `render.js` | WebGL 2: tissue in one fragment shader, everything that moves as lit sprites, then a glow pass. The heart beats, the vessels carry its pulse, and both race as the patient sickens. Falls back to a flat 2D picture |
+| `render.js` | WebGL 2: tissue in one fragment shader, everything that moves as lit sprites, then a glow pass. The heart beats, the vessels carry its pulse, and both race as the patient sickens. Sepsis leaks colour out of the vessels and mottles the tissue. Falls back to a flat 2D picture |
 | `game.js` | Controls, map, chart, genes, levels, sound |
 | `test/play.js` | Scripted players that run whole games in Node |
 
@@ -75,4 +79,4 @@ Plain HTML, CSS and JavaScript, with no libraries and no build step. Open `index
 node test/play.js 5 fair
 ```
 
-That plays every level with a script that spreads out, reacts slowly and picks cards loosely. The levels are tuned with three such scripts, not with a large group of human players: a careless one wins most early levels and loses most of the late ones, and a careful one usually gets through, losing more bases the higher it climbs.
+That plays every level with a script that spreads out, reacts slowly and picks cards loosely. The levels are tuned with three such scripts, not with a large group of human players: a skilled one wins every level, a careful but slow one loses the odd late patient to sepsis, and a careless one loses about a third of its games.

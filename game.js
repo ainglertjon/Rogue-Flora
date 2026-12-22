@@ -193,6 +193,8 @@
   const coarse = () => matchMedia('(pointer:coarse)').matches;
   // Each tip stops the game once, the first time the thing happens. when() returns the site to look at.
   const TIPS = {
+    blood: { when: () => S.sw.inV && S.sep > .05 && 'blood', btn: 'Got it',
+      make() { return ['Bacteraemia', 'You are in the blood', [['Fast, and dangerous', 'Blood reaches every organ, but complement coats you here and neutrophils are close.'], ['It causes sepsis', 'The Sepsis bar climbs while you are in the blood and falls when you leave. At 60% the patient is failing. At full they are in shock and die within minutes.'], ['Use it, then get out', 'An ill patient spreads you faster, so some sepsis helps. A base of 45 cells beside a vessel makes a weak spot you can slip through.']], 'Bacteraemia means bacteria in the blood. Sepsis is the body’s own response to infection damaging its organs, and it is the usual way a small infection becomes a deadly one.']; } },
     way: { when: () => S.carrier && S.carrier.t > 1.6 && S.carrier.life - S.carrier.t > 12 && S.carrier.id, btn: 'Take me there', act: () => { if (S.carrier) goTo(S.carrier.id); },
       make() { const c = S.carrier, y = M.WAYS[c.way]; return ['A way to the next patient', wayNow(c), [['1. Go there', `You have ${Math.floor(c.life - c.t)} seconds. ${coarse() ? 'Tap the green alert' : 'Press F'} any time to travel there.`], ['2. Stay in the green ring', `After 2 seconds up to 12 of your cells ${y.get} and leave.`], ['3. They infect the next patient', 'The small figure beside the body map fills up. Get it to 100% and you win.']], y.bio + ' Another chance comes along every half minute or so.']; } },
     squad: { when: () => { const b = C.live(S).find(b => S.cells.filter(c => c.k === 'n' && c.tgt === b.id && c.st === 'fight').length > 1); return b && b.id; }, btn: 'Got it',
@@ -214,7 +216,8 @@
   function openHelp(first) {
     const t = coarse(); $('hsteps').innerHTML = [
       ['Plant a base', `Steer onto a dashed ring and hold ${t ? 'Plant base' : 'Space'}. It costs 12 cells, then it grows by itself.`],
-      ['Travel through the blood', `Push against a red vessel until its wall tears. Or pick a place on the body map and choose Go there.`],
+      ['Travel through the blood', `Push against a red vessel until its wall tears: a few seconds, and 4 cells. A base of 45 cells weakens the vessel beside it, so you can slip through. Or pick a place on the body map and choose Go there.`],
+      ['Do not stay in the blood', 'Bacteria in the blood lead to sepsis. An ill patient spreads you faster, but septic shock kills them in minutes. Get in, get out, and let it settle.'],
       ['Hold several bases', 'The immune system goes for one or two at a time. If one falls, the others carry on.'],
       ['Reach the next patient', `A glove, cough, urine bag or bedpan comes to one of your bases, with a green alert. ${t ? 'Tap the alert' : 'Press F'} and stay in the green ring for 2 seconds.`],
       ['Pick up genes', 'Each time the Next gene bar fills you choose one. Genes defeat drugs and give you new skills.']
@@ -285,6 +288,7 @@
       if (card === n.id) { c.lineWidth = 1.5 * u; c.strokeStyle = '#fff'; c.beginPath(); c.arc(n.x, n.y, r + 2.6 * u, 0, 7); c.stroke(); }
       if (on && S.intents.some(i => i.target === n.id)) { c.strokeStyle = '#c98bff'; c.lineWidth = 1.6 * u; c.beginPath(); c.arc(n.x, n.y, r + (4 + 2 * Math.sin(T * 6)) * u, 0, 7); c.stroke(); }
     }
+    for (const d of C.doors(S)) { c.fillStyle = '#ff8a5c'; c.save(); c.translate(d.x, d.y); c.rotate(.785); c.fillRect(-1.7 * u, -1.7 * u, 3.4 * u, 3.4 * u); c.restore(); }
     for (const a of S.cells) { if (a.t < 0) continue; c.fillStyle = a.k === 'm' ? 'rgba(140,155,255,.8)' : '#ff8a2b'; c.fillRect(a.x - .9 * u, a.y - .9 * u, 1.8 * u, 1.8 * u); }
     if (S.carrier) { const n = M.NICHE[S.carrier.id]; c.strokeStyle = '#7ef5c8'; c.lineWidth = 2 * u; for (const f of [0, .5]) { const g = (T * .8 + f) % 1; c.globalAlpha = 1 - g; c.beginPath(); c.arc(n.x, n.y, (3 + g * 13) * u, 0, 7); c.stroke(); } c.globalAlpha = 1; }
     c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = u; c.strokeRect(V.x - W / V.z / 2, V.y - H / V.z / 2, W / V.z, H / V.z);
@@ -302,7 +306,7 @@
   });
   function openCard(id) { card = id; renderCard(); $('card').classList.add('on'); }
   function closeCard() { card = null; $('card').classList.remove('on'); }
-  function goTo(id) { const n = M.NICHE[id]; S.auto = C.route(S.sw.x, S.sw.y, n.x, n.y); lastDest = id; closeCard(); }
+  function goTo(id) { const n = M.NICHE[id]; S.auto = C.path(S, n.x, n.y); lastDest = id; closeCard(); }
   const lvl = (v, m, c) => `<i><u style="width:${Math.min(100, Math.round(v / m * 100))}%;background:${c}"></u></i>`;
   function renderCard() {
     if (!card) return; const n = M.NICHE[card], b = S.bases[card], on = b && b.n > 0, home = M.HOME[S.org].includes(card), at = C.nearBase(S);
@@ -331,9 +335,11 @@
     if (!S.draft) { $('draft').classList.remove('on'); return; }
     $('dsub').textContent = S.doc.on ? `The patient is on ${C.names(S.doc.drugs)}. The game is paused.` : 'Each one changes what you can do. The game is paused.';
     $('dcards').innerHTML = S.draft.map(id => { const t = B.traitFor(ORG, id), a = C.answers(S, id), sk = t.eff.startsWith('NEW SKILL'); const tint = t.group === 'resist' ? 'var(--drug2)' : t.group === 'survive' ? 'var(--neut)' : 'var(--bug)';
-      return `<button class="mcard g-${t.group}${sk ? ' new' : ''}" data-pick="${id}">${a ? `<em class="ans" style="font-style:normal">Beats ${esc(B.DRUGS[a].name)}</em>` : sk ? '<em class="ans" style="font-style:normal;background:var(--gold)">New skill</em>' : ''}<svg class="ic" viewBox="0 0 62 62" style="color:${tint}" aria-hidden="true">${TICON[id] || GICON[t.group]}</svg><b>${esc(t.name)}</b><span class="gene">${esc(t.gene)}</span><p>${esc(t.eff.replace('NEW SKILL: ', '').replace(/^./, c => c.toUpperCase()))}.</p></button>`; }).join('');
+      return `<button class="mcard g-${t.group}${sk ? ' new' : ''}" data-pick="${id}">${a ? `<em class="ans" style="font-style:normal">Beats ${esc(B.DRUGS[a].name)}</em>` : sk ? '<em class="ans" style="font-style:normal;background:var(--gold)">New skill</em>' : ''}<svg class="ic" viewBox="0 0 62 62" style="color:${tint}" aria-hidden="true">${TICON[id] || GICON[t.group]}</svg><b>${esc(t.name)}</b><span class="gene">${esc(t.gene)}</span><p>${esc(t.eff.replace('NEW SKILL: ', '').replace(/^./, c => c.toUpperCase()))}.</p>${pairOf(id)}</button>`; }).join('');
     $('reroll').disabled = !!S.swapped; $('draft').classList.add('on');
   }
+  // what this gene would unlock with one you already carry
+  function pairOf(id) { const d = B.DUOS.find(d => d.need.includes(id) && d.need.every(g => g === id || S.traits.includes(g))); return d ? `<span class="duo"><b>Pair: ${esc(d.name)}</b> ${esc(d.eff)}.</span>` : ''; }
   function takeCard(id) { if (C.pick(S, id)) { Snd.gene(); renderDraft(); renderAbil(true); } }
   $('dcards').addEventListener('click', e => { const b = e.target.closest('[data-pick]'); if (b) takeCard(b.dataset.pick); });
   $('reroll').addEventListener('click', () => { if (C.reroll(S)) renderDraft(); });
@@ -349,11 +355,11 @@
   const bar = (v, c) => `<i><u style="width:${Math.max(0, Math.min(100, v))}%;background:${c}"></u></i>`;
   function renderUI() {
     const lb = C.live(S), w = S.sw, dy = C.day(S);
-    $('stats').innerHTML = [['Next patient', Math.floor(S.trans) + '%', S.trans, 'var(--bug)', 1], ['This patient', Math.ceil(S.health) + '%', S.health, S.health < 35 ? 'var(--blood2)' : 'var(--gold)', 1], ['Swarm', Math.round(w.n), w.n / C.NMAX * 100, 'var(--bug2)'], ['Exposure', w.expo > .98 ? 'Full' : Math.round(w.expo * 100) + '%', w.expo * 100, 'var(--c3)'], ['Next gene', Math.floor(Math.min(1, S.dna / S.need) * 100) + '%', S.dna / S.need * 100, 'var(--drug2)'], ['Day', dy, S.t / C.STAY * 100, 'var(--mut)']]
+    $('stats').innerHTML = [['Next patient', Math.floor(S.trans) + '%', S.trans, 'var(--bug)', 1], ['This patient', Math.ceil(S.health) + '%', S.health, S.health < 35 ? 'var(--blood2)' : 'var(--gold)', 1], ...(S.sep > .02 ? [[S.shock ? 'Septic shock' : 'Sepsis', Math.round(S.sep * 100) + '%', S.sep * 100, S.sep >= .6 ? 'var(--blood2)' : S.sep >= .3 ? 'var(--gold)' : 'var(--mut)', 1]] : []), ['Swarm', Math.round(w.n), w.n / C.NMAX * 100, 'var(--bug2)'], ['Exposure', w.expo > .98 ? 'Full' : Math.round(w.expo * 100) + '%', w.expo * 100, 'var(--c3)'], ['Next gene', Math.floor(Math.min(1, S.dna / S.need) * 100) + '%', S.dna / S.need * 100, 'var(--drug2)'], ...(S.sep > .02 ? [] : [['Day', dy, S.t / C.STAY * 100, 'var(--mut)']])]
       .map(a => `<div class="st${a[4] ? ' wide' : ''}"><span>${innerWidth < 820 ? { 'Next patient': 'Next pt', 'This patient': 'This pt', 'Next gene': 'Gene' }[a[0]] || a[0] : a[0]}</span><b>${a[1]}</b>${bar(a[2], a[3])}</div>`).join('');
     const cr = S.carrier, cw = cr && M.WAYS[cr.way];
     $('intents').innerHTML = (cr ? `<button class="intent way" data-way="${cr.id}">WAY OUT: ${esc(cw.carrier.toUpperCase())}, ${esc(M.NICHE[cr.id].name.toUpperCase())}<em>${Math.max(0, Math.ceil(cr.life - cr.t))} s</em></button>` : '') + S.intents.slice().sort((a, b) => a.at - b.at).slice(0, cr && W < 820 ? 1 : 2).map(i => { const l = Math.max(0, Math.ceil(i.at - S.t)); return `<div class="intent ${['empiric', 'targeted', 'escalate'].includes(i.kind) ? 'med' : i.kind === 'boss' ? 'boss' : ''} ${l < 6 ? 'near' : ''}">${esc(i.label)}<em>${l} s</em></div>`; }).join('');
-    const steps = [['Plant your first base', S.stat.founded > 0, 'Steer onto the dashed ring and hold ' + (coarse() ? 'Plant base.' : 'Space.')], ['Tear into a blood vessel', !!S.saidB, 'Push against a red vessel until its wall gives way. The blood is the road to every organ.'], ['Hold three bases at once', S.stat.best >= 3, 'Pick a small ring on the body map and choose Go there. Plant when you arrive.'], ['Send your first cells to the next patient', S.stat.rides > 0, cr ? `Go to ${cw.it} at your ${nm(cr.id)} base and stay in the green ring for 2 seconds.` : 'A glove, cough, urine bag or bedpan will come to one of your bases. Watch for the green alert.'], ['Make the patient ill: below 70%', S.health < 70, 'Let your bases grow. An ill patient coughs, leaks and is handled more, so more of you gets out.'], ['Get the next patient to 100% before this one dies', false, 'Keep meeting the green alerts. If This patient falls below 35%, make your most harmful bases lie low.']]; let now = steps.findIndex(x => !x[1]);
+    const steps = [['Plant your first base', S.stat.founded > 0, 'Steer onto the dashed ring and hold ' + (coarse() ? 'Plant base.' : 'Space.')], ['Tear into a blood vessel', !!S.saidB, 'Push against a red vessel and keep pushing. It takes a few seconds, 14 cells to break in, and costs you 4.'], ['Hold three bases at once', S.stat.best >= 3, 'Pick a small ring on the body map and choose Go there. Plant when you arrive.'], ['Send your first cells to the next patient', S.stat.rides > 0, cr ? `Go to ${cw.it} at your ${nm(cr.id)} base and stay in the green ring for 2 seconds.` : 'A glove, cough, urine bag or bedpan will come to one of your bases. Watch for the green alert.'], ['Make the patient ill: below 70%', S.health < 70, 'Let your bases grow. An ill patient coughs, leaks and is handled more, so more of you gets out.'], ['Get the next patient to 100% before this one dies', false, 'Keep meeting the green alerts. If This patient falls below 35%, make your most harmful bases lie low.']]; let now = steps.findIndex(x => !x[1]);
     renderBoss(); if (S.boss) { const B1 = X.BOSSES[S.boss.id]; $('goals').innerHTML = `<h2>${esc(B1.name)}</h2><ul class="bl"><li class="now">${esc(B1.weak)}</li></ul><div class="out"><p>${esc(B1.does)}</p><p><b>You spread at a third of the speed while it is here. Beat it for a gene and +8%.</b></p></div>`; }
     else $('goals').innerHTML = `<h2>Level ${S.level + 1}: ${esc(LV.hosp)}</h2><ul>${steps.map((x, i) => `<li class="${x[1] ? 'done' : i === now ? 'now' : ''}"><span>${esc(x[0])}${i === now ? `<small>${esc(x[2])}</small>` : ''}</span></li>`).join('')}</ul>` + outNow(lb);
     const c = coach(lb); $('coach').textContent = c; $('coach').style.display = c ? '' : 'none';
@@ -378,9 +384,12 @@
     if (w.expo > .8) return ORG.gram === '-' && !C.has(S, 'oag') ? 'Complement will soon burst your cells. Rest beside a base to shed it.' : 'Complement has marked you. Rest beside a base to shed it.';
     if (w.n < 16 && lb.length) return 'Your swarm is thin. Rest beside a base to refill it.';
     if (w.netted) return 'Caught in a web of neutrophil DNA. Push through it.';
+    if (w.thin && S.t - w.thin < 2) return `You need ${C.NEED} cells to break into a vessel. Refill beside a base.`;
+    if (w.wall > .04) return w.inV ? 'Keep pushing to break out.' : 'Keep pushing: the vessel wall is cracking.';
     if (w.site && w.n <= C.COST + 3) return 'A base costs 12 cells. Refill beside another base first.';
     if (w.site) return `${hold} to plant a base in the ${nm(w.site)}. ${M.NICHE[w.site].perk}.`;
-    if (w.wall > .1) return 'Keep pushing: the vessel wall is tearing.';
+    if (S.shock) return w.inV ? 'Septic shock: the patient is dying. Get out of the blood now.' : 'Septic shock: the patient is dying. Stay out of the blood until it passes.';
+    if (S.sep > .45) return w.inV ? 'Sepsis is building while you are in the blood. Break out into tissue.' : 'Let the sepsis settle before you go back into the blood.';
     if (!S.stat.founded) return 'Steer onto the dashed ring, then plant your first base.';
     if (!S.saidB) return 'Your base grows on its own now. Push into a red vessel: it is the road to every organ.';
     if (lb.length < 3) return 'Choose a dashed ring on the body map and go there. While you travel, squads go for your loudest base.';
@@ -418,6 +427,9 @@
       else if (e.k === 'trap') { Snd.crackle(.06, .12); if (!floats.some(f => f.text === 'WASTED' && f.t < 1.5)) floats.push({ x: e.x, y: e.y - 30, t: .6, text: 'WASTED', c: '#7ef5c8', s: .8 }); }
       else if (e.k === 'lyse') Snd.lyse(); else if (e.k === 'volley') { if (seen) Snd.tone(700, 420, .12, 'square', .03); }
       else if (e.k === 'hush') floats.push({ x: S.sw.x, y: S.sw.y - 110, t: 0, text: e.n ? `${e.n} BASE${e.n > 1 ? 'S' : ''} GONE QUIET` : 'TOO EARLY: THE LIGHT IS FAR OFF', c: e.n ? '#9fd4ff' : '#ffd98a' });
+      else if (e.k === 'door') { Snd.crackle(.06, .14); if (seen) floats.push({ x: e.x, y: e.y + 170, t: -1, text: 'WEAK SPOT', c: '#ffb08a' }); }
+      else if (e.k === 'sepsis') { Snd.warn(); shake = 5 * e.n; } else if (e.k === 'shock') { shake = 16; Snd.tone(120, 40, 1.4, 'sawtooth', .12); floats.push({ x: S.sw.x, y: S.sw.y - 150, t: -1.2, text: 'SEPTIC SHOCK', c: '#ff5c6c', s: 1.4 }); }
+      else if (e.k === 'duo') { const d = B.DUOS.find(d => d.id === e.id); Snd.gene(); floats.push({ x: S.sw.x, y: S.sw.y - 130, t: -1.2, text: `GENE PAIR: ${d.name.toUpperCase()}`, c: '#ffd98a', s: 1.25 }); }
       else if (e.k === 'draft') renderDraft();
       else if (e.k === 'act') toast('base', ['', '', 'Two bases. Keep one alive while you plant the next.', 'Three bases. The hospital will start looking for them.', 'More than half way. Everything is coming for you now.'][e.act]);
       else if (e.k === 'over') { endT = 4; if (e.how === 'cleared') life.burstAll(S); Snd.stopHum(); }
@@ -458,7 +470,7 @@
   function showEnd() {
     shown = true; const win = S.over === 'spread', t = S.toll, top = Object.entries({ 'neutrophils': t.neut, 'macrophages': t.mac, 'complement': t.mac9, 'antibiotics': t.drug, 'nursing care': t.care, 'surgery': t.scan, [X.BOSSES[LV.boss].name.replace(/^The /, 'the ').replace(/^(?!the )./, m => m.toLowerCase()).replace(/^pET/, 'PET')]: t.boss || 0 }).sort((a, b) => b[1] - a[1])[0];
     $('endt').textContent = win ? 'You reached the next patient' : S.over === 'dead' ? 'The patient died first' : S.over === 'home' ? 'The patient went home' : 'The infection was cleared';
-    $('endx').textContent = win ? 'You made the host ill enough to spread you and kept it alive long enough to do it. That balance is what natural selection rewards.' : S.over === 'dead' ? `You reached ${Math.floor(S.trans)}% of the way to the next patient. A dead host stops coughing and stops being handled, so the infection ends with it. When the patient drops below 35%, make the bases that harm most lie low.` : S.over === 'home' ? `Twenty-five minutes in, you were ${Math.floor(S.trans)}% of the way there. A quiet infection is outlasted. Bases deeper in the body make the patient ill, and an ill patient spreads you faster.` : `Most of your losses were to ${top[0]}. With no base left, there was nowhere to come back from. Keep a second base somewhere defences barely reach, such as bone.`;
+    $('endx').textContent = win ? 'You made the host ill enough to spread you and kept it alive long enough to do it. That balance is what natural selection rewards.' : S.over === 'dead' ? `You reached ${Math.floor(S.trans)}% of the way to the next patient. A dead host stops coughing and stops being handled, so the infection ends with it. ${S.shock ? 'Septic shock killed them: too long in the blood. Get in, get out, and let the Sepsis bar fall before the next trip.' : 'When the patient drops below 35%, make the bases that harm most lie low.'}` : S.over === 'home' ? `Thirty minutes in, you were ${Math.floor(S.trans)}% of the way there. A quiet infection is outlasted. Bases deeper in the body make the patient ill, and an ill patient spreads you faster.` : `Most of your losses were to ${top[0]}. With no base left, there was nowhere to come back from. Keep a second base somewhere defences barely reach, such as bone.`;
     const wl = Object.entries(S.ways).sort((a, b) => b[1] - a[1]), wt = wl.reduce((a, x) => a + x[1], 0) || 1, person = f => { const id = 'p' + f; return `<svg viewBox="0 0 54 128" aria-hidden="true"><defs><clipPath id="${id}"><rect x="0" y="${128 - 1.28 * f}" width="54" height="${1.28 * f}"/></clipPath></defs>${['#26304f', `#35e0b0" clip-path="url(#${id})`].map(c => `<g fill="none" stroke="${c}" stroke-linecap="round"><path d="M27 12v.1" stroke-width="20"/><path d="M27 38v26" stroke-width="22"/><path d="M13 36 7 66M41 36l6 30" stroke-width="7"/><path d="M21 72v46M33 72v46" stroke-width="10"/></g>`).join('')}</svg>`; };
     $('ways').innerHTML = person(S.over === 'cleared' || S.over === 'home' ? 0 : 100) + `<div>${wl.length ? wl.map(([k, v]) => `<div class="r"><span>${M.WAYS[k].name}</span><i><u style="width:${v / wt * 100}%"></u></i><em>${v.toFixed(0)}%</em></div>`).join('') : ''}<p>${S.stat.rides ? `Left on a glove, cough, urine bag or bedpan ${S.stat.rides} time${S.stat.rides > 1 ? 's' : ''}, missed ${S.stat.missed}` : 'You never left on a glove, cough, urine bag or bedpan. Each one sends as many of you as minutes of leaking.'}</p>${S.bossDone ? `<p>${esc(X.BOSSES[LV.boss].name)}: ${S.bossDone === 'beaten' ? `beaten in ${S.bossT} seconds` : 'you outlasted it'}</p>` : ''}</div>` + person(Math.floor(S.trans));
     $('endr').textContent = 'Your strain resembles: ' + C.resembles(S);
@@ -513,7 +525,7 @@
 
   // ---------------------------------------------------------------- start
   const hot = window.claude && window.claude.hot;
-  function boot(d) { if (d && d.s && d.s.v === 4) { try { S = C.load(d.s); adopt(); if (S.draft) renderDraft(); if (S.meet) showMeet(); if (S.over) showEnd(); } catch (e) { S = null; } } if (!S) { selLv = Math.min(M.LEVELS.length, prog.open) - 1; renderLevels(); size(); } last = performance.now(); requestAnimationFrame(frame); }
+  function boot(d) { if (d && d.s && d.s.v === 5) { try { S = C.load(d.s); adopt(); if (S.draft) renderDraft(); if (S.meet) showMeet(); if (S.over) showEnd(); } catch (e) { S = null; } } if (!S) { selLv = Math.min(M.LEVELS.length, prog.open) - 1; renderLevels(); size(); } last = performance.now(); requestAnimationFrame(frame); }
   if (hot && hot.snapshot) hot.snapshot(() => ({ s: S ? C.save(S) : null }));
   window.rogueFlora = { get s() { return S; }, C, M, V, begin, goTo, get q() { return q; }, get ms() { return msAvg; }, prog };
   if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
