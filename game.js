@@ -317,7 +317,7 @@
   $('card').addEventListener('click', e => { if (e.target.id === 'cardx') return closeCard(); const a = e.target.closest('[data-a]'); if (!a) return; const id = card; if (a.dataset.a === 'go') goTo(id); if (a.dataset.a === 'low') { C.toggleLow(S, id); renderCard(); } if (a.dataset.a === 'take') { if (C.takeOver(S, id)) { closeCard(); } } });
 
   // ---------------------------------------------------------------- chart: EMR, LIS, biology
-  const TAGN = { vital: 'Observations', med: 'Medication', note: 'Note', dx: 'Problem', img: 'Imaging', nurse: 'Nursing' }, STN = { collected: 'Collected', gram: 'Gram stain', growth: 'Growth', id: 'Identified', sens: 'Final' };
+  const TAGN = { vital: 'Observations', med: 'Medication', note: 'Note', dx: 'Problem', img: 'Imaging', nurse: 'Nursing', op: 'Procedure' }, STN = { collected: 'Collected', gram: 'Gram stain', growth: 'Growth', id: 'Identified', sens: 'Final' };
   const rec = (r, tag, cls) => `<div class="rec"><time>${esc(r.at)}</time><div>${tag ? `<span class="tag ${cls}">${esc(tag)}</span>` : ''}<p>${esc(r.text)}</p>${r.bio ? `<details><summary>Why this happens</summary><p>${esc(r.bio)}</p></details>` : ''}</div></div>`;
   function renderLab() {
     const b = $('labbody'), sc = M.SCENARIOS[S.scen];
@@ -377,6 +377,7 @@
     if (S.over) return ''; if (w.down > 0) return 'Your swarm is gone. The strongest base is sending out a new one.';
     if (S.boss) { if (w.n < 13 && lb.length && !['phage', 'pet'].includes(S.boss.id)) return 'Your swarm is thin. Pull back to a base and refill it.'; if (S.boss.id === 'phage') { const nb = C.nearBase(S); if (nb && nb.low && !S.boss.ph.some(p => p.go)) return 'That wave was wasted. Wake the base to draw in the next.'; } const far = hyp(S.boss.x - w.x, S.boss.y - w.y) > 1100 && ['maggot', 'drain', 'plasma'].includes(S.boss.id) || S.boss.id === 'infusion' && !X.KID.some(i => hyp(M.NICHE[i].x - w.x, M.NICHE[i].y - w.y) < 900); return X.tip(S) + (S.boss.id === 'pet' && S.boss.n ? touch ? ' Tap Quiet all.' : ' Press Q.' : far && !S.auto ? touch ? ' Tap the red bar to go there.' : ' Press B to go there.' : ''); }
     const scan = S.intents.find(i => i.kind === 'scan'); if (scan && S.bases[scan.target] && !S.bases[scan.target].low && scan.at - S.t < 14) return `A scan is about to find your ${nm(scan.target)} base. Make it lie low from the map, or lose most of it.`;
+    const op = S.intents.find(i => i.kind === 'source'), ob = op && S.bases[op.target]; if (ob && ob.n > 0 && (op.at - S.t < 9 || op.lead - (op.at - S.t) < 9)) return `Surgeons are coming for your ${nm(op.target)} base and hiding will not stop them. Plant somewhere else, or wait beside it and leave with the cells that get out.`;
     if (S.carrier) { const n = M.NICHE[S.carrier.id], c = S.carrier, lf = c.life - c.t, d = hyp(n.x - w.x, n.y - w.y);
       if (d < 250) return w.n > 10 ? `Stay in the green ring. Your cells are about to ${M.WAYS[c.way].get}.` : 'Your swarm is too thin to send anyone. Wait to refill.';
       if (!S.stat.rides || lf > 6) return `${wayNow(c)}. ` + (S.auto && lastDest === c.id ? 'On your way.' : `Go there and some of you will reach the next patient.${touch ? ' Tap the green alert.' : ' Press F.'}`); }

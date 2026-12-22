@@ -67,7 +67,7 @@
       bases: {}, cells: [], nets: [], picks: [], crew: [], trail: [], holes: [],
       health: 100, trans: 0, dna: 0, need: 9, draws: 0, draft: null, ab: lv.ab0, sick: 0, sep: 0, shock: false, sepS: 0,
       traits: o.start.concat((keep || []).filter(id => !o.start.includes(id) && canEvolve(o, id))), skill: { sign: 0, toxin: 0, qs: 0, phase: 0 }, surge: 0,
-      squadAt: 48, macAt: 0, pickAt: 0, crewAt: 6, careAt: lv.care + 25, scanAt: 210 + lv.scan * .3, act: 1,
+      squadAt: 48, macAt: 0, pickAt: 0, crewAt: 6, careAt: lv.care + 25, opAt: 0, scanAt: 210 + lv.scan * .3, act: 1,
       doc: { on: false, drugs: [], dose: 0, doseAt: 1e9, stage: -1, at: 0, cultures: 0, reAt: 1e9, ast: null, escAt: 0 },
       intents: [], front: null, auto: null, carrier: null, carAt: 62, ways: {}, boss: null, bossAt: 0, bossDone: null, meet: false,
       toll: { neut: 0, mac: 0, mac9: 0, drug: 0, net: 0, care: 0, scan: 0 }, stat: { founded: 0, lost: 0, burst: 0, killed: 0, healed: 0, best: 0, deep: [], rides: 0, missed: 0 },
@@ -238,6 +238,7 @@
       intent(s, 'empiric', `${sc.symptom.toUpperCase()} → ${names(sc.empiric).toUpperCase()}`, LEAD + 4);
       emr(s, 'vital', `Temp 38.4. ${sc.symptom}. Reviewed by the team.`, 'Fever is the host’s own doing. Immune cells sensing bacterial wall fragments release signals that reset the brain’s thermostat.');
     }
+    source(s, D);
     for (const i of s.intents.filter(i => s.t >= i.at)) {
       s.intents.splice(s.intents.indexOf(i), 1);
       if (i.kind === 'empiric') {
@@ -256,14 +257,15 @@
           else { const cut = b.n * (b.sh > 5 ? .2 : .45); b.sh = 0; b.n -= cut; s.toll.care += cut; s.ev.push({ k: 'text', x: n.x, y: n.y - 80, text: `${n.care} −${Math.round(cut)}` }); }
           s.ev.push({ k: 'care', x: n.x, y: n.y }); emr(s, 'nurse', `${n.care[0] + n.care.slice(1).toLowerCase()} done.`, 'Simple physical care removes more bacteria from a surface than most drugs do.');
         }
-      } else if (i.kind === 'scan') {
+      } else if (i.kind === 'source') operate(s, i);
+      else if (i.kind === 'scan') {
         const b = s.bases[i.target], n = M.NICHE[i.target];
         if (b && b.n > 0) {
-          const op = b.id === 'line' ? 'Line removed' : b.id === 'valve' ? 'Valve surgery' : 'Drained under CT';
+          const op = b.id === 'line' ? 'Line changed over a wire' : b.id === 'valve' ? 'Vegetation aspirated' : 'Aspirated under CT';
           if (b.low) { s.ev.push({ k: 'text', x: n.x, y: n.y - 80, text: 'SCAN MISSED IT', good: 1 }); emr(s, 'img', `CT ${n.name.toLowerCase()}: no collection seen.`, 'Small, quiet infections are easily missed on a scan.'); }
           else {
             const cut = b.n * .8; b.n -= cut; b.sh = 0; b.wall = 0; s.toll.scan += cut; s.ev.push({ k: 'drain', x: n.x, y: n.y }); s.ev.push({ k: 'text', x: n.x, y: n.y - 80, text: `${op.toUpperCase()} −${Math.round(cut)}` });
-            emr(s, 'img', `${op}: ${n.name.toLowerCase()}. Specimen sent.`, 'Source control. Antibiotics penetrate pus badly, so a collection has to be drained whatever the drug.');
+            emr(s, 'img', `${op}: ${n.name.toLowerCase()}. Specimen sent.`, 'Antibiotics penetrate pus badly, so it is taken out where a needle can reach. A needle or a wire empties the site without removing it, and what is left can grow back.');
             if (b.n < 5) loseBase(s, b, `${op}.`, 45);
           }
         }
@@ -291,9 +293,42 @@
     // imaging finds the biggest deep base
     if (s.lv.scan && s.t >= s.scanAt && D.on) {
       s.scanAt = s.t + s.lv.scan * (s.trans > 55 ? .75 : 1);
-      const b = live(s).filter(b => !M.NICHE[b.id].surface && !b.low && b.n > 40).sort((a, b) => b.n - a.n)[0];
+      const b = live(s).filter(b => !M.NICHE[b.id].surface && !b.low && b.n > 40 && !s.intents.some(i => i.target === b.id)).sort((a, b) => b.n - a.n)[0];
       if (b) { intent(s, 'scan', `CT SCAN → ${M.NICHE[b.id].name.toUpperCase()}`, 17, b.id); emr(s, 'img', `CT requested: ${M.NICHE[b.id].name.toLowerCase()}.`, 'Imaging looks for a collection big enough to drain.'); }
     }
+  }
+
+  // Source control. When drugs have had a few days and the patient is still ill, the site itself is taken out.
+  // Biofilm and a poor blood supply are what make drugs fail, so both bring the surgeon sooner.
+  // A base that is lying low is not chosen, but once the order is written hiding does not help: they know where it is.
+  const OLD = 3 * DAY, ILL = 70, OPLEAD = 28, OPBAN = 90;
+  function source(s, D) {
+    if (s.boss) {                                            // one thing at a time: a boss puts surgery off, as it does scans
+      const i = s.intents.find(i => i.kind === 'source');
+      if (i) { const o = M.SOURCE[i.target]; s.intents.splice(s.intents.indexOf(i), 1); emr(s, 'op', `${o.op[0] + o.op.slice(1).toLowerCase()} postponed. To be booked again.`, ''); }
+      s.opAt = s.t + 12; return;
+    }
+    if (s.bossAt && !s.bossDone) return;
+    if (!D.on || D.dose < 2 || s.t < (s.opAt || 0) || s.intents.some(i => i.kind === 'source')) return;
+    const film = has(s, 'biofilm'); if (s.health > ILL + (film ? 12 : 0)) return;
+    const worth = b => b.n * (1.6 - Math.min(1, M.NICHE[b.id].blood)) * (M.NICHE[b.id].plastic ? 1.5 : 1);
+    const b = live(s).filter(b => { const o = M.SOURCE[b.id]; return o && (o.bed || s.lv.scan) && !b.low && b.n > 25 && s.t - b.born > OLD * (film ? .65 : 1) && !s.intents.some(i => i.target === b.id); }).sort((p, q) => worth(q) - worth(p))[0];
+    if (!b) return;
+    const o = M.SOURCE[b.id]; s.opAt = s.t + (s.lv.scan ? s.lv.scan * 1.6 : 200);
+    intent(s, 'source', `${o.op} → ${M.NICHE[b.id].name.toUpperCase()}`, OPLEAD, b.id); s.intents[s.intents.length - 1].born = b.born;
+    emr(s, 'op', o.order, `Source control. ${film ? 'Biofilm shelters bacteria from drugs that work well in the laboratory, so the site is not clearing.' : 'The site is not clearing on drugs alone.'} The next step is to remove it.`);
+  }
+  function operate(s, i) {
+    const b = s.bases[i.target], n = M.NICHE[i.target], o = M.SOURCE[i.target], w = s.sw;
+    if (!b || b.n <= 0 || b.born !== i.born) { emr(s, 'op', `${o.op[0] + o.op.slice(1).toLowerCase()} cancelled: ${n.name.toLowerCase()} already clear.`, ''); return; }
+    const was = b.n; s.toll.scan += was; s.stat.cut = (s.stat.cut || 0) + 1;
+    s.ev.push({ k: 'drain', x: n.x, y: n.y }); s.ev.push({ k: 'text', x: n.x, y: n.y - 175, text: `${o.fx} −${Math.round(was)}` });
+    emr(s, 'op', `Procedure note: ${o.done}`, o.bio);
+    if (w.down <= 0 && hyp(n.x - w.x, n.y - w.y) < 270) {     // handling infected tissue showers the blood, and you can go with it
+      const k = Math.min(NMAX - w.n, was * .3); w.n += k;
+      if (k >= 1) s.ev.push({ k: 'text', x: w.x, y: w.y - 110, text: `+${Math.round(k)} CELLS GOT OUT`, good: 1 });
+    }
+    loseBase(s, b, `${o.fx[0] + o.fx.slice(1).toLowerCase()}.`, OPBAN);
   }
 
   // ---- one step ----
