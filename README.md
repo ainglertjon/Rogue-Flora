@@ -17,6 +17,7 @@ A level takes about 8 to 18 minutes.
 | Travel | Pick a place on the body map, then **Go there** |
 | Get out | Meet a carrier at your base while it is there. **F** takes you to it |
 | Skills | 1 to 4 |
+| Fight a boss | **B** takes you to it. In the PET scan, Q quiets every base in the light's path |
 | Make a base lie low | Q beside it, or from the map |
 | Chart | C |
 
@@ -25,6 +26,21 @@ A level takes about 8 to 18 minutes.
 - **Your swarm** picks up iron and plasmids, breaks up repair crews, and refills beside a base. Complement coats it while it travels, fastest in the blood.
 - **Genes** change what you can do: a toxin blast, a quorum signal to every base, bases that wake again after being wiped out, a fibrin wall that stops the first neutrophils.
 - **Levels** are the next patients. Each has a healthier host and a better hospital, and you carry one gene across.
+
+## The bosses
+
+Each hospital has one, about a third of the way through. The game pauses to say what it does and how to beat it. While it is there you spread at a third of the speed. Beat it for a gene and +8%, or hold out for 150 seconds and it leaves.
+
+| Level | Boss | Its weakness |
+|---|---|---|
+| 1 | Maggot therapy | It rests after a lunge, and suffocates if you smother it |
+| 2 | Phage therapy | Phages cannot copy themselves in resting cells |
+| 3 | The chest drain | It clogs with debris |
+| 4 | The last-resort drug | It injures the kidneys, and doctors have to stop |
+| 5 | The surgeon | A bleeding vessel hides the field |
+| 6 | The giant cell | It chokes on a base too big to swallow |
+| 7 | The plasma cell | Its lymph node can be destroyed |
+| 8 | The PET scan | It only sees active infection, so go quiet |
 
 ## The biology in it
 
@@ -49,6 +65,7 @@ Plain HTML, CSS and JavaScript, with no libraries and no build step. Open `index
 |---|---|
 | `biology.js` | Organisms, drugs, genes, and which gene defeats which drug |
 | `body.js` | The body map, vessels, infection sites, scenarios and levels |
+| `boss.js` | The eight boss encounters |
 | `engine.js` | The rules: a full simulation with no page attached |
 | `render.js` | WebGL 2: tissue in one fragment shader, everything that moves as lit sprites, then a glow pass. The heart beats, the vessels carry its pulse, and both race as the patient sickens. Falls back to a flat 2D picture |
 | `game.js` | Controls, map, chart, genes, levels, sound |

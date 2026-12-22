@@ -2,7 +2,7 @@
 //   node test/play.js [games per pair] [style]
 require('../engine.js');
 const C = globalThis.RogueFlora, M = globalThis.RogueBody, hyp = Math.hypot;
-const PAIRS = []; M.LEVELS.forEach((l, i) => { for (const o in M.SCENARIOS[l.scen].orgs) PAIRS.push([i, o]); });
+const X = globalThis.RogueBoss, PAIRS = []; M.LEVELS.forEach((l, i) => { for (const o in M.SCENARIOS[l.scen].orgs) PAIRS.push([i, o]); });
 
 // good: spreads out, defends, reads the cards. fair: the same ideas, slower and less exact. plain: spreads out, random cards, no skills. sitter: never leaves home.
 function play(sc, org, seed, style, trace, stop) {
@@ -39,13 +39,32 @@ function play(sc, org, seed, style, trace, stop) {
       if (style === 'good' || (style === 'fair' && r() < .6)) {
         const close = s.cells.filter(c => hyp(c.x - w.x, c.y - w.y) < 230).length;
         if (close > 2) C.useSkill(s, 'toxin'); if (close > 1) C.useSkill(s, 'sign'); if (nb.length > 2) C.useSkill(s, 'qs'); if (s.ab > .5) C.useSkill(s, 'phase');
-        for (const b of nb) { const hunted = s.intents.some(i => i.kind === 'scan' && i.target === b.id) || (s.health < (b.low ? 48 : 32) && M.NICHE[b.id].harm > .35 && s.trans < 92); if (b.low !== hunted) C.toggleLow(s, b.id); }
+        for (const b of nb) { if (b.lowT || (s.boss && s.boss.id === 'phage')) continue; const hunted = s.intents.some(i => i.kind === 'scan' && i.target === b.id) || (s.health < (b.low ? 48 : 32) && M.NICHE[b.id].harm > .35 && s.trans < 92); if (b.low !== hunted) C.toggleLow(s, b.id); }
       }
     }
-    C.tick(s, dt, inp); s.ev.length = 0;
+    if (s.meet) s.meet = false;
+    let use = inp; if (s.boss && style !== 'plain' && style !== 'sitter' && w.down <= 0) use = fight(s, style, dt) || inp;
+    C.tick(s, dt, use); s.ev.length = 0;
     if (trace && Math.abs(s.t % 30) < dt) console.log(Math.round(s.t) + 's', 'sw', Math.round(w.n), 'hp', Math.round(s.health), 'tr', Math.round(s.trans), 'ab', s.ab.toFixed(1), 'cells', s.cells.length, s.doc.drugs.join('+'), C.live(s).map(b => b.id + Math.round(b.n)).join(' '));
   }
   return { how: s.over || 'timeout', t: s.t, s, drafts };
+}
+// how a player who has read the boss card fights it. fair reacts late.
+function fight(s, style, dt) {
+  const b = s.boss, w = s.sw, m = s.mind || (s.mind = {}), slow = style === 'fair' ? .55 : .15, go = (x, y, k) => { const d = hyp(x - w.x, y - w.y) || 1, f = Math.min(1, d / 60) * (k || 1); return { x: (x - w.x) / d * f, y: (y - w.y) / d * f }; };
+  const walk = (x, y, r) => { if (hyp(x - w.x, y - w.y) < (r || 420)) { s.auto = null; return 1; } if (!s.auto || m.tx !== x || m.ty !== y) { m.tx = x; m.ty = y; s.auto = C.route(w.x, w.y, x, y); } return 0; };
+  const away = (x, y) => { const d = hyp(x - w.x, y - w.y) || 1; return { x: (w.x - x) / d, y: (w.y - y) / d }; };
+  if (w.n < 17) { const l = C.live(s).map(e => M.NICHE[e.id]).sort((p, q) => hyp(p.x - w.x, p.y - w.y) - hyp(q.x - w.x, q.y - w.y))[0]; m.heal = 1; if (l && b.id !== 'pet' && b.id !== 'phage') { if (walk(l.x, l.y, 200)) return { x: 0, y: 0 }; return null; } }
+  if (m.st !== b.st) { m.st = b.st; m.d = 0; } m.d += dt; const late = m.d < slow, d = hyp(b.x - w.x, b.y - w.y);
+  if (b.id === 'maggot') { if (!walk(1600, 5470, 520)) return null; if (late) return { x: 0, y: 0 }; if (b.st === 'rest') return go(b.x, b.y); if (b.st === 'aim' || b.st === 'lunge') { const a = Math.atan2(w.y - b.y, w.x - b.x) + 1.57; return { x: Math.cos(a), y: Math.sin(a) }; } return d < 240 ? away(b.x, b.y) : d > 400 ? go(b.x, b.y) : { x: 0, y: 0 }; }
+  if (b.id === 'phage') { const l = C.live(s).map(e => M.NICHE[e.id]).sort((p, q) => hyp(p.x - w.x, p.y - w.y) - hyp(q.x - w.x, q.y - w.y))[0]; if (!l) return null; if (!walk(l.x, l.y, 150)) return null; const e = s.bases[l.id], inn = b.ph.filter(p => p.go === l.id && !p.on), c = inn.some(p => hyp(p.x - l.x, p.y - l.y) < (style === 'fair' ? 190 : 260)); if (e.low !== c) C.toggleLow(s, l.id); return { x: 0, y: 0 }; }
+  if (b.id === 'drain') { if (!walk(b.x, b.y, 480)) return null; if (b.st === 'flush' && !late) return away(b.x, b.y); return d < 200 ? away(b.x, b.y) : d > 290 ? go(b.x, b.y) : { x: 0, y: 0 }; }
+  if (b.id === 'infusion') { const k = X.KID.map(i => M.NICHE[i]).sort((p, q) => hyp(p.x - w.x, p.y - w.y) - hyp(q.x - w.x, q.y - w.y))[0]; if (!walk(k.x, k.y, 200)) return null; const g = go(k.x, k.y); return { x: g.x, y: g.y, plant: !(s.bases[k.id] && s.bases[k.id].n > 0) && w.n > 30 }; }
+  if (b.id === 'surgeon') { if (b.st === 'mark' && !late) { const a = b.a + 1.57, q = (w.x - b.cx) * Math.cos(a) + (w.y - b.cy) * Math.sin(a) >= 0 ? 1 : -1; return { x: Math.cos(a) * q, y: Math.sin(a) * q }; } const v = M.vesselAt(w.x, w.y), a = Math.atan2(w.y - v.y, w.x - v.x); if (w.inV) return { x: Math.cos(a) || 1, y: Math.sin(a) }; return v.d > 150 ? go(v.x, v.y) : v.d < 80 ? away(v.x, v.y) : { x: 0, y: 0 }; }
+  if (b.id === 'giant') { if (b.st === 'choke') return go(b.x, b.y); const l = C.live(s).filter(e => e.n >= 55 && !M.NICHE[e.id].surface).map(e => M.NICHE[e.id]).sort((p, q) => hyp(p.x - w.x, p.y - w.y) - hyp(q.x - w.x, q.y - w.y))[0]; if (!l) return d < 320 ? away(b.x, b.y) : null; const a = Math.atan2(l.y - b.y, l.x - b.x); if (!walk(l.x, l.y, 420)) return null; return go(l.x + Math.cos(a) * 190, l.y + Math.sin(a) * 190); }
+  if (b.id === 'plasma') { if (!walk(b.x, b.y, 420)) return null; const a = Math.atan2(w.y - b.y, w.x - b.x) + (style === 'fair' ? .5 : 1); return go(b.x + Math.cos(a) * 150, b.y + Math.sin(a) * 150); }
+  if (b.id === 'pet') { const c = C.live(s).some(e => { const q = (M.NICHE[e.id].y - b.y) * b.dir; return b.st === 'sweep' && !e.low && q > 0 && q < (style === 'fair' ? 420 : 700); }); if (c) C.hush(s); const q = (w.y - b.y) * b.dir; if (b.st === 'sweep' && q > -90 && q < 420) { s.auto = null; return { x: 0, y: 0 }; } return null; }
+  return null;
 }
 module.exports = { play, PAIRS };
 if (require.main === module) {
@@ -54,9 +73,9 @@ if (require.main === module) {
   for (const st of styles) {
     const tot = {}; let T = 0, k = 0;
     for (const [sc, o] of PAIRS) {
-      const r = {}; let t = 0, d = 0, f = 0, l = 0, b = 0, rd = 0;
-      for (let i = 1; i <= N; i++) { const g = play(sc, o, i * 7919, st); r[g.how] = (r[g.how] || 0) + 1; tot[g.how] = (tot[g.how] || 0) + 1; t += g.t; d += g.drafts.length; f += g.s.stat.founded; l += g.s.stat.lost; b += g.s.stat.best; rd += g.s.stat.rides; T += g.t; k++; }
-      console.log(st.padEnd(7), ((sc + 1) + ' ' + M.LEVELS[sc].scen + '/' + o).padEnd(20), JSON.stringify(r).padEnd(44), (t / N / 60).toFixed(1) + ' min', 'drafts', (d / N).toFixed(1), 'founded', (f / N).toFixed(1), 'lost', (l / N).toFixed(1), 'best', (b / N).toFixed(1), 'rides', (rd / N).toFixed(1));
+      const r = {}; let t = 0, d = 0, f = 0, l = 0, b = 0, rd = 0, bw = 0, bt = 0, bl = 0;
+      for (let i = 1; i <= N; i++) { const g = play(sc, o, i * 7919, st); r[g.how] = (r[g.how] || 0) + 1; tot[g.how] = (tot[g.how] || 0) + 1; t += g.t; d += g.drafts.length; f += g.s.stat.founded; l += g.s.stat.lost; b += g.s.stat.best; rd += g.s.stat.rides; if (g.s.bossDone === 'beaten') bw++; bt += g.s.bossT || 0; bl += g.s.toll.boss || 0; T += g.t; k++; }
+      console.log(st.padEnd(7), ((sc + 1) + ' ' + M.LEVELS[sc].scen + '/' + o).padEnd(20), JSON.stringify(r).padEnd(44), (t / N / 60).toFixed(1) + ' min', 'drafts', (d / N).toFixed(1), 'founded', (f / N).toFixed(1), 'lost', (l / N).toFixed(1), 'best', (b / N).toFixed(1), 'rides', (rd / N).toFixed(1), M.LEVELS[sc].boss, 'beaten', bw + '/' + N, (bt / N).toFixed(0) + ' s', 'cost', (bl / N).toFixed(0));
     }
     console.log(st, JSON.stringify(tot), (T / k / 60).toFixed(1) + ' min\n');
   }

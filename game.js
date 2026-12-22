@@ -1,6 +1,6 @@
 // Rogue Flora — input, readouts, map, chart and levels. The rules live in engine.js, the picture in render.js.
 (function () {
-  const C = window.RogueFlora, M = window.RogueBody, B = window.RogueBio, RR = window.RogueRender, hyp = Math.hypot;
+  const C = window.RogueFlora, M = window.RogueBody, B = window.RogueBio, RR = window.RogueRender, X = window.RogueBoss, hyp = Math.hypot;
   const $ = id => document.getElementById(id), esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
   const cap = s => s[0].toUpperCase() + s.slice(1);
@@ -130,7 +130,7 @@
     $('levels').innerHTML = M.LEVELS.map((l, i) => {
       const sc = M.SCENARIOS[l.scen], open = i < prog.open;
       const def = Math.round((l.imm - .3) / 2.05 * 100), hos = Math.round((1.75 - l.lab) / 1.35 * 100);
-      return `<button class="lv" data-lv="${i}" ${open ? '' : 'disabled'} aria-pressed="${i === selLv}"><div class="n">Level ${i + 1}</div>${prog.won[i] ? '<div class="won">✓ Spread</div>' : ''}<b>${esc(l.hosp)}</b><span>${esc(l.host)}</span><span>${esc(sc.name)}</span>
+      return `<button class="lv" data-lv="${i}" ${open ? '' : 'disabled'} aria-pressed="${i === selLv}"><div class="n">Level ${i + 1}</div>${prog.won[i] ? '<div class="won">✓ Spread</div>' : ''}<b>${esc(l.hosp)}</b><span>${esc(l.host)}</span><span>${esc(sc.name)}</span><span class="bs">Boss: ${esc(X.BOSSES[l.boss].name)}</span>
         <div class="bars">Patient<i><u style="width:${def}%;background:var(--neut)"></u></i>Hospital<i><u style="width:${hos}%;background:var(--drug2)"></u></i></div></button>`;
     }).join('');
     const l = M.LEVELS[selLv], sc = M.SCENARIOS[l.scen], keep = prog.keep;
@@ -151,7 +151,7 @@
   }
   function adopt() {
     ORG = B.ORGS[S.org]; LV = S.lv; life = RR.Life(rd, still); V.x = S.sw.x; V.y = S.sw.y; floats = []; packs = []; shownT = S.trans; toasts = []; $('toasts').innerHTML = ''; paused = false; endT = 0; shown = false; lastDest = null; closeCard(); coachT = 0;
-    $('start').classList.remove('on'); $('end').classList.remove('on'); $('draft').classList.remove('on'); $('ui').hidden = false; $('pause').textContent = 'Pause'; size(); renderAbil(true); renderUI();
+    $('start').classList.remove('on'); $('end').classList.remove('on'); $('draft').classList.remove('on'); $('meet').classList.remove('on'); $('ui').hidden = false; $('pause').textContent = 'Pause'; size(); renderAbil(true); renderUI();
   }
 
   // ---------------------------------------------------------------- input
@@ -161,9 +161,10 @@
     if (e.repeat) return; keys[k] = 1; if (!S) return;
     if (k === 'escape') { if ($('lab').classList.contains('on')) openLab(false); else if (card) closeCard(); else if ($('start').classList.contains('on') && !$('back').hidden) $('start').classList.remove('on'); return; }
     if (S.draft && '1234'.includes(k) && k) { const id = S.draft[+k - 1]; if (id) takeCard(id); return; }
+    if ($('meet').classList.contains('on')) { if (k === 'enter' || k === ' ') { e.preventDefault(); fight(); } return; }
     if (k === 'c') openLab(!$('lab').classList.contains('on'));
     if (anyOpen()) return;
-    if (k === 'p') togglePause(); if (k === 'q') quiet(); if (k === 'f' && S.carrier) goTo(S.carrier.id);
+    if (k === 'p') togglePause(); if (k === 'q') quiet(); if (k === 'f' && S.carrier) goTo(S.carrier.id); if (k === 'b' && S.boss) toBoss();
     if ('1234'.includes(k)) { const l = C.skills(S)[+k - 1]; if (l) use(l.id); }
   });
   addEventListener('keyup', e => { keys[e.key.toLowerCase()] = 0; }); addEventListener('blur', () => { for (const k in keys) keys[k] = 0; ptr = null; plantBtn = false; });
@@ -178,12 +179,32 @@
     if (!x && !y && ptr) { const p = toScr(S.sw.x, S.sw.y), dx = ptr.x - p[0], dy = ptr.y - p[1], d = hyp(dx, dy); if (d > 16) { const f = Math.min(1, d / 90); x = dx / d * f; y = dy / d * f; } }
     return { x, y, plant: !!(keys[' '] || plantBtn) };
   }
-  const anyOpen = () => ['start', 'end', 'draft', 'lab'].some(i => $(i).classList.contains('on'));
+  const anyOpen = () => ['start', 'end', 'draft', 'lab', 'meet'].some(i => $(i).classList.contains('on'));
   function togglePause() { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; }
   $('pause').addEventListener('click', togglePause);
   $('sound').addEventListener('click', () => { const on = Snd.toggle(); $('sound').setAttribute('aria-pressed', on); });
   function use(id) { if (C.useSkill(S, id)) { Snd.breach(); shake = 5; } }
-  function quiet() { const b = C.nearBase(S); if (b) C.toggleLow(S, b.id); }
+  // ---- bosses
+  let metAt = 0;
+  function showMeet() {
+    const B1 = X.BOSSES[S.boss.id]; metAt = performance.now(); keys[' '] = 0; plantBtn = false; ptr = null;
+    $('mt').textContent = B1.name; $('mdoes').textContent = B1.does; $('mweak').textContent = B1.weak; $('mbio').textContent = B1.bio; $('meet').classList.add('on');
+  }
+  function fight() { if (performance.now() - metAt < 700) return; S.meet = false; $('ui').classList.remove('met'); $('meet').classList.remove('on'); $('go').blur(); Snd.breach(); }
+  $('go').addEventListener('click', fight);
+  // where to stand for this boss
+  function bossSite() {
+    const b = S.boss, w = S.sw, near = l => l.map(i => M.NICHE[i]).sort((p, q) => hyp(p.x - w.x, p.y - w.y) - hyp(q.x - w.x, q.y - w.y))[0], lb = C.live(S);
+    if (b.id === 'maggot') return 'wound'; if (b.id === 'drain') return b.site; if (b.id === 'infusion') return near(X.KID).id; if (b.id === 'plasma') return M.NICHES.slice().sort((p, q) => hyp(p.x - b.x, p.y - b.y) - hyp(q.x - b.x, q.y - b.y))[0].id;
+    const l = lb.filter(e => b.id !== 'giant' || (e.n >= 55 && !M.NICHE[e.id].surface)).map(e => e.id); return l.length ? near(l).id : null;
+  }
+  function toBoss() { const id = bossSite(); if (id) goTo(id); }
+  $('bossbar').addEventListener('pointerdown', e => { e.preventDefault(); if (S && S.boss) toBoss(); });
+  function renderBoss() {
+    const b = S.boss, el = $('bossbar'); $('ui').classList.toggle('fight', !!b); $('ui').classList.toggle('met', S.meet); if (!b) { el.hidden = true; return; } const B1 = X.BOSSES[b.id]; el.hidden = false; el.classList.toggle('open', !!b.n);
+    el.innerHTML = `<b>${esc(B1.name)}</b><span>${b.id === 'pet' ? `${b.sweep} of 3 clean sweeps` : `${esc(B1.bar)} ${Math.ceil(b.hp * 100)}%`}</span><em>${Math.max(0, Math.ceil(X.STAY - b.t))} s left</em><i><u style="width:${b.hp * 100}%"></u></i>`;
+  }
+  function quiet() { if (S.boss && S.boss.id === 'pet') { if (C.hush(S)) Snd.tone(300, 120, .4, 'sine', .1); return; } const b = C.nearBase(S); if (b) C.toggleLow(S, b.id); }
   $('abil').addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); if (b.dataset.k === 'plant') plantBtn = true; });
   $('abil').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.k; if (k === 'plant') return; if (k === 'low') quiet(); else use(k); });
 
@@ -227,6 +248,10 @@
     if (S.carrier) { const n = M.NICHE[S.carrier.id]; c.strokeStyle = '#7ef5c8'; c.lineWidth = 2 * u; for (const f of [0, .5]) { const g = (T * .8 + f) % 1; c.globalAlpha = 1 - g; c.beginPath(); c.arc(n.x, n.y, (3 + g * 13) * u, 0, 7); c.stroke(); } c.globalAlpha = 1; }
     c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = u; c.strokeRect(V.x - W / V.z / 2, V.y - H / V.z / 2, W / V.z, H / V.z);
     if (S.sw.down <= 0) { c.fillStyle = '#fff'; c.beginPath(); c.arc(S.sw.x, S.sw.y, 2.7 * u, 0, 7); c.fill(); c.strokeStyle = '#35e0b0'; c.lineWidth = 1.5 * u; c.beginPath(); c.arc(S.sw.x, S.sw.y, (4.5 + Math.sin(T * 4)) * u, 0, 7); c.stroke(); }
+    if (S.boss) { const b = S.boss; c.strokeStyle = '#ff5c5c'; c.fillStyle = '#ff5c5c'; c.lineWidth = 2 * u;
+      if (b.id === 'pet') { if (b.st === 'sweep') { c.strokeStyle = '#8fe4ff'; c.beginPath(); c.moveTo(0, b.y); c.lineTo(M.W, b.y); c.stroke(); } }
+      else if (b.id === 'infusion') { for (const i of X.KID) { const n = M.NICHE[i]; c.strokeStyle = '#ffc83d'; c.beginPath(); c.arc(n.x, n.y, (6 + Math.sin(T * 5)) * u, 0, 7); c.stroke(); } if (b.r > 0) { c.strokeStyle = 'rgba(190,110,255,.9)'; c.beginPath(); c.arc(b.x, b.y, b.r, 0, 7); c.stroke(); } }
+      else { c.beginPath(); c.arc(b.x, b.y, 3.6 * u, 0, 7); c.fill(); c.beginPath(); c.arc(b.x, b.y, (7 + 2 * Math.sin(T * 6)) * u, 0, 7); c.stroke(); } }
     drawNext(); drawPacks();
   }
   mp.addEventListener('click', e => {
@@ -275,8 +300,8 @@
   // ---------------------------------------------------------------- readouts
   let abKey = '';
   function renderAbil(force) {
-    const sk = C.skills(S), nb = C.nearBase(S), key = sk.map(k => k.id).join() + (nb ? nb.low : 'x');
-    if (force || key !== abKey) { abKey = key; $('abil').innerHTML = `<button class="ab plant" data-k="plant"><b>Plant base</b><span>${matchMedia('(pointer:coarse)').matches ? 'hold' : 'hold Space'}</span></button>` + sk.map((k, i) => `<button class="ab" data-k="${k.id}" title="${esc(k.eff)}"><u></u><b>${esc(k.name)}</b><span>${i + 1}</span></button>`).join('') + (nb ? `<button class="ab" data-k="low"><b>${nb.low ? 'Wake base' : 'Lie low'}</b><span>Q</span></button>` : ''); }
+    const sk = C.skills(S), nb = C.nearBase(S), pet = S.boss && S.boss.id === 'pet', key = sk.map(k => k.id).join() + (nb ? nb.low : 'x') + (pet ? 'p' : '');
+    if (force || key !== abKey) { abKey = key; $('abil').innerHTML = `<button class="ab plant" data-k="plant"><b>Plant base</b><span>${matchMedia('(pointer:coarse)').matches ? 'hold' : 'hold Space'}</span></button>` + sk.map((k, i) => `<button class="ab" data-k="${k.id}" title="${esc(k.eff)}"><u></u><b>${esc(k.name)}</b><span>${i + 1}</span></button>`).join('') + (pet ? '<button class="ab on" data-k="low"><b>Quiet all</b><span>Q</span></button>' : nb ? `<button class="ab" data-k="low"><b>${nb.low ? 'Wake base' : 'Lie low'}</b><span>Q</span></button>` : ''); }
     for (const k of sk) { const b = $('abil').querySelector(`[data-k=${k.id}]`), cd = S.skill[k.id]; b.disabled = cd > 0; b.querySelector('u').style.width = 100 - cd / k.cd * 100 + '%'; b.lastElementChild.textContent = cd > 0 ? Math.ceil(cd) + ' s' : sk.indexOf(k) + 1; b.classList.toggle('on', (k.id === 'sign' && S.sw.sign > 0) || (k.id === 'qs' && S.surge > 0)); }
     const p = $('abil').querySelector('.plant'), can = !!S.sw.site && S.sw.n > C.COST + 3; p.classList.toggle('can', can); p.disabled = !can;
   }
@@ -286,9 +311,10 @@
     $('stats').innerHTML = [['Spread to next patient', Math.floor(S.trans) + '%', S.trans, 'var(--bug)', 1], ['Patient', Math.ceil(S.health) + '%', S.health, S.health < 35 ? 'var(--blood2)' : 'var(--gold)', 1], ['Swarm', Math.round(w.n), w.n / C.NMAX * 100, 'var(--bug2)'], ['Exposure', w.expo > .98 ? 'Full' : Math.round(w.expo * 100) + '%', w.expo * 100, 'var(--c3)'], ['Next gene', Math.floor(Math.min(1, S.dna / S.need) * 100) + '%', S.dna / S.need * 100, 'var(--drug2)'], ['Day', dy, S.t / C.STAY * 100, 'var(--mut)']]
       .map(a => `<div class="st${a[4] ? ' wide' : ''}"><span>${innerWidth < 820 && a[4] && a[0] !== 'Patient' ? 'Spread' : a[0]}</span><b>${a[1]}</b>${bar(a[2], a[3])}</div>`).join('');
     const cr = S.carrier, cw = cr && M.WAYS[cr.way];
-    $('intents').innerHTML = (cr ? `<button class="intent way" data-way="${cr.id}">${esc(cw.carrier.toUpperCase())} → ${esc(M.NICHE[cr.id].name.toUpperCase())}<em>${Math.max(0, Math.ceil(cr.life - cr.t))} s</em></button>` : '') + S.intents.slice().sort((a, b) => a.at - b.at).slice(0, cr && W < 820 ? 1 : 2).map(i => { const l = Math.max(0, Math.ceil(i.at - S.t)); return `<div class="intent ${['empiric', 'targeted', 'escalate'].includes(i.kind) ? 'med' : ''} ${l < 6 ? 'near' : ''}">${esc(i.label)}<em>${l} s</em></div>`; }).join('');
+    $('intents').innerHTML = (cr ? `<button class="intent way" data-way="${cr.id}">${esc(cw.carrier.toUpperCase())} → ${esc(M.NICHE[cr.id].name.toUpperCase())}<em>${Math.max(0, Math.ceil(cr.life - cr.t))} s</em></button>` : '') + S.intents.slice().sort((a, b) => a.at - b.at).slice(0, cr && W < 820 ? 1 : 2).map(i => { const l = Math.max(0, Math.ceil(i.at - S.t)); return `<div class="intent ${['empiric', 'targeted', 'escalate'].includes(i.kind) ? 'med' : i.kind === 'boss' ? 'boss' : ''} ${l < 6 ? 'near' : ''}">${esc(i.label)}<em>${l} s</em></div>`; }).join('');
     const steps = [['Plant your first base', S.stat.founded > 0], ['Tear into a blood vessel', !!S.saidB], ['Hold three bases at once', S.stat.best >= 3], ['Ride a carrier out of the body', S.stat.rides > 0], ['Make the patient ill, so more of you gets out', S.health < 70], ['Fill the next patient before this one dies', false]]; let now = steps.findIndex(x => !x[1]);
-    $('goals').innerHTML = `<h2>Level ${S.level + 1}: ${esc(LV.hosp)}</h2><ul>${steps.map((x, i) => `<li class="${x[1] ? 'done' : i === now ? 'now' : ''}">${x[0]}</li>`).join('')}</ul>` + outNow(lb);
+    renderBoss(); if (S.boss) { const B1 = X.BOSSES[S.boss.id]; $('goals').innerHTML = `<h2>${esc(B1.name)}</h2><ul class="bl"><li class="now">${esc(B1.weak)}</li></ul><div class="out"><p>${esc(B1.does)}</p><p><b>You spread at a third of the speed while it is here. Beat it for a gene and +8%.</b></p></div>`; }
+    else $('goals').innerHTML = `<h2>Level ${S.level + 1}: ${esc(LV.hosp)}</h2><ul>${steps.map((x, i) => `<li class="${x[1] ? 'done' : i === now ? 'now' : ''}">${x[0]}</li>`).join('')}</ul>` + outNow(lb);
     const c = coach(lb); $('coach').textContent = c; $('coach').style.display = c ? '' : 'none';
     renderAbil(); drawMap(); if (card) renderCard(); $('goals').style.visibility = '';
   }
@@ -302,6 +328,7 @@
   function coach(lb) {
     const w = S.sw, touch = matchMedia('(pointer:coarse)').matches, hold = touch ? 'Hold Plant base' : 'Hold Space';
     if (S.over) return ''; if (w.down > 0) return 'Your swarm is gone. The strongest base is sending out a new one.';
+    if (S.boss) { if (w.n < 13 && lb.length && !['phage', 'pet'].includes(S.boss.id)) return 'Your swarm is thin. Pull back to a base and refill it.'; if (S.boss.id === 'phage') { const nb = C.nearBase(S); if (nb && nb.low && !S.boss.ph.some(p => p.go)) return 'That wave was wasted. Wake the base to draw in the next.'; } const far = hyp(S.boss.x - w.x, S.boss.y - w.y) > 1100 && ['maggot', 'drain', 'plasma'].includes(S.boss.id) || S.boss.id === 'infusion' && !X.KID.some(i => hyp(M.NICHE[i].x - w.x, M.NICHE[i].y - w.y) < 900); return X.tip(S) + (S.boss.id === 'pet' && S.boss.n ? touch ? ' Tap Quiet all.' : ' Press Q.' : far && !S.auto ? touch ? ' Tap the red bar to go there.' : ' Press B to go there.' : ''); }
     const scan = S.intents.find(i => i.kind === 'scan'); if (scan && S.bases[scan.target] && !S.bases[scan.target].low && scan.at - S.t < 14) return `A scan is about to find your ${M.NICHE[scan.target].name.toLowerCase()} base. Make it lie low from the map, or lose most of it.`;
     const op = S.intents.find(i => i.kind === 'source'), ob = op && S.bases[op.target]; if (ob && ob.n > 0 && (op.at - S.t < 9 || op.lead - (op.at - S.t) < 9)) return `Surgeons are coming for your ${M.NICHE[op.target].name.toLowerCase()} base and hiding will not stop them. Plant somewhere else, or wait beside it and leave with the cells that get out.`;
     if (S.carrier) { const n = M.NICHE[S.carrier.id], c = S.carrier, lf = c.life - c.t, d = hyp(n.x - w.x, n.y - w.y), nm = n.name.toLowerCase();
@@ -342,6 +369,15 @@
       else if (e.k === 'carrier') { Snd.tone(520, 780, .22, 'triangle', .09); Snd.tone(780, 1040, .24, 'triangle', .08, .16); }
       else if (e.k === 'board') { packs.push({ id: e.id, t: 0, n: 14 }); nextPop = 1; floats.push({ x: e.x, y: e.y - 120, t: -.6, text: `${e.n} CELLS ${M.WAYS[e.way].left.toUpperCase()}: +${e.q.toFixed(1)}%`, c: '#eafff7' }); shake = 7; Snd.gene(); Snd.breach(); }
       else if (e.k === 'missed') { if (seen) floats.push({ x: e.x, y: e.y - 90, t: 0, text: 'IT LEFT WITHOUT YOU', c: '#ffd98a' }); }
+      else if (e.k === 'boss') { showMeet(); Snd.tone(110, 55, 1.1, 'sawtooth', .10); Snd.tone(82, 41, 1.3, 'sawtooth', .08, .12); shake = 9; }
+      else if (e.k === 'aim') Snd.tone(300, 620, .22, 'triangle', .07);
+      else if (e.k === 'bosshit') { Snd.breach(); shake = 9; }
+      else if (e.k === 'bossend') { shake = e.won ? 14 : 4; floats.push({ x: S.sw.x, y: S.sw.y - 150, t: -1.4, text: e.won ? `${X.BOSSES[e.id].name.toUpperCase()} BEATEN` : 'IT GAVE UP AND LEFT', c: e.won ? '#ffd95e' : '#b9c3dd', s: 1.5 }); if (e.won) [392, 523, 659, 784].forEach((f, i) => Snd.tone(f, f, .3, 'triangle', .09, i * .11)); }
+      else if (e.k === 'flush' || e.k === 'cutline') { Snd.tone(900, 120, .3, 'sawtooth', .07); if (seen || e.k === 'cutline') shake = 8; }
+      else if (e.k === 'bleed') { floats.push({ x: e.x, y: e.y - 60, t: 0, text: 'BLEEDING: HE CANNOT SEE', c: '#ff9db0' }); }
+      else if (e.k === 'trap') { Snd.crackle(.06, .12); if (!floats.some(f => f.text === 'WASTED' && f.t < 1.5)) floats.push({ x: e.x, y: e.y - 30, t: .6, text: 'WASTED', c: '#7ef5c8', s: .8 }); }
+      else if (e.k === 'lyse') Snd.lyse(); else if (e.k === 'volley') { if (seen) Snd.tone(700, 420, .12, 'square', .03); }
+      else if (e.k === 'hush') floats.push({ x: S.sw.x, y: S.sw.y - 110, t: 0, text: e.n ? `${e.n} BASE${e.n > 1 ? 'S' : ''} GONE QUIET` : 'TOO EARLY: THE LIGHT IS FAR OFF', c: e.n ? '#9fd4ff' : '#ffd98a' });
       else if (e.k === 'draft') renderDraft();
       else if (e.k === 'act') toast('base', ['', '', 'Two bases. Keep one alive while you plant the next.', 'Three bases. The hospital will start looking for them.', 'More than half way. Everything is coming for you now.'][e.act]);
       else if (e.k === 'over') { endT = 4; if (e.how === 'cleared') life.burstAll(S); Snd.stopHum(); }
@@ -354,20 +390,22 @@
     const c = g2; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H); c.textAlign = 'center'; c.lineJoin = 'round';
     const txt = (s, x, y, col, font) => { c.font = font; c.strokeStyle = 'rgba(3,5,12,.88)'; c.lineWidth = 4; c.strokeText(s, x, y); c.fillStyle = col; c.fillText(s, x, y); };
     if (S.auto && S.auto.length) { c.strokeStyle = 'rgba(126,245,200,.55)'; c.lineWidth = 2.5; c.setLineDash([3, 11]); c.lineCap = 'round'; c.beginPath(); let p = toScr(S.sw.x, S.sw.y); c.moveTo(p[0], p[1]); for (const a of S.auto.slice(0, 30)) { p = toScr(a[0], a[1]); c.lineTo(p[0], p[1]); } c.stroke(); c.setLineDash([]); }
-    const put = [], top = W < 820 ? 150 : 96, right = W < 820 ? 176 : W < 1081 ? 242 : 312, left = 24;
+    const put = [], top = (W < 820 ? 150 : 96) + (S.boss ? 58 : 0), right = W < 820 ? 176 : W < 1081 ? 242 : 312, left = 24;
     for (const n of M.NICHES) {
       const b = S.bases[n.id], on = b && b.n > 0, isC = S.carrier && S.carrier.id === n.id, [x, y] = toScr(n.x, n.y), vis = x > -60 && x < W + 60 && y > -60 && y < H + 60, off = on ? (26 + 10 * Math.sqrt(b.n)) * V.z + 22 : 118 * V.z;
       if (vis) {
+        if (y - off < (W < 820 ? 145 : 88) || (W >= 820 && x > W - right - 20 && y - off > H - right - 20)) continue;   // behind the readouts or the map
         txt(n.name, x, y - off, on ? '#d9fff0' : '#cfe6ff', '700 14px Sora,sans-serif');
         if (on) { const bw = 84; c.fillStyle = 'rgba(3,5,12,.75)'; c.fillRect(x - bw / 2 - 1, y - off + 6, bw + 2, 7); c.fillStyle = b.low ? '#5a8f82' : '#35e0b0'; c.fillRect(x - bw / 2, y - off + 7, bw * Math.min(1, b.n / n.cap), 5); if (b.sh > 0) { c.fillStyle = '#8fe4ff'; c.fillRect(x - bw / 2, y - off + 13, bw * Math.min(1, b.sh / Math.max(1, b.shMax)), 3); } if (b.low) txt('Lying low', x, y - off + 28, '#a9c9c0', '600 12px Inter,sans-serif'); }
         else if (b && (b.ban > 0 || b.sleep > 0)) txt(b.sleep > 0 ? `Sleepers wake in ${Math.ceil(b.sleep)} s` : `Cleared: ${Math.ceil(b.ban)} s`, x, y - off + 17, '#b9c3dd', '600 12px Inter,sans-serif');
       } else {
         // off screen: point the way to bases under attack, the chosen place, or the nearest free site
-        const att = on ? S.cells.filter(a => a.tgt === n.id && a.k === 'n' && a.st === 'fight').length : 0; if (!(isC || att > 1 || lastDest === n.id && !on || (on && C.live(S).length < 5))) continue;
+        const att = on ? S.cells.filter(a => a.tgt === n.id && a.k === 'n' && a.st === 'fight').length : 0; if (S.meet || !(isC || att > 1 || lastDest === n.id && !on || (on && C.live(S).length < 5))) continue;
         const dx = x - W / 2, dy = y - H / 2, k = Math.min((dx > 0 ? W / 2 - right : W / 2 - left) / Math.abs(dx || 1), (dy > 0 ? H / 2 - 205 : H / 2 - top - 40) / Math.abs(dy || 1)), px = W / 2 + dx * k, py = H / 2 + dy * k, a = Math.atan2(dy, dx), col = isC ? '#eafff7' : att > 1 ? '#ff9d57' : on ? '#35e0b0' : '#9fd4ff';
         c.save(); c.translate(px, py); c.rotate(a); c.fillStyle = col; c.beginPath(); c.moveTo(11, 0); c.lineTo(-7, -7); c.lineTo(-7, 7); c.fill(); c.restore(); c.textAlign = dx > 0 ? 'right' : 'left'; if (put.some(q => Math.abs(q[0] - px) < 170 && Math.abs(q[1] - py) < 17)) { c.textAlign = 'center'; continue; } put.push([px, py]); txt(n.name + (isC ? ': way out' : att > 1 ? ': under attack' : ''), px + (dx > 0 ? -16 : 16), py + 4, col, '600 12.5px Inter,sans-serif'); c.textAlign = 'center';
       }
     }
+    if (S.boss && !['pet', 'infusion', 'phage'].includes(S.boss.id)) { const [x, y] = toScr(S.boss.x, S.boss.y); if (x < -40 || x > W + 40 || y < -40 || y > H + 40) { const dx = x - W / 2, dy = y - H / 2, k = Math.min((dx > 0 ? W / 2 - right : W / 2 - left) / Math.abs(dx || 1), (dy > 0 ? H / 2 - 205 : H / 2 - top - 40) / Math.abs(dy || 1)); c.save(); c.translate(W / 2 + dx * k, H / 2 + dy * k); c.rotate(Math.atan2(dy, dx)); c.fillStyle = '#ff5c5c'; c.beginPath(); c.moveTo(17, 0); c.lineTo(-10, -11); c.lineTo(-10, 11); c.fill(); c.restore(); } }
     for (const f of floats) { const [x, y] = toScr(f.x, f.y - Math.max(0, f.t) * 34), a = Math.min(1, (2 - f.t) * 1.6); c.globalAlpha = Math.max(0, a); const s = (1 + Math.max(0, .18 - Math.max(0, f.t)) * 2.4) * (f.s || 1); txt(f.text, x, y, f.c, `700 ${Math.round(16 * s)}px Sora,sans-serif`); } c.globalAlpha = 1;
     if (S.sw.down <= 0) { const [x, y] = toScr(S.sw.x, S.sw.y), R = (30 + 7 * Math.sqrt(S.sw.n)) * V.z + 16; c.strokeStyle = 'rgba(255,255,255,.34)'; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, R - 13, 0, 6.29); c.stroke(); if (S.sw.wall > .04) { c.strokeStyle = '#ff5c7a'; c.lineWidth = 5; c.beginPath(); c.arc(x, y, R, -1.57, -1.57 + 6.28 * Math.min(1, S.sw.wall)); c.stroke(); } if (S.sw.expo > .25) { c.strokeStyle = S.sw.expo > .98 ? '#ff7d6b' : 'rgba(255,217,138,.85)'; c.lineWidth = 3; c.beginPath(); c.arc(x, y, R - 7, -1.57, -1.57 + 6.28 * S.sw.expo); c.stroke(); } }
     if (paused) txt('Paused', W / 2, H / 2 - 120, '#fff', '700 30px Sora,sans-serif');
@@ -377,11 +415,11 @@
   // ---------------------------------------------------------------- endings
   let keepSel = null;
   function showEnd() {
-    shown = true; const win = S.over === 'spread', t = S.toll, top = Object.entries({ 'neutrophils': t.neut, 'macrophages': t.mac, 'complement': t.mac9, 'antibiotics': t.drug, 'nursing care': t.care, 'surgery': t.scan }).sort((a, b) => b[1] - a[1])[0];
+    shown = true; const win = S.over === 'spread', t = S.toll, top = Object.entries({ 'neutrophils': t.neut, 'macrophages': t.mac, 'complement': t.mac9, 'antibiotics': t.drug, 'nursing care': t.care, 'surgery': t.scan, [X.BOSSES[LV.boss].name.replace(/^The /, 'the ').replace(/^(?!the )./, m => m.toLowerCase()).replace(/^pET/, 'PET')]: t.boss || 0 }).sort((a, b) => b[1] - a[1])[0];
     $('endt').textContent = win ? 'You reached the next patient' : S.over === 'dead' ? 'The patient died first' : S.over === 'home' ? 'The patient went home' : 'The infection was cleared';
     $('endx').textContent = win ? 'You made the host ill enough to spread you and kept it alive long enough to do it. That balance is what natural selection rewards.' : S.over === 'dead' ? `You reached ${Math.floor(S.trans)}% of the way to the next patient. A dead host stops coughing and stops being handled, so the infection ends with it. When the patient drops below 35%, make the bases that harm most lie low.` : S.over === 'home' ? `Twenty-five minutes in, you were ${Math.floor(S.trans)}% of the way there. A quiet infection is outlasted. Bases deeper in the body make the patient ill, and an ill patient spreads you faster.` : `Most of your losses were to ${top[0]}. With no base left, there was nowhere to come back from. Keep a second base somewhere defences barely reach, such as bone.`;
     const wl = Object.entries(S.ways).sort((a, b) => b[1] - a[1]), wt = wl.reduce((a, x) => a + x[1], 0) || 1, person = f => { const id = 'p' + f; return `<svg viewBox="0 0 54 128" aria-hidden="true"><defs><clipPath id="${id}"><rect x="0" y="${128 - 1.28 * f}" width="54" height="${1.28 * f}"/></clipPath></defs>${['#26304f', `#35e0b0" clip-path="url(#${id})`].map(c => `<g fill="none" stroke="${c}" stroke-linecap="round"><path d="M27 12v.1" stroke-width="20"/><path d="M27 38v26" stroke-width="22"/><path d="M13 36 7 66M41 36l6 30" stroke-width="7"/><path d="M21 72v46M33 72v46" stroke-width="10"/></g>`).join('')}</svg>`; };
-    $('ways').innerHTML = person(S.over === 'cleared' || S.over === 'home' ? 0 : 100) + `<div>${wl.length ? wl.map(([k, v]) => `<div class="r"><span>${M.WAYS[k].name}</span><i><u style="width:${v / wt * 100}%"></u></i><em>${v.toFixed(0)}%</em></div>`).join('') : ''}<p>${S.stat.rides ? `${S.stat.rides} carrier${S.stat.rides > 1 ? 's' : ''} ridden, ${S.stat.missed} missed` : 'You rode no carriers. Each one sends as many of you as minutes of leaking.'}</p></div>` + person(Math.floor(S.trans));
+    $('ways').innerHTML = person(S.over === 'cleared' || S.over === 'home' ? 0 : 100) + `<div>${wl.length ? wl.map(([k, v]) => `<div class="r"><span>${M.WAYS[k].name}</span><i><u style="width:${v / wt * 100}%"></u></i><em>${v.toFixed(0)}%</em></div>`).join('') : ''}<p>${S.stat.rides ? `${S.stat.rides} carrier${S.stat.rides > 1 ? 's' : ''} ridden, ${S.stat.missed} missed` : 'You rode no carriers. Each one sends as many of you as minutes of leaking.'}</p>${S.bossDone ? `<p>${esc(X.BOSSES[LV.boss].name)}: ${S.bossDone === 'beaten' ? `beaten in ${S.bossT} seconds` : 'you outlasted it'}</p>` : ''}</div>` + person(Math.floor(S.trans));
     $('endr').textContent = 'Your strain resembles: ' + C.resembles(S);
     const mins = Math.floor(S.t / 60) + ':' + String(Math.floor(S.t % 60)).padStart(2, '0');
     $('endstats').innerHTML = [[mins, 'played'], [S.stat.founded, 'bases planted'], [S.stat.lost, 'bases lost'], [S.stat.killed, 'immune cells killed'], [S.stat.burst, 'patches of tissue destroyed'], [S.stat.healed, 'patches repaired']].map(a => `<div><b>${a[0]}</b><span>${a[1]}</span></div>`).join('');
@@ -416,7 +454,8 @@
     if (S.health < 45 && !S.over && go && Math.floor(life.beat) !== hb) { Snd.tone(62, 38, .16, 'sine', .16); Snd.tone(54, 34, .14, 'sine', .10, .2); } hb = Math.floor(life.beat);
     // the camera looks ahead, and pulls back in the blood
     const w = S.sw, zt = (W < 820 ? .72 : Math.max(.8, Math.min(1.25, W / 1500))) * (w.inV ? .86 : 1), k = 1 - Math.exp(-dt * 3.6);
-    if (w.down <= 0) { V.x += (w.x + w.vx * .32 - V.x) * k; V.y += (w.y + w.vy * .32 + (W < 820 ? 30 : 0) - V.y) * k; } V.z += (zt - V.z) * (1 - Math.exp(-dt * 1.6));
+    if (S.meet && S.boss) { const b = S.boss, n = b.id === 'infusion' ? M.NICHE.kidL : b.id === 'pet' ? w : b; V.x += (n.x - V.x) * k; V.y += (n.y + H * .2 / V.z - V.y) * k; }
+    else if (w.down <= 0) { V.x += (w.x + w.vx * .32 - V.x) * k; V.y += (w.y + w.vy * .32 + (W < 820 ? 30 : 0) - V.y) * k; } V.z += (zt - V.z) * (1 - Math.exp(-dt * 1.6));
     shake = Math.max(0, shake - dt * 22); const sx = still ? 0 : (Math.random() - .5) * shake, sy = still ? 0 : (Math.random() - .5) * shake, ox = V.x, oy = V.y; V.x += sx; V.y += sy;
     life.scene(S, V, w.site); rd.draw(S, V, T); overlay(); V.x = ox; V.y = oy;
     if ((uiT -= dt) <= 0) { uiT = .12; renderUI(); let ch = false; for (const t of toasts) { t.t -= .12; if (t.t <= 0) ch = true; } if (ch) { toasts = toasts.filter(t => t.t > 0); drawToasts(); } }
@@ -431,7 +470,7 @@
 
   // ---------------------------------------------------------------- start
   const hot = window.claude && window.claude.hot;
-  function boot(d) { if (d && d.s && d.s.v === 3) { try { S = C.load(d.s); adopt(); if (S.draft) renderDraft(); if (S.over) showEnd(); } catch (e) { S = null; } } if (!S) { selLv = Math.min(M.LEVELS.length, prog.open) - 1; renderLevels(); size(); } last = performance.now(); requestAnimationFrame(frame); }
+  function boot(d) { if (d && d.s && d.s.v === 4) { try { S = C.load(d.s); adopt(); if (S.draft) renderDraft(); if (S.meet) showMeet(); if (S.over) showEnd(); } catch (e) { S = null; } } if (!S) { selLv = Math.min(M.LEVELS.length, prog.open) - 1; renderLevels(); size(); } last = performance.now(); requestAnimationFrame(frame); }
   if (hot && hot.snapshot) hot.snapshot(() => ({ s: S ? C.save(S) : null }));
   window.rogueFlora = { get s() { return S; }, C, M, V, begin, goTo, get q() { return q; }, get ms() { return msAvg; }, prog };
   if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
