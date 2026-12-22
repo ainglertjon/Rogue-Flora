@@ -1,0 +1,383 @@
+// Rogue Flora — the picture. Tissue is one fragment shader (every host cell is lit, and reacts
+// to what is happening to it); everything that moves is an instanced sprite shaded as a solid.
+(function (G) {
+  const M = G.RogueBody, C = G.RogueFlora, hyp = Math.hypot, R = (a, b) => a + Math.random() * (b - a);
+  const LOOKS = ['conn', 'cells', 'muscle', 'bone', 'alveoli', 'cilia', 'villi', 'neuron', 'lobule', 'tubule', 'fat', 'pulp', 'skin'];
+  const TX = 20, TW = Math.ceil(M.W / TX), TH = Math.ceil(M.H / TX);
+
+  const BVS = `#version 300 es
+  in vec2 q; void main(){ gl_Position = vec4(q, 0., 1.); }`;
+  const BFS = `#version 300 es
+  precision highp float;
+  uniform vec2 uRes, uCam, uSw; uniform float uZ, uT, uReach, uDrug, uExpo, uSick;
+  uniform vec4 uB[6];
+  uniform sampler2D uMap, uHue, uField; out vec4 o;
+  const vec2 WORLD = vec2(${M.W}., ${M.H}.);
+  float h1(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  vec2 h2(vec2 p){ float n = h1(p); return vec2(n, h1(p + n + 7.7)); }
+  float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
+    return mix(mix(h1(i), h1(i+vec2(1,0)), f.x), mix(h1(i+vec2(0,1)), h1(i+vec2(1,1)), f.x), f.y); }
+  float fbm(vec2 p){ return vn(p)*.55 + vn(p*2.1+3.7)*.3 + vn(p*4.3+9.1)*.15; }
+  // edge distance, centre and id of the cell under p
+  void vor(vec2 p, out float e, out vec2 c, out float id){
+    vec2 n = floor(p), f = fract(p); float d1 = 9.; vec2 mg, mr;
+    for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 g = vec2(i,j), r = g + .5 + (h2(n+g)-.5)*.78 - f; float d = dot(r,r); if(d<d1){ d1=d; mr=r; mg=g; } }
+    float ac = 0.;
+    for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 g = mg + vec2(i,j), r = g + .5 + (h2(n+g)-.5)*.78 - f; if(dot(mr-r,mr-r)>1e-4) ac += exp(-20.*dot(.5*(mr+r), normalize(r-mr))); }
+    e = max(-log(ac)/20., 0.);
+    c = p + mr; id = h1(n + mg + 3.1);
+  }
+  void main(){
+    vec2 px = gl_FragCoord.xy - .5*uRes; px.y = -px.y;
+    vec2 p = uCam + px / uZ;
+    vec4 m = texture(uMap, p / WORLD); vec4 hu = texture(uHue, p / WORLD);
+    float bd = m.x, vd = m.y, oe = m.z; vec2 texel = 1.3 * vec2(${TX}.) / WORLD;
+    vec2 pj = p + (vec2(vn(p*.021), vn(p*.021+40.))-.5)*70. + (h1(gl_FragCoord.xy)-.5)*22.; int look = int(texelFetch(uHue, ivec2(clamp(pj, vec2(0.), WORLD-1.)/${TX}.), 0).a + .5);
+    float org = smoothstep(-10., 26., oe); if(oe < 4.) look = 0;
+    vec3 hue = mix(vec3(.60,.42,.78), hu.rgb / max(hu.r, max(hu.g, max(hu.b, .3))), org);
+
+    // --- tissue: what kind, how big, how stretched ---
+    float size = 62., ratio = 1.; float ang = .7; float fib = 0., macro = 0., thin = 0.;
+    if(look==0){ size = 74.; ratio = 2.3; }
+    if(look==2){ size = 58.; ratio = 5.2; ang = 1.2; }
+    if(look==3){ size = 66.; }
+    if(look==4){ size = 150.; thin = 1.; ang = 0.; }
+    if(look==5||look==6){ size = 52.; ratio = 1.7; ang = 1.57; }
+    if(look==7){ size = 118.; }
+    if(look==9){ size = 48.; }
+    if(look==10){ size = 104.; ang = 0.; }
+    if(look==12){ size = 56.; ratio = .55; ang = .1; }
+    float ca = cos(ang), sa = sin(ang); mat2 rot = mat2(ca, -sa, sa, ca);
+    vec2 warp = (vec2(vn(p*.012+uT*.05), vn(p*.012+31.-uT*.04)) - .5) + (vec2(vn(p*.0027), vn(p*.0027+63.)) - .5) * (ratio > 2. ? 5.5 : 2.);
+    vec2 q = rot * (p + warp * 26.); q.x /= ratio; q /= size;
+    float e, id; vec2 cc; vor(q, e, cc, id);
+    vec2 cw = cc * size; cw.x *= ratio; cw = transpose(rot) * cw - warp * 26.;
+    vec4 F = texture(uField, cw / WORLD);
+    float dm = clamp(F.r*1.3 - id*.28, 0., 1.), gran = F.g, scar = F.b, hot = F.a;
+
+    float healing = gran * (1. - hot);
+    float inf = smoothstep(.04, .42, dm) * (1. - healing), burst = smoothstep(.60, .74, dm);
+    vec2 in2 = q - cc; float rc = length(in2);
+    // infected cells swell and shiver before they go
+    float ee = e + inf*(1.-burst)*(.035 + .03*sin(uT*7. + id*40. + rc*9.));
+    float grow = 1. - burst;                                  // a rebuilt cell grows out from its middle
+    float dq = 1. - clamp(ee*2.9, 0., 1.); float dome = sqrt(1. - dq*dq) * mix(1., smoothstep(.62, .1, rc / max(grow, .02)), step(.02, healing)*step(.03, dm));
+    float wall = smoothstep(.075, .012, ee);
+    float nuc = smoothstep(.17, .10, length(in2 + (h2(cc)-.5)*.16) * (look==10 ? 2.3 : look==4 ? 9. : 1.));
+    float hgt = dome * (.9 + .5*inf*(1.-burst)) + nuc*.22;
+    vec3 base = hue; float lum = .62 + .38*id;
+
+    if(look==0){ float s = sin((q.y*1.25 + fbm(q*1.1)*1.5)*6.283); fib = smoothstep(-.2, 1., s); hgt = hgt*.55 + fib*.42; lum *= .75; nuc *= .7; }
+    if(look==2){ float s = sin(q.x*ratio*22.); hgt += .09*s*dome; lum *= .82 + .22*s; }
+    if(look==3){ vec2 g = p/190.; float ed, i2; vec2 c2; vor(g, ed, c2, i2); float r = length(g-c2); float l = sin(r*44.); hgt = .45 + l*.16*smoothstep(.06,.14,r) + smoothstep(.05,.0,ed)*.3 - smoothstep(.10,.05,r)*.8 + dome*.12; lum = .62+.2*l*.5; nuc *= .25; wall *= .3; }
+    if(look==4){ hgt = 1.15*exp(-e*e*160.) + .1*vn(p*.05); lum = mix(.24, 1.1, exp(-e*e*120.)); nuc *= exp(-e*30.); wall = 0.; }
+    if(look==5||look==6){ macro = sin(p.y*.021 + sin(p.x*.013)*2.2 + fbm(p*.004)*5.); hgt += macro*.5; lum *= .8+.3*macro; }
+    if(look==7){ vec2 bp = mat2(.8,-.6,.6,.8)*p + 60.*vec2(fbm(p*.009), fbm(p*.009+20.)); float a = abs(vn(bp*.0135+uT*.02)-.5), b = abs(vn(mat2(.6,.8,-.8,.6)*bp*.026+11.)-.5); fib = smoothstep(.06,.0,a) + .6*smoothstep(.05,.0,b); hgt = nuc*.9 + fib*.75 + smoothstep(.3,.12,rc)*.6; lum = .3+.8*clamp(hgt,0.,1.); wall = 0.; lum += .5*fib*smoothstep(.93,1.,sin(p.x*.02+p.y*.017-uT*3.)); }
+    if(look==8){ vec2 g = p/235.; float ed, i2; vec2 c2; vor(g, ed, c2, i2); float th = atan(g.y-c2.y, g.x-c2.x); macro = sin(th*22. + fbm(p*.02)*2.); hgt += macro*.22 - smoothstep(.10,.03,length(g-c2))*1.1 - smoothstep(.04,.0,ed)*.5; lum *= .85+.2*macro; }
+    if(look==9){ float n = fbm(p*.0085)*9.; float t = abs(fract(n)-.5)*2.; hgt = hgt*.5 + sqrt(1.-t*t)*.95; lum *= .55+.55*sqrt(1.-t*t); }
+    if(look==10){ lum *= 1.05; hgt *= 1.25; nuc *= smoothstep(.2,.05,e); }
+    if(look==11){ float n = fbm(p*.006); macro = smoothstep(.56,.64,n); base = mix(base, vec3(.95,.86,1.), macro*.75); hgt += macro*.35; }
+    if(look==12){ hgt = hgt*.8 + .25*sin(p.y*.05+fbm(p*.01)*4.); }
+
+    // --- destroyed: a torn membrane round a crater, embers still cooling ---
+    float rag = vn(q*9. + id*7.), ring = smoothstep(.16, .05, abs(e - .07)) * smoothstep(.35, .62, rag);
+    float crater = burst * (1. - healing);
+    hgt = mix(hgt, ring*.8 + rag*.18 - .35, crater);
+    // --- being rebuilt: fibrin first, then collagen ---
+    vec2 fp = p + 22.*vec2(vn(p*.031), vn(p*.031+50.)); float w1 = abs(vn(mat2(.8,-.6,.6,.8)*fp*.045)-.5), w2 = abs(vn(mat2(.5,.87,-.87,.5)*fp*.062 + 17.)-.5);
+    float fibrin = (smoothstep(.055,.0,w1) + smoothstep(.05,.0,w2)) * healing * smoothstep(.02,.25,F.r);
+    hgt += fibrin * .7;
+    float cg = sin(dot(p, vec2(.11,.07)) + fbm(p*.01)*6.) * .5 + .5; hgt = mix(hgt, .5 + cg*.5, scar*.55);
+
+    // --- light it ---
+    float relief = 23. * (thin>0. ? 1.3 : 1.);
+    vec2 gH = vec2(dFdx(hgt), -dFdy(hgt)) * uZ * relief; vec3 N = normalize(vec3(-gH, 1.));
+    vec3 L = normalize(vec3(-.55, -.72, .62)); float dif = max(dot(N, L), 0.), spec = pow(max(dot(N, normalize(L + vec3(0,0,1))), 0.), 42.);
+    float rim = pow(1. - N.z, 1.6);
+    float cloud = .55 + .75*fbm(p*.0016 + 4.);
+    base = pow(base, vec3(1.25)); vec3 col = base * (.07 + .56*dif*lum) * cloud + base*rim*.26*lum + vec3(1.)*spec*.16;
+    col += base * nuc * (.10 + .20*dif) * (1.-burst) * vec3(.75,.8,1.3);
+    col *= 1. - wall*.55;
+    // infection inside the cell: bacteria filling it up
+    vec2 bq = (p + vec2(sin(uT*1.3+id*30.), cos(uT*1.1+id*50.))*3.5) / 15.5, bi = floor(bq), bo = fract(bq) - .5 - (h2(bi+id)-.5)*.42; float bl = length(bo)/.27; float sp = step(h1(bi+3.3), inf*.95) * smoothstep(1.08, .92, bl); vec3 BN = vec3(bo/.27, sqrt(max(1.-bl*bl,0.)));
+    col = mix(col, col*vec3(1.05,.8,.62) + vec3(.02,.12,.085), inf*.8*(1.-burst));
+    col = mix(col, vec3(.16,1.,.70)*(.10 + .85*max(dot(BN, L),0.)) + pow(max(dot(BN, normalize(L+vec3(0,0,1))),0.),30.)*.5, sp*(1.-burst)*.92);
+    col += vec3(1.,.42,.16) * wall * smoothstep(.40,.60,dm) * (1.-burst) * hot * (.8 + .4*sin(uT*11.+id*30.));
+    vec3 dead = vec3(.15,.045,.05)*(.45+dif) + vec3(.70,.33,.22)*ring*(.2+dif*.8) + vec3(1.,.34,.10)*hot*(.05 + .13*rag*rag + .24*ring)*(.75+.25*sin(uT*2.+id*20.));
+    col = mix(col, dead, crater);
+    col += vec3(1.,.80,.42) * fibrin * (.16 + .42*dif);
+    col = mix(col, vec3(.86,.72,.70)*(.10+.34*dif)*(.6+.5*cg), scar*.5);
+    col += vec3(.55,.9,1.) * healing * smoothstep(.02,.3,F.r) * smoothstep(.10,.03,abs(rc - .55*grow)) * .16;
+
+    // --- a second, deeper layer showing between the cells ---
+    vec2 pd = uCam + (p-uCam)*1.32 + 900.; float e2, i3; vec2 c3; vor(pd/96., e2, c3, i3);
+    col += hue * smoothstep(.0,.35,e2) * .035 * i3 * (1. + wall*2. + crater*2.);
+
+    // --- vessels: a round tube, shaded inside and out ---
+    float L1 = texture(uMap, (p+vec2(${TX}.,0.))/WORLD).y - texture(uMap, (p-vec2(${TX}.,0.))/WORLD).y, L2 = texture(uMap, (p+vec2(0.,${TX}.))/WORLD).y - texture(uMap, (p-vec2(0.,${TX}.))/WORLD).y;
+    vec2 vn2 = vec2(L1, L2); float vl = length(vn2); vn2 = vl > .001 ? vn2/vl : vec2(0.,1.); vec2 tn = vec2(-vn2.y, vn2.x);
+    float dep = clamp(-vd/70., 0., 1.);
+    if(vd < 26. && bd < 0.){
+      col *= mix(1., .35 + .65*smoothstep(0., 60., vd), .8);
+      vec3 VN = normalize(vec3(vn2 * (1. - dep), .35 + dep));
+      float vdif = max(dot(-VN*vec3(1,1,-1), L), 0.);
+      float st = vn(vec2(dot(p,tn)*.010 - uT*1.7, dot(p,vn2)*.055)) * .6 + vn(vec2(dot(p,tn)*.022 - uT*3.1, dot(p,vn2)*.12 + 5.)) * .4;
+      vec3 lum2 = vec3(.50,.045,.085)*(.20 + .75*vdif) * (.55+.9*st) + vec3(1.,.22,.25)*pow(1.-dep, 3.)*.16;
+      col = mix(col, lum2, smoothstep(2., -5., vd));
+      float wl = smoothstep(24., 15., vd) * smoothstep(-7., 1., vd); float wq = sin(dot(p,tn)*.13 + sin(vd*.4)*.6);
+      vec3 WN = normalize(vec3(vn2*(vd-9.)/9., .7)); float wdif = max(dot(WN, L), 0.);
+      col = mix(col, vec3(.95,.36,.42)*(.13+.62*wdif)*(.88+.14*wq) + vec3(1.)*pow(wdif,14.)*.22, wl);
+    }
+    // --- drug front: spreads along the vessels and soaks outwards ---
+    if(uReach > 0.){ float k = uReach - m.w; float band = exp(-k*k/36000.) + .28*smoothstep(0.,200.,k)*exp(-max(k,0.)/2600.);
+      float soak = vd < 0. ? 1. : exp(-vd/170.); col += vec3(.62,.28,1.) * band * soak * (.35+.65*vn(p*.02+uT)) * uDrug; }
+    // --- light from the bacteria themselves ---
+    float ds = length(p-uSw); col += (col*.9 + .010) * vec3(.75,1.,.92) * exp(-ds*ds/62000.);
+    for(int i=0;i<6;i++){ if(uB[i].z<=0.) continue; float d = length(p-uB[i].xy)/(120.+uB[i].z*2.1); col += (col*.8+.012) * vec3(.7,1.,.85) * .7 * exp(-d*d) * (.8+.2*sin(uT*1.6+float(i))); }
+    // --- the edge of the body ---
+    float skin = smoothstep(-46., -20., bd) * smoothstep(4., -4., bd);
+    col = mix(col, vec3(.95,.66,.55)*(.10 + .25*vn(vec2(p.x*.05+p.y*.05, bd*.2))) , skin*.85);
+    col += vec3(.45,.75,1.) * exp(-bd*bd/260.) * .28;
+    vec3 outc = vec3(.010,.014,.032) + vec3(.02,.035,.07)*fbm(p*.002+uT*.01) + vec3(.10,.2,.34)*exp(-max(bd,0.)/90.)*.35;
+    col = mix(col, outc, smoothstep(-2., 4., bd));
+    // --- mood ---
+    col = mix(col, col*vec3(1.22,.86,.82), uSick*.5);
+    vec2 v = px / uRes; col *= 1. - dot(v,v)*.95; col = col / (1. + col*.28); col = pow(max(col, 0.), vec3(.80));
+    col += (h1(gl_FragCoord.xy + fract(uT)) - .5) * .012;
+    o = vec4(col, 1.);
+  }`;
+
+  const SVS = `#version 300 es
+  in vec2 q; in vec4 a0, a1, a2; in float a3; uniform vec2 uRes, uCam; uniform float uZ;
+  out vec2 v; flat out vec4 A, K; flat out float P, Rt;
+  void main(){
+    vec2 s = a1.xy; float pad = (a1.z == 0. || a1.z == 1. || a1.z == 2.) ? 1.28 : 1.; vec2 c = q * s * pad; float cs = cos(a0.w), sn = sin(a0.w);
+    vec2 w = vec2(c.x*cs - c.y*sn, c.x*sn + c.y*cs);
+    vec2 r = (a0.xy - uCam) * (1. + a0.z) + w * (1. + a0.z*.9);
+    gl_Position = vec4(r * uZ * 2. / uRes * vec2(1., -1.), 0., 1.);
+    v = q * pad; A = a1; K = a2; P = a3; Rt = a0.w;
+  }`;
+  const SFS = `#version 300 es
+  precision highp float; in vec2 v; flat in vec4 A, K; flat in float P, Rt; uniform float uT; out vec4 o;
+  float h1(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h1(i), h1(i+vec2(1,0)), f.x), mix(h1(i+vec2(0,1)), h1(i+vec2(1,1)), f.x), f.y); }
+  const vec3 LW = vec3(-.52,-.66,.60);
+  vec3 lit(){ float c = cos(Rt), s = sin(Rt); return normalize(vec3(LW.x*c + LW.y*s, -LW.x*s + LW.y*c, LW.z)); }
+  vec4 solid(vec3 N, vec3 c, float amb, float sp){ vec3 L = lit(); float d = max(dot(N,L),0.), r = pow(1.-N.z, 2.2); return vec4(c*(amb + .95*d) + c*r*.55 + vec3(1.)*pow(max(dot(N,normalize(L+vec3(0,0,1))),0.), 38.)*sp, 1.); }
+  void main(){
+    int k = int(A.z + .5); vec2 s = A.xy; float sd = A.w, r = length(v), a = K.a; vec4 c = vec4(0.);
+    float aa = fwidth(r) * 1.2 + .001;
+    if(k==0){                                                  // a bacterium: a lit capsule
+      vec2 p = v * s; float R = s.y, hl = max(s.x - R, 0.); vec2 d = p - vec2(clamp(p.x, -hl, hl), 0.); float q = length(d) / R;
+      float w = fwidth(q); float in1 = smoothstep(1.+w, 1.-w, q);
+      vec3 N = vec3(d/R, sqrt(max(1.-q*q, 0.))); vec4 m = solid(N, K.rgb, .20, .75);
+      float dna = smoothstep(.62,.2,length(vec2(p.x/max(s.x,1.)*1.15, p.y/R))) ; m.rgb += K.rgb*dna*.35 + vec3(.5,.9,1.)*dna*.10;
+      float dot3 = P > .02 ? smoothstep(.62,.80, vn(p*.75 + sd*31.)) * smoothstep(.45,.85,q) * P : 0.;
+      m.rgb = mix(m.rgb, vec3(1.,.82,.34)*1.15, clamp(dot3*1.4,0.,1.));
+      float halo = smoothstep(1.28,.95,q) * (1.-in1) * .30;
+      c = vec4(m.rgb*in1 + K.rgb*halo, in1 + halo*.3);
+    } else if(k==1||k==2){                                     // a phagocyte
+      float th = atan(v.y, v.x), big = k==2 ? .17 : .11;
+      float R = .90 + big*(vn(vec2(th*1.7+sd*9., uT*1.3+sd))-.5)*2. + (k==2 ? .05*sin(th*9.+uT*2.+sd) : 0.);
+      if(P>0.) R += .10*max(0., cos(th));
+      float q = r/R, w = fwidth(q); float in1 = smoothstep(1.+w, 1.-w, q);
+      float bump = vn(v*7.+sd*13.+uT*.3)*.5; vec3 N = normalize(vec3(v*1.05 + (vec2(vn(v*6.+sd), vn(v*6.+9.+sd))-.5)*.55, sqrt(max(1.-q*q,0.))*.9+.12));
+      vec4 m = solid(N, K.rgb, .16, .5); m.rgb *= .72 + bump*.55;
+      float gr = smoothstep(.72,.86,vn(v*15.+sd*5.+uT*.6)); m.rgb += K.rgb*gr*.30;
+      float n1; if(k==1){ vec2 a1 = vec2(-.30,-.14), a2 = vec2(.02,.20), a3 = vec2(.33,-.10); n1 = min(min(length(v-a1),length(v-a2)),length(v-a3))/.27; n1 = min(n1, abs(length(v-vec2(.02,-.38))-.52)/.10 + step(.05,v.y-.12)*0. + step(.42,abs(v.x))*9. + step(v.y,-.12)*9.); }
+      else n1 = max(length(v-vec2(-.08,0.))/.46, 1.6 - length(v-vec2(-.46,.02))/.30);
+      float nn = smoothstep(1.05,.85,n1); m.rgb = mix(m.rgb, vec3(.36,.12,.52)*(.45+.9*max(dot(N,lit()),0.)) + vec3(.35,.2,.5)*pow(max(1.-n1,0.),.5)*.3, nn*.85);
+      if(P>.5){ float g = smoothstep(.17,.11,length(v-vec2(.42,.28))) + smoothstep(.15,.09,length(v-vec2(.18,-.50))); m.rgb = mix(m.rgb, vec3(.2,1.,.7), clamp(g,0.,1.)); }
+      float halo = exp(-max(q-1.,0.)*7.)*(1.-in1)*.30*smoothstep(1.28,1.0,r);
+      c = vec4(m.rgb*in1 + K.rgb*halo, in1*.96 + halo*.2);
+    } else if(k==3){                                           // red cell, tumbling
+      float t = .55 + .45*sin(uT*1.4 + sd*40.); vec2 p = vec2(v.x, v.y/max(t,.34)); float q = length(p), w = fwidth(q); float in1 = smoothstep(1.+w,1.-w,q);
+      float hh = smoothstep(0.,.62,q)*sqrt(max(1.-q*q*.92,0.)); vec3 N = normalize(vec3(p*(q-.55)*2.1, .75)); vec4 m = solid(N, K.rgb, .20, .35); m.rgb *= .55+.6*hh; c = vec4(m.rgb, 1.)*in1*.95;
+    } else if(k==4){ float g = pow(max(1.-r,0.), 2.); c = vec4(K.rgb*g, 0.);
+    } else if(k==5){                                           // fibroblast: a spindle pulling itself along
+      float w = (1.-v.x*v.x); w *= w; float y = v.y - .22*sin(v.x*3.+uT*1.2+sd)*(1.-abs(v.x)); float q = abs(y)/max(.62*w,.012), f = fwidth(q); float in1 = smoothstep(1.+f,1.-f,q)*step(abs(v.x),.98);
+      vec3 N = normalize(vec3(v.x*.3, y/max(.62*w,.02), .7)); vec4 m = solid(N, K.rgb, .22, .4); m.rgb = mix(m.rgb, vec3(.45,.24,.55), smoothstep(.20,.13,length(vec2(v.x*.8,y*1.5)))); c = vec4(m.rgb,1.)*in1;
+    } else if(k==6){ vec2 p = v; float d = min(abs(p.x) + step(0.,-p.y)*0. + step(p.y,-.05)*9., length(p-vec2(clamp(p.x,-.8,.8), -.05 - abs(clamp(p.x,-.8,.8))*.9))); d = min(d, p.y>-.05 && p.y<.9 ? abs(p.x) : 9.); float f = fwidth(p.x)*1.5; c = vec4(K.rgb,1.)*smoothstep(.17+f,.17-f,d) + vec4(K.rgb*exp(-d*6.)*.4,0.);
+    } else if(k==7){ float g = exp(-pow((r-.86)/max(P,.02),2.)); c = vec4(K.rgb*g, g*.15);
+    } else if(k==8){                                           // iron crystal, or a plasmid
+      if(P<.5){ float th = atan(v.y,v.x)+uT*.5; float R = .62/cos(mod(th,1.0472)-.5236); float q = r/R, f = fwidth(q); float in1 = smoothstep(1.+f,1.-f,q); float fc = floor(th/1.0472); vec3 N = normalize(vec3(cos(fc*1.0472+.52-uT*.5),sin(fc*1.0472+.52-uT*.5),.8)); vec4 m = solid(q<.45?vec3(0,0,1):N, K.rgb, .3, .9); c = vec4(m.rgb*in1 + K.rgb*exp(-r*3.)*.30, in1); }
+      else { float th = atan(v.y,v.x); float w1 = .70+.10*sin(th*8.+uT*2.), w2 = .70-.10*sin(th*8.+uT*2.); float f = fwidth(r); float g = smoothstep(.055+f,.055-f,abs(r-w1)) + smoothstep(.055+f,.055-f,abs(r-w2)); float rung = smoothstep(.8,1.,cos(th*24.))*step(abs(r-.7),.10*abs(sin(th*8.+uT*2.))); c = vec4(mix(K.rgb,vec3(1.),.25)*clamp(g+rung*.6,0.,1.), clamp(g,0.,1.)) + vec4(K.rgb*exp(-abs(r-.7)*8.)*.35,0.); }
+    } else if(k==9){ float R = .8*(.65+.5*vn(v*2.2+sd*17.)), q = r/R, f = fwidth(q); float in1 = smoothstep(1.+f,1.-f,q); c = vec4(solid(normalize(vec3(v,max(.2,1.-q))), K.rgb, .3, .4).rgb,1.)*in1;
+    } else if(k==10){                                          // a neutrophil's web of DNA
+      float th = atan(v.y,v.x), g = 0.; for(int i=0;i<3;i++){ float fi = float(i); g += smoothstep(.055,.0,abs(vn(vec2(th*2.6+fi*4.+sd*9., r*3.+fi*7.))-.5)) * .55; } g += smoothstep(.05,.0,abs(vn(v*4.5+sd*21.+uT*.12)-.5))*.8; g *= smoothstep(1.,.35,r); c = vec4(K.rgb*g, g*.35);
+    } else if(k==12){                                          // slime over a colony
+      float R = .92 + .06*vn(vec2(atan(v.y,v.x)*2.5+sd, uT*.2)), q = r/R, f = fwidth(q); float in1 = smoothstep(1.+f,1.-f,q);
+      vec3 N = normalize(vec3(v*.9 + (vec2(vn(v*5.+uT*.12+sd), vn(v*5.+8.-uT*.1))-.5)*.75, sqrt(max(1.-q*q,0.))+.25)); vec3 L = lit(); float sp = pow(max(dot(N,normalize(L+vec3(0,0,1))),0.),46.); float rm = pow(q,5.);
+      c = vec4(K.rgb*(.06+.22*max(dot(N,L),0.)+.55*rm) + vec3(1.)*sp*.55, .16+.24*rm)*in1;
+    } else if(k==13){ float th = atan(v.y,v.x)+uT*.35, f = fwidth(r); float g = smoothstep(.035+f,.035-f,abs(r-.9))*step(.42,fract(th*2.546)); g += smoothstep(.10,.0,abs(r-.9))*.18; float in1 = smoothstep(.9,.0,r)*.08*(1.+sin(uT*2.5)); if(P>0.) g += smoothstep(.06+f,.06-f,abs(r-.74))*step(fract((atan(v.x,-v.y))/6.2832+.5), P)*1.3; c = vec4(K.rgb*(g+in1), g*.4);
+    } else if(k==14){ float th = atan(v.y,v.x); float g = smoothstep(.14,.0,abs(r-.86)); float w = smoothstep(.09,.0,abs(vn(vec2(th*9.,r*18.)+sd)-.5)) + smoothstep(.09,.0,abs(vn(vec2(th*13.+5.,r*11.)+sd)-.5)); c = vec4(K.rgb*g*(.25+w), g*(.3+.4*w));
+    } else if(k==15){ float g = smoothstep(1.,.55,r); c = vec4(K.rgb*g*(.7+.5*smoothstep(.5,.95,r)), g*.28);
+    } else if(k==16){ float x = v.x*.5+.5; float y = v.y - .55*sin(x*13.-uT*17.+sd*20.)*(.25+x)*.8; float f = fwidth(v.y); float g = smoothstep(.10+f,.10-f,abs(y))*(1.-x*.75); c = vec4(K.rgb*g, g*.6); }
+    o = c * a; if(k==4||k==7) o.a = c.a * a;
+    if(o.a < .002 && dot(o.rgb,o.rgb) < 1e-6) discard;
+  }`;
+
+  function make(cv) {
+    const gl = cv.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
+    if (!gl) return null;
+    const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error('Shader: ' + gl.getShaderInfoLog(x)); return x; };
+    const prog = (v, f) => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, v)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, f)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error('Link: ' + gl.getProgramInfoLog(p)); const u = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n.replace('[0]', '')] = gl.getUniformLocation(p, n); } return { p, u }; };
+    const bg = prog(BVS, BFS), sp = prog(SVS, SFS);
+    const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const vb = gl.createVertexArray(); gl.bindVertexArray(vb); let l = gl.getAttribLocation(bg.p, 'q'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2, gl.FLOAT, false, 0, 0);
+    const MAXI = 2600, ST = 13, data = new Float32Array(MAXI * ST), ib = gl.createBuffer();
+    const vs = gl.createVertexArray(); gl.bindVertexArray(vs); l = gl.getAttribLocation(sp.p, 'q'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, ib); gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
+    [['a0', 4, 0], ['a1', 4, 4], ['a2', 4, 8], ['a3', 1, 12]].forEach(([n, z, off]) => { const k = gl.getAttribLocation(sp.p, n); gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, z, gl.FLOAT, false, ST * 4, off * 4); gl.vertexAttribDivisor(k, 1); });
+    const tex = (unit, w, h, d, lin) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.FLOAT, d); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, lin ? gl.LINEAR : gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t; };
+    const A = new Float32Array(TW * TH * 4), H = new Float32Array(TW * TH * 4);
+    for (let j = 0, k = 0; j < TH; j++) for (let i = 0; i < TW; i++, k += 4) {
+      const x = (i + .5) * TX, y = (j + .5) * TX, b = M.bodyD(x, y);
+      A[k] = b; A[k + 2] = -400; H[k] = .6; H[k + 1] = .42; H[k + 2] = .78;
+      if (b < 60) { const v = M.vesselAt(x, y); A[k + 1] = v.d; A[k + 3] = v.dist; } else A[k + 1] = 999;
+      for (const o of M.ORGANS) { const d = (1 - hyp((x - o.x) / o.rx, (y - o.y) / o.ry)) * Math.min(o.rx, o.ry); if (d > A[k + 2]) { A[k + 2] = d; if (d > -60) { H[k] = o.hue[0]; H[k + 1] = o.hue[1]; H[k + 2] = o.hue[2]; H[k + 3] = LOOKS.indexOf(o.look); } } }
+    }
+    tex(0, TW, TH, A, true); tex(1, TW, TH, H, true);
+    const fd = new Float32Array(C.GW * C.GH * 4), ft = tex(2, C.GW, C.GH, fd, true); let fT = 0;
+    let n = 0;
+    const put = (kind, x, y, w, h, rot, c, a, seed, p, z) => { if (n >= MAXI) return; const k = n++ * ST; data[k] = x; data[k + 1] = y; data[k + 2] = z || 0; data[k + 3] = rot || 0; data[k + 4] = w; data[k + 5] = h; data[k + 6] = kind; data[k + 7] = seed || 0; data[k + 8] = c[0]; data[k + 9] = c[1]; data[k + 10] = c[2]; data[k + 11] = a === undefined ? 1 : a; data[k + 12] = p || 0; };
+    return {
+      put, gl, begin() { n = 0; },
+      draw(s, V, T) {
+        const w = cv.width, h = cv.height, near = C.live(s).map(b => { const o = M.NICHE[b.id]; return [o.x, o.y, Math.max(b.n, 14), hyp(o.x - V.x, o.y - V.y)]; }).sort((a, b) => a[3] - b[3]).slice(0, 6);
+        if (T - fT > .1 || T < fT) { fT = T; for (let i = 0, k = 0; i < s.dmg.length; i++, k += 4) { fd[k] = s.dmg[i]; fd[k + 1] = s.gran[i]; fd[k + 2] = s.scar[i]; fd[k + 3] = s.hot[i]; } gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, ft); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, C.GW, C.GH, gl.RGBA, gl.FLOAT, fd); }
+        gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.useProgram(bg.p); gl.bindVertexArray(vb); const u = bg.u;
+        gl.uniform2f(u.uRes, w, h); gl.uniform2f(u.uCam, V.x, V.y); gl.uniform1f(u.uZ, V.z * w / V.w); gl.uniform1f(u.uT, T % 900); gl.uniform2f(u.uSw, s.sw.down > 0 ? -9999 : s.sw.x, s.sw.y);
+        gl.uniform1f(u.uReach, s.front ? s.front.t * 1000 : -1); gl.uniform1f(u.uDrug, s.front ? Math.max(0, 1 - s.front.t / 11) : 0); gl.uniform1f(u.uSick, s.sick || 0);
+        const B = new Float32Array(24); near.forEach((b, i) => { B[i * 4] = b[0]; B[i * 4 + 1] = b[1]; B[i * 4 + 2] = b[2]; }); gl.uniform4fv(u.uB, B);
+        gl.uniform1i(u.uMap, 0); gl.uniform1i(u.uHue, 1); gl.uniform1i(u.uField, 2);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.useProgram(sp.p); gl.bindVertexArray(vs); gl.bindBuffer(gl.ARRAY_BUFFER, ib); gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, n * ST);
+        gl.uniform2f(sp.u.uRes, w, h); gl.uniform2f(sp.u.uCam, V.x, V.y); gl.uniform1f(sp.u.uZ, V.z * w / V.w); gl.uniform1f(sp.u.uT, T % 900);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+      }
+    };
+  }
+
+  // Without WebGL 2 the game still plays, drawn flat.
+  function makeFlat(cv) {
+    const g = cv.getContext('2d'), list = [], css = (c, a) => `rgba(${c.map(v => Math.min(255, Math.round(v * 255))).join()},${a})`;
+    return {
+      flat: true, begin() { list.length = 0; }, put(...a) { if (a[0] !== 4 && a[0] !== 15 && a[0] !== 10) list.push(a); },
+      draw(s, V) {
+        const k = V.z * cv.width / V.w; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#05070f'; g.fillRect(0, 0, cv.width, cv.height);
+        g.setTransform(k, 0, 0, k, cv.width / 2 - V.x * k, cv.height / 2 - V.y * k); g.lineCap = 'round';
+        for (const l of M.LIMBS) { g.strokeStyle = '#1c1230'; g.lineWidth = l[4] * 2; g.beginPath(); g.moveTo(l[0], l[1]); g.lineTo(l[2] + .1, l[3]); g.stroke(); }
+        for (const o of M.ORGANS) { g.fillStyle = css(o.hue, .2); g.beginPath(); g.ellipse(o.x, o.y, o.rx, o.ry, 0, 0, 7); g.fill(); }
+        for (const v of M.SEGS) { g.strokeStyle = '#5c0f22'; g.lineWidth = v.r * 2; g.beginPath(); g.moveTo(v.x1, v.y1); g.lineTo(v.x2, v.y2); g.stroke(); }
+        for (let i = 0; i < s.dmg.length; i++) if (s.dmg[i] > .1) { g.fillStyle = s.gran[i] > .3 ? 'rgba(255,210,120,.25)' : `rgba(255,110,40,${s.dmg[i] * .35})`; g.fillRect((i % C.GW) * C.CELL, Math.floor(i / C.GW) * C.CELL, C.CELL, C.CELL); }
+        for (const a of list) { g.save(); g.translate(a[1], a[2]); g.rotate(a[5]); g.beginPath(); g.ellipse(0, 0, a[3], a[4], 0, 0, 7); if (a[0] === 7 || a[0] >= 12) { g.strokeStyle = css(a[6], a[7] * .7); g.lineWidth = 3; g.stroke(); } else { g.fillStyle = css(a[6], a[7]); g.fill(); } g.restore(); }
+      }
+    };
+  }
+
+  // ---- cosmetic life: individual cells, debris, blood. None of it feeds back into the rules. ----
+  const COL = { bug: [.20, .98, .70], neut: [1, .56, .18], mac: [.55, .62, 1], rbc: [.95, .16, .18], gold: [1, .82, .4], net: [.72, .92, 1], drug: [.72, .42, 1], bad: [1, .30, .30], blue: [.4, .72, 1] };
+  function Life(rd, still) {
+    let cells = [], parts = [], orgId = '', T = 0;
+    const part = (kind, x, y, vx, vy, life, w, h, c, a, o) => { if (parts.length < (still ? 90 : 480)) parts.push(Object.assign({ kind, x, y, vx, vy, t: 0, life, w, h, c, a: a === undefined ? 1 : a, rot: R(0, 6.3), spin: R(-2, 2), sd: Math.random(), grow: 0, p: 0 }, o)); };
+    const ring = (x, y, r, c, life, a) => part(7, x, y, 0, 0, life || .5, r * .2, r * .2, c, a || .9, { grow: r * .8 / (life || .5), p: .09, spin: 0 });
+    const spray = (x, y, n, v, c, sz, kind) => { for (let i = 0; i < (still ? n / 3 : n); i++) { const a = R(0, 6.3), q = R(.25, 1) * v; part(kind === undefined ? 9 : kind, x, y, Math.cos(a) * q, Math.sin(a) * q, R(.4, 1.1), R(.5, 1.2) * sz, R(.5, 1.2) * sz, c); } };
+    const shape = s => ({ saureus: 'cluster', sepi: 'cluster', ecoli: 'rod', paer: 'rod', spneumo: 'diplo' })[s.org];
+    // body dimensions on screen keep the real proportions: Pseudomonas is longer and thinner than E. coli
+    const DIM = { saureus: [8, 8], sepi: [8.6, 8.6], ecoli: [15.5, 5.6], paer: [21, 4.3], spneumo: [8.4, 6.6] };
+    const bug = (s, x, y, rot, sc, seed, z, tint) => {
+      const d = DIM[s.org], c = tint || COL.bug;
+      if (shape(s) === 'diplo') { const dx = Math.cos(rot) * d[0] * .82 * sc, dy = Math.sin(rot) * d[0] * .82 * sc; if (C.has(s, 'capsule')) rd.put(12, x, y, d[0] * 2.5 * sc, d[0] * 1.9 * sc, rot, [.5, .8, 1], .55, seed, 0, z); rd.put(0, x - dx, y - dy, d[0] * sc, d[1] * sc, rot, c, 1, seed, s.sw.expo, z); rd.put(0, x + dx, y + dy, d[0] * sc, d[1] * sc, rot, c, 1, seed + .3, s.sw.expo, z); }
+      else { if (C.has(s, 'capsule')) rd.put(12, x, y, d[0] * 1.55 * sc + 3, d[1] * 1.55 * sc + 3, rot, [.5, .8, 1], .5, seed, 0, z); rd.put(0, x, y, d[0] * sc, d[1] * sc, rot, c, 1, seed, s.sw.expo, z); }
+    };
+    function event(e, s) {
+      const k = e.k;
+      if (k === 'burst') { spray(e.x, e.y, 9, 210, [1, .55, .3], 7); spray(e.x, e.y, 6, 120, COL.bug, 5, 0); ring(e.x, e.y, 74, [1, .62, .34], .5); part(4, e.x, e.y, 0, 0, .45, 95, 95, [1, .55, .28], .55, { spin: 0 }); }
+      else if (k === 'pop') { const c = e.c === 'm' ? COL.mac : COL.neut; spray(e.x, e.y, e.how === 'old' ? 5 : 13, e.how === 'old' ? 60 : 230, c, 8); if (e.how !== 'old') { ring(e.x, e.y, 90, c, .5); part(4, e.x, e.y, 0, 0, .4, 110, 110, c, .6, { spin: 0 }); } }
+      else if (k === 'hit') { if (e.how === 'eat') { spray(e.x, e.y, 5, 110, COL.bug, 4.5); ring(e.x, e.y, 46, [1, .8, .4], .3, .7); } else { spray(s.sw.x, s.sw.y, 16, 220, COL.bug, 6); ring(s.sw.x, s.sw.y, 150, COL.drug, .7); } }
+      else if (k === 'found') { ring(e.x, e.y, 260, COL.bug, .9); ring(e.x, e.y, 160, [1, 1, 1], .6); spray(e.x, e.y, 26, 260, COL.bug, 6, 0); }
+      else if (k === 'lost') { spray(e.x, e.y, 44, 280, COL.bug, 7); ring(e.x, e.y, 260, COL.bad, 1); part(4, e.x, e.y, 0, 0, .9, 330, 330, COL.bad, .6, { spin: 0 }); }
+      else if (k === 'wake' || k === 'take') ring(e.x, e.y, 220, COL.bug, .8);
+      else if (k === 'skill') { const c = e.id === 'toxin' ? [1, .42, .25] : e.id === 'qs' ? COL.gold : COL.bug; ring(e.x, e.y, e.r, c, .55); ring(e.x, e.y, e.r * .7, c, .7, .6); if (e.id === 'toxin') spray(e.x, e.y, 34, 460, c, 6); part(4, e.x, e.y, 0, 0, .5, e.r, e.r, c, .6, { spin: 0 }); if (e.id === 'qs') for (const b of C.live(s)) { const n = M.NICHE[b.id]; ring(n.x, n.y, 300, c, 1); } }
+      else if (k === 'enter' || k === 'exit') { spray(e.x, e.y, 16, 190, COL.rbc, 8, 3); ring(e.x, e.y, 120, [1, .4, .45], .5); }
+      else if (k === 'pick') { const c = e.what === 'iron' ? [1, .6, .3] : COL.drug; ring(e.x, e.y, 60, c, .4); spray(e.x, e.y, 8, 130, c, 4); }
+      else if (k === 'crew') { spray(e.x, e.y, 11, 170, COL.gold, 6); ring(e.x, e.y, 64, COL.gold, .4); }
+      else if (k === 'gulp') { spray(e.x, e.y, 3, 60, COL.bug, 4); }
+      else if (k === 'cut') { spray(e.x, e.y, 14, 160, COL.net, 4); }
+      else if (k === 'care') { for (let i = 0; i < 30; i++) part(4, e.x + R(-220, 220), e.y + R(-160, 160), R(260, 520), R(-30, 30), R(.5, 1), 24, 24, [.7, .9, 1], .7); ring(e.x, e.y, 260, [.8, .95, 1], .7); }
+      else if (k === 'drain') { ring(e.x, e.y, 280, [1, 1, 1], .8); spray(e.x, e.y, 36, 340, COL.gold, 8); }
+      else if (k === 'swarmdead') { spray(e.x, e.y, 40, 300, COL.bug, 7); ring(e.x, e.y, 220, COL.bad, .9); }
+      else if (k === 'emboli') { ring(e.x, e.y, 130, COL.rbc, .7); spray(e.x, e.y, 10, 120, COL.bug, 5, 0); }
+    }
+    function update(s, dt) {
+      const w = s.sw;
+      if (orgId !== s.org || Math.abs(w.n - cells.length) > 45) { cells = []; orgId = s.org; }
+      const want = w.down > 0 ? 0 : Math.max(1, Math.round(w.n));
+      while (cells.length > want) { const c = cells.splice(Math.floor(Math.random() * cells.length), 1)[0]; if (dt) spray(c.x, c.y, 3, 90, COL.bug, 4); }
+      let born = 0;
+      while (cells.length < want && born++ < 4) {               // new cells split from old ones
+        const m = cells.length ? cells[Math.floor(Math.random() * cells.length)] : { x: w.x, y: w.y, rot: R(0, 6), g: 0 };
+        cells.push({ x: m.x + R(-3, 3), y: m.y + R(-3, 3), vx: 0, vy: 0, rot: m.rot, pop: 1, sd: Math.random(), g: Math.random() < .13 ? Math.floor(R(1, 7)) : m.g || 0 }); m.pop = 1;
+        if (cells.length > 3 && Math.random() < .5) ring(m.x, m.y, 26, COL.bug, .35, .7);
+      }
+      const cl = shape(s) === 'cluster', sp = hyp(w.vx, w.vy), Rr = 13 + 6.6 * Math.sqrt(cells.length), head = Math.atan2(w.vy, w.vx);
+      for (let i = 0; i < cells.length; i++) {
+        const c = cells[i]; let tx = w.x, ty = w.y;
+        if (cl) { const a = c.g * 2.4 + 1, q = Rr * .62 * (c.g ? 1 : 0); tx += Math.cos(a) * q; ty += Math.sin(a) * q; }   // staphylococci travel as uneven bunches
+        else { const a = c.sd * 6.28 + T * (.35 + c.sd * .4), q = Rr * (.35 + .65 * ((c.sd * 7) % 1)); tx += Math.cos(a) * q; ty += Math.sin(a) * q; }
+        let ax = (tx - c.x) * 16 - c.vx * 6, ay = (ty - c.y) * 16 - c.vy * 6;
+        const need = cl ? 14.5 : 17;
+        for (let j = 0; j < cells.length; j++) { if (j === i) continue; const o = cells[j], dx = c.x - o.x, dy = c.y - o.y; if (Math.abs(dx) > need || Math.abs(dy) > need) continue; const d = hyp(dx, dy) || .1; if (d < need) { const f = (need - d) * (cl ? 95 : 46); ax += dx / d * f; ay += dy / d * f; } }
+        c.vx += ax * dt; c.vy += ay * dt; c.vx += (w.vx - 0) * dt * 6; c.vy += (w.vy - 0) * dt * 6;
+        const v = hyp(c.vx, c.vy); if (v > 900) { c.vx *= 900 / v; c.vy *= 900 / v; }
+        c.x += c.vx * dt; c.y += c.vy * dt; if (hyp(c.x - w.x, c.y - w.y) > 420) { c.x = w.x; c.y = w.y; }
+        const wantR = cl ? c.rot + dt * .3 : sp > 40 ? head + Math.sin(T * 5 + c.sd * 20) * .25 : c.rot + Math.sin(T + c.sd * 9) * dt; let d = wantR - c.rot; d = Math.atan2(Math.sin(d), Math.cos(d)); c.rot += d * Math.min(1, dt * 7); c.pop = Math.max(0, c.pop - dt * 2.4);
+      }
+      for (const p of parts) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 1 - dt * 2.6; p.vy *= 1 - dt * 2.6; p.w += p.grow * dt; p.h += p.grow * dt; p.rot += p.spin * dt; }
+      parts = parts.filter(p => p.t < p.life);
+      T += dt;
+    }
+    function scene(s, V, site) {
+      const hw = V.w / V.z / 2 + 160, hh = V.h / V.z / 2 + 160, on = (x, y, m) => Math.abs(x - V.x) < hw + (m || 0) && Math.abs(y - V.y) < hh + (m || 0), w = s.sw, swim = s.org === 'ecoli' || s.org === 'paer';
+      rd.begin();
+      // blood cells, carried along each vessel
+      for (const g of M.SEGS) {
+        if (!on((g.x1 + g.x2) / 2, (g.y1 + g.y2) / 2, 60)) continue;
+        const gap = 1500 / g.r, off = T * 150, tx = (g.x2 - g.x1) / g.L, ty = (g.y2 - g.y1) / g.L;
+        for (let m = Math.ceil((g.d0 - off) / gap); m * gap + off < g.d0 + g.L; m++) { const u = m * gap + off - g.d0, h = Math.abs(Math.sin(m * 12.9898 + g.r) * 43758.5453) % 1, l = (h - .5) * 1.7 * (g.r - 15), wob = Math.sin(T * 2 + m) * 5; rd.put(3, g.x1 + tx * u - ty * (l + wob), g.y1 + ty * u + tx * (l + wob), 14, 14, h * 6.3 + T * (h - .5), COL.rbc, .5 + .5 * h, h, 0, (h - .5) * .05); }
+      }
+      for (const h of s.holes) if (on(h.x, h.y)) rd.put(14, h.x, h.y, 62, 62, 0, [1, .75, .4], Math.min(1, 1.3 - h.t / 22), .3);   // platelets and fibrin plugging the tear
+      for (const n of M.NICHES) { const b = s.bases[n.id]; if ((b && b.n > 0) || !on(n.x, n.y)) continue; const act = site === n.id; rd.put(4, n.x, n.y, 170, 170, 0, b && b.sleep > 0 ? COL.gold : COL.blue, act ? .5 : .22); rd.put(13, n.x, n.y, act ? 104 : 88, act ? 104 : 88, 0, b && b.ban > 0 ? [.5, .5, .6] : act ? COL.bug : COL.blue, .9, 0, act ? w.plant : 0); if (b && b.sleep > 0) for (let i = 0; i < 6; i++) bug(s, n.x + Math.cos(i * 2.4) * 9 * Math.sqrt(i), n.y + Math.sin(i * 2.4) * 9 * Math.sqrt(i), i, .8, i / 6, 0, [.45, .5, .5]); }
+      for (const n of s.nets) if (on(n.x, n.y)) rd.put(10, n.x, n.y, n.r * 1.45, n.r * 1.45, n.a, COL.net, Math.min(.9, n.t / 4), (n.a * 7) % 1);
+      for (const t of s.trail) if (on(t.x, t.y)) for (let i = 0; i < t.n; i++) bug(s, t.x + Math.cos(t.a + i * 2.4) * 11 * Math.sqrt(i), t.y + Math.sin(t.a + i * 2.4) * 11 * Math.sqrt(i), t.a + i, .82, (t.a + i * .3) % 1, -.02, [.16, .74, .54]);
+      for (const p of s.picks) if (on(p.x, p.y)) { const y = p.y + Math.sin(T * 1.6 + p.t) * 7, c = p.k === 'iron' ? [1, .52, .24] : COL.drug; rd.put(4, p.x, y, 62, 62, 0, c, .42); rd.put(8, p.x, y, p.k === 'iron' ? 15 : 27, p.k === 'iron' ? 15 : 27, 0, c, 1, 0, p.k === 'iron' ? 0 : 1, .03); }
+      for (const c of s.crew) if (on(c.x, c.y)) { const a = Math.min(1, c.t * 2, c.life * 2); if (c.k === 'p') rd.put(2, c.x, c.y, 25, 25, c.a, [.62, .8, 1], a, c.a / 7, c.eat ? 1 : 0); else rd.put(5, c.x, c.y, 58, 17, c.a + (c.work ? Math.sin(T * 3 + c.a) * .35 : 0), [1, .84, .56], a, c.a / 7); }
+      // bases: a mound of cells, highest in the middle
+      for (const b of C.live(s)) {
+        const n = M.NICHE[b.id]; if (!on(n.x, n.y, 150)) continue;
+        const k = Math.min(96, Math.round(b.n * .95)), rr = 9.4 * Math.sqrt(k) + 14, dim = b.low ? .5 : 1, tint = [COL.bug[0] * dim, COL.bug[1] * dim, COL.bug[2] * dim + (b.low ? .1 : 0)], rod = shape(s) === 'rod';
+        rd.put(4, n.x, n.y, rr * 2.4, rr * 2.4, 0, COL.bug, .20 * dim + (s.surge > 0 ? .3 : 0));
+        for (let i = k - 1; i >= 0; i--) { const h = Math.abs(Math.sin(i * 78.233 + n.x) * 43758.5) % 1, a = i * 2.39996 + n.y, q = 9.4 * Math.sqrt(i) * (.86 + h * .3), top = 1 - i / k, br = 1 + .03 * Math.sin(T * 1.8 + i); bug(s, n.x + Math.cos(a) * q * br, n.y + Math.sin(a) * q * br, rod ? h * 6.3 + Math.sin(T * .6 + i) * .2 : h * 6, .86 + top * .34, h, top * .07, [tint[0] * (.55 + .5 * top) + top * .12, tint[1] * (.55 + .5 * top), tint[2] * (.55 + .5 * top)]); }
+        if (b.sh > 1) rd.put(12, n.x, n.y, rr * 1.36, rr * 1.36, 0, [.42, .86, 1], .35 + .65 * b.sh / Math.max(1, b.shMax), n.x % 1, 0, .05);
+        if (b.wall > 0) rd.put(14, n.x, n.y, rr * 1.6, rr * 1.6, T * .05, COL.gold, .5 + .08 * b.wall, .5);
+      }
+      // the swarm
+      if (w.down <= 0) {
+        const hid = w.sign > 0 && (s.org === 'saureus' || s.org === 'sepi'), rr = 26 + 7 * Math.sqrt(w.n);
+        rd.put(4, w.x, w.y, rr * 3, rr * 3, 0, COL.bug, hid ? .08 : .20);
+        if (swim) for (const c of cells) { const L = s.org === 'paer' ? 26 : 20, d = DIM[s.org][0] + L * .8; rd.put(16, c.x - Math.cos(c.rot) * d, c.y - Math.sin(c.rot) * d, L, 7, c.rot + Math.PI, [.5, 1, .85], .55, c.sd); }
+        const tint = hid ? [.3, .55, .62] : COL.bug;
+        for (const c of cells) bug(s, c.x, c.y, c.rot, 1 + c.pop * .45, c.sd, ((c.sd * 13) % 1) * .04, [tint[0] + c.pop * .5, tint[1], tint[2] + c.pop * .3]);
+        if (hid) rd.put(s.org === 'saureus' ? 2 : 12, w.x, w.y, rr * 1.5, rr * 1.5, T * .2, s.org === 'saureus' ? COL.neut : [.42, .86, 1], .45, .2);
+        if (w.expo > .55) for (let i = 0; i < 5; i++) { const a = i * 1.257 + T * .5; if (s.ab > .3) rd.put(6, w.x + Math.cos(a) * (rr + 8), w.y + Math.sin(a) * (rr + 8), 10, 11, a + 1.57, COL.gold, w.expo); }
+      }
+      for (const c of s.cells) { if (!on(c.x, c.y) || c.t < 0) continue; const sz = c.k === 'm' ? 44 : 31, a = Math.atan2(c.vy, c.vx), st = c.stun > 0; rd.put(4, c.x, c.y, sz * 2.1, sz * 2.1, 0, c.mad ? COL.bad : c.k === 'm' ? COL.mac : COL.neut, .20); rd.put(c.k === 'm' ? 2 : 1, c.x, c.y, sz, sz, a, st ? [.5, .5, .55] : c.mad ? [1, .35, .3] : c.k === 'm' ? COL.mac : COL.neut, 1, (c.id % 97) / 97, c.ate ? 1 : .3, .02); }
+      for (const p of parts) { const k = 1 - p.t / p.life; rd.put(p.kind, p.x, p.y, p.w * (p.grow ? 1 : .4 + .6 * k), p.h * (p.grow ? 1 : .4 + .6 * k), p.rot, p.c, p.a * k, p.sd, p.p, .03); }
+      // out-of-focus things drifting past the lens
+      for (let i = 0; i < 9; i++) { const z = .5 + (i % 3) * .35, sx = 1500, sy = 1150, h = (i * .618) % 1, x = ((i * 419 + T * (9 + i) - V.x * z) % sx + sx) % sx - sx / 2, y = ((i * 733 - T * 6 - V.y * z) % sy + sy) % sy - sy / 2; rd.put(15, V.x + x, V.y + y, 60 + h * 90, 54 + h * 70, h * 6, i % 3 ? [.55, .22, .36] : [.2, .42, .5], .20); }
+    }
+    return { event, update, scene, burstAll: s => { for (const c of cells) spray(c.x, c.y, 6, 180, COL.bug, 6); }, get cells() { return cells; } };
+  }
+  G.RogueRender = { make, makeFlat, Life, COL };
+})(window);
