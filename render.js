@@ -429,8 +429,8 @@
     const DIM = { saureus: [8, 8], sepi: [8.6, 8.6], ecoli: [15.5, 5.6], paer: [21, 4.3], spneumo: [8.4, 6.6] };
     const bug = (s, x, y, rot, sc, seed, z, tint, tag) => {
       const d = DIM[s.org], c = tint || COL.bug;
-      if (shape(s) === 'diplo') { const dx = Math.cos(rot) * d[0] * .82 * sc, dy = Math.sin(rot) * d[0] * .82 * sc; if (C.has(s, 'capsule')) rd.put(12, x, y, d[0] * 2.5 * sc, d[0] * 1.9 * sc, rot, [.5, .8, 1], .55, seed, 0, z); rd.put(0, x - dx, y - dy, d[0] * sc, d[1] * sc, rot, c, 1, seed, tag || 0, z); rd.put(0, x + dx, y + dy, d[0] * sc, d[1] * sc, rot, c, 1, seed + .3, tag || 0, z); }
-      else { if (C.has(s, 'capsule')) rd.put(12, x, y, d[0] * 1.55 * sc + 3, d[1] * 1.55 * sc + 3, rot, [.5, .8, 1], .5, seed, 0, z); rd.put(0, x, y, d[0] * sc, d[1] * sc, rot, c, 1, seed, tag || 0, z); }
+      if (shape(s) === 'diplo') { const dx = Math.cos(rot) * d[0] * .82 * sc, dy = Math.sin(rot) * d[0] * .82 * sc; if (C.has(s, 'capsule')) rd.put(12, x, y, d[0] * 2.5 * sc, d[0] * 1.9 * sc, rot, [.5, .8, 1], .55, seed, 0, z); rd.put(0, x - dx, y - dy, d[0] * sc, d[1] * sc, rot, c, 1, seed, tag, z); rd.put(0, x + dx, y + dy, d[0] * sc, d[1] * sc, rot, c, 1, seed + .3, tag, z); }
+      else { if (C.has(s, 'capsule')) rd.put(12, x, y, d[0] * 1.55 * sc + 3, d[1] * 1.55 * sc + 3, rot, [.5, .8, 1], .5, seed, 0, z); rd.put(0, x, y, d[0] * sc, d[1] * sc, rot, c, 1, seed, tag, z); }
     };
     // where each cell of a colony sits, worked out once: staphylococci in clumps of every size, rods lying
     // side by side in rafts, pneumococci in short chains. Sorted so the colony fills out from the middle.
@@ -449,7 +449,7 @@
       return COLN[n.id] = out.slice(0, 108).sort((p, q) => hyp(p.x, p.y) - hyp(q.x, q.y));
     }
     // C5a: a scent that drifts from tagged cells to whoever will answer it
-    function scent(s, x, y, r, tx, ty) {
+    function scent(x, y, r, tx, ty) {
       const a = Math.atan2(ty - y, tx - x) + R(-.5, .5), q = R(150, 260);
       const l = R(1.3, 2.1), o = { drag: .35, spin: 0, keep: 1, z: .06 }, vx = Math.cos(a) * q, vy = Math.sin(a) * q, px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
       part(4, px, py, vx, vy, l, 40, 40, COL.call, .30, o); part(0, px, py, vx, vy, l, 5.5, 5.5, [1, .56, .44], 1, o);
@@ -518,9 +518,9 @@
         const wantR = cl ? c.rot + dt * .3 : sp > 40 ? head + Math.sin(T * 5 + c.sd * 20) * .25 : c.rot + Math.sin(T + c.sd * 9) * dt; let d = wantR - c.rot; d = Math.atan2(Math.sin(d), Math.cos(d)); c.rot += d * Math.min(1, dt * 7); c.pop = Math.max(0, c.pop - dt * 2.4);
       }
       if (C.calls(s)) {
-        const r8 = still ? .35 : 1, who = (x, y, far) => { let b = null, d = far; for (const c of s.cells) { if (c.t < 0) continue; const q = hyp(c.x - x, c.y - y); if (q < d) { d = q; b = c; } } return b; };
-        if (w.down <= 0 && w.tag >= C.CALL && Math.random() < dt * 22 * r8 * w.tag) { const c = who(w.x, w.y, 1100), a = R(0, 6.3); scent(s, w.x, w.y, 40, c ? c.x : w.x + Math.cos(a), c ? c.y : w.y + Math.sin(a)); }
-        for (const b of C.live(s)) { const n = M.NICHE[b.id]; if (n.surface || b.low || b.tag < .25 || Math.random() > dt * 9 * r8 * b.tag) continue; scent(s, n.x, n.y, 26 + 8 * Math.sqrt(b.n), n.vx, n.vy); }   // from a base it runs to the nearest vessel, where neutrophils climb out
+        const r8 = still ? .35 : 1, nearest = () => { let b = null, d = 1100; for (const c of s.cells) { if (c.t < 0) continue; const q = hyp(c.x - w.x, c.y - w.y); if (q < d) { d = q; b = c; } } return b; };
+        if (w.down <= 0 && w.tag >= C.CALL && Math.random() < dt * 22 * r8 * w.tag) { const c = nearest(), a = R(0, 6.3); scent(w.x, w.y, 40, c ? c.x : w.x + Math.cos(a), c ? c.y : w.y + Math.sin(a)); }
+        for (const b of C.live(s)) { const n = M.NICHE[b.id]; if (b.low || b.tag < .25 || Math.random() > dt * 9 * r8 * b.tag) continue; scent(n.x, n.y, 26 + 8 * Math.sqrt(b.n), n.vx, n.vy); }   // from a base it runs to the nearest vessel, where neutrophils climb out
       }
       for (const p of parts) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; const dr = 1 - dt * (p.drag || 2.6); p.vx *= dr; p.vy *= dr; if (p.vz) p.z = (p.z || .03) + p.vz * dt; p.w += p.grow * dt; p.h += p.grow * dt; p.rot += p.spin * dt; }
       parts = parts.filter(p => p.t < p.life);
@@ -555,8 +555,8 @@
         const n = M.NICHE[b.id]; if (!on(n.x, n.y, 150)) continue;
         const k = Math.min(96, Math.round(b.n * .95)), rr = 9.4 * Math.sqrt(k) + 14, dim = b.low ? .5 : 1, tint = [COL.bug[0] * dim, COL.bug[1] * dim, COL.bug[2] * dim + (b.low ? .1 : 0)], rod = shape(s) === 'rod';
         shade(n.x, n.y, rr * 1.75, .85); rd.put(4, n.x, n.y, rr * 2.4, rr * 2.4, 0, COL.bug, .20 * dim + (s.surge > 0 ? .3 : 0));
-        const P = colony(s, n); for (let i = k - 1; i >= 0; i--) { const g = P[i], h = g.h, top = Math.max(0, 1 - hyp(g.x, g.y) / rr) * .8 + g.u * .2, br = 1 + .03 * Math.sin(T * 1.8 + g.c); bug(s, n.x + g.x * br, n.y + g.y * br, g.a + Math.sin(T * .6 + g.c) * (rod ? .12 : .05), .86 + top * .34, h, top * .07, [tint[0] * (.55 + .5 * top) + top * .12, tint[1] * (.55 + .5 * top), tint[2] * (.55 + .5 * top)], n.surface ? 0 : b.tag); }
-        if (b.tag > .6 && b.sh <= 0 && C.bursts(s)) for (let i = 0; i < 5; i++) { const g = P[(i * 7 + 2) % Math.max(1, k)], q = (T * .22 + i * .2) % 1; rd.put(28, n.x + g.x, n.y + g.y, 11, 11, i, COL.pore, Math.min(1, (1 - q) * 5), 0, Math.min(1, q * 1.7), .08); }
+        const P = colony(s, n); for (let i = k - 1; i >= 0; i--) { const g = P[i], h = g.h, top = Math.max(0, 1 - hyp(g.x, g.y) / rr) * .8 + g.u * .2, br = 1 + .03 * Math.sin(T * 1.8 + g.c); bug(s, n.x + g.x * br, n.y + g.y * br, g.a + Math.sin(T * .6 + g.c) * (rod ? .12 : .05), .86 + top * .34, h, top * .07, [tint[0] * (.55 + .5 * top) + top * .12, tint[1] * (.55 + .5 * top), tint[2] * (.55 + .5 * top)], b.tag); }
+        if (C.holing(s, b)) for (let i = 0; i < 5; i++) { const g = P[(i * 7 + 2) % Math.max(1, k)], q = (T * .22 + i * .2) % 1; rd.put(28, n.x + g.x, n.y + g.y, 11, 11, i, COL.pore, Math.min(1, (1 - q) * 5), 0, Math.min(1, q * 1.7), .08); }
         if (b.sh > 1) rd.put(12, n.x, n.y, rr * 1.36, rr * 1.36, 0, [.42, .86, 1], .35 + .65 * b.sh / Math.max(1, b.shMax), n.x % 1, 0, .05);
         if (b.wall > 0) rd.put(14, n.x, n.y, rr * 1.6, rr * 1.6, T * .05, COL.gold, .5 + .08 * b.wall, .5);
       }
@@ -566,14 +566,14 @@
       // the swarm
       if (w.down <= 0) {
         // how far the call carries: a neutrophil inside the ring will come
-        if (w.tag >= C.CALL && C.calls(s) && !still) { const q = (T * .55) % 1; rd.put(7, w.x, w.y, 80 + 250 * q, 80 + 250 * q, 0, COL.call, .55 * (1 - q), 0, .035); }
+        if (C.calling(s) && C.sight(s) && !still) { const q = (T * .55) % 1, r = 80 + (C.sight(s) - 80) * q; rd.put(7, w.x, w.y, r, r, 0, COL.call, .55 * (1 - q), 0, .035); }
         const hid = w.sign > 0 && (s.org === 'saureus' || s.org === 'sepi'), rr = 26 + 7 * Math.sqrt(w.n);
         shade(w.x, w.y, rr * 1.55, .62); rd.put(4, w.x, w.y, rr * 3, rr * 3, 0, COL.bug, hid ? .06 : .11);
         if (swim) for (const c of cells) { const L = s.org === 'paer' ? 26 : 20, d = DIM[s.org][0] + L * .8; rd.put(16, c.x - Math.cos(c.rot) * d, c.y - Math.sin(c.rot) * d, L, 7, c.rot + Math.PI, [.5, 1, .85], .55, c.sd); }
         const tint = hid ? [.3, .55, .62] : [.24, .92, .70];
         for (const c of cells) bug(s, c.x, c.y, c.rot, 1 + c.pop * .45, c.sd, ((c.sd * 13) % 1) * .04, ((g, p) => [tint[0] * g + p * .30, tint[1] * g + p * .1, tint[2] * g + p * .2])(.56 + .40 * ((c.sd * 13) % 1), c.pop), w.tag);
         // C5b-9 assembling on the swarm
-        if (w.pore > .02) for (let i = 0; i < Math.min(9, cells.length); i++) { const c = cells[(i * 5) % cells.length]; rd.put(28, c.x, c.y, 13, 13, i * 1.3 + T * .1, COL.pore, 1, 0, w.pore < 1 ? w.pore : 1, .09); }
+        if (w.pore > .02) for (let i = 0; i < Math.min(9, cells.length); i++) { const c = cells[(i * 5) % cells.length]; rd.put(28, c.x, c.y, 13, 13, i * 1.3 + T * .1, COL.pore, 1, 0, w.pore, .09); }
         if (hid) rd.put(s.org === 'saureus' ? 2 : 12, w.x, w.y, rr * 1.5, rr * 1.5, T * .2, s.org === 'saureus' ? COL.neut : [.42, .86, 1], .45, .2);
         if (w.tag > .55) for (let i = 0; i < 5; i++) { const a = i * 1.257 + T * .5; if (s.ab > .3) rd.put(6, w.x + Math.cos(a) * (rr + 8), w.y + Math.sin(a) * (rr + 8), 10, 11, a + 1.57, COL.gold, w.tag); }
       }

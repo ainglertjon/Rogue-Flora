@@ -140,16 +140,20 @@
   //   alternative  always ticking over    lectin  reads your sugars, unless a capsule covers them    classical  needs antibody
   // Then C5a calls neutrophils to whatever is tagged, and C5b-9 punches holes in Gram-negatives.
   const CALL = .4;
-  const ways = s => ({ alternative: .6, lectin: has(s, 'capsule') ? .4 * s.ab : .4, classical: 1.1 * s.ab });
+  const ways = s => ({ alternative: .6, lectin: has(s, 'capsule') ? .04 : .4, classical: 1.1 * s.ab });
   const tagging = (s, q) => { const w = ways(s); return q * (w.alternative + w.lectin + w.classical) * (has(s, 'cinh') ? .5 : 1); };
   const calls = s => !has(s, 'chips') && !has(s, 'cprot');
   const bursts = s => org(s).gram === '-' && !has(s, 'oag');
+  const holing = (s, b) => b.tag > .5 && b.sh <= 0 && bursts(s);
+  const calling = s => s.sw.tag >= CALL && calls(s);
+  // how far off immune cells notice the swarm: further once C5a is calling, less under a capsule until antibody arrives
+  const sight = s => s.sw.down > 0 || outside(s.sw) ? 0 : (215 + (calls(s) ? 115 * clamp((s.sw.tag - CALL) / .3, 0, 1) : 0)) * (has(s, 'capsule') && s.ab < .5 ? .45 : 1);
 
   function noise(s, b) {
     const o = M.NICHE[b.id];
     if (o.surface) return 0;                                 // outside the body proper: only nursing care reaches you
     if (has(s, 'cprot') && hyp(s.sw.x - o.x, s.sw.y - o.y) < 420) return 0;
-    return b.n * (has(s, 'chips') ? .85 : .85 + .3 * b.tag) * (o.quiet || 1) * (b.low ? .15 : 1) * (has(s, 'qs') && b.n < 25 ? .3 : 1) * (s.surge > 0 ? 1.6 : 1);
+    return b.n * (has(s, 'chips') ? .85 : grip(b)) * (o.quiet || 1) * (b.low ? .15 : 1) * (has(s, 'qs') && b.n < 25 ? .3 : 1) * (s.surge > 0 ? 1.6 : 1);
   }
   const freeSite = s => { let b = null, bd = 175; for (const n of M.NICHES) { const e = s.bases[n.id]; if (e && (e.n > 0 || e.ban > 0)) continue; const d = hyp(n.x - s.sw.x, n.y - s.sw.y); if (d < bd) { bd = d; b = n; } } return b; };
   const nearBase = s => { let b = null, bd = 270; for (const e of live(s)) { const n = M.NICHE[e.id], d = hyp(n.x - s.sw.x, n.y - s.sw.y); if (d < bd) { bd = d; b = e; } } return b; };
@@ -157,6 +161,7 @@
   function found(s, n) {
     const home = M.HOME[s.org].includes(n.id);
     s.bases[n.id] = { id: n.id, n: (has(s, 'adhesin') ? 24 : 12) + (home ? 6 : 0), home, sh: 0, shMax: 0, low: false, wall: has(s, 'coag') ? 6 : 0, born: s.t, sleep: 0, ban: 0, hit: 0, tag: 0, emb: 14, said: 0 };
+    if (n.id === 'line' && s.doc.arm !== 'line') emr(s, 'note', 'Drip moved back to the left arm.', 'Every new line is another way in. Swapping sites does not help if the skin still carries the bug.');
     if (n.id === 'line') s.doc.arm = 'line';                // there is a drip here to infect, so doses go in through it
     s.sw.n -= COST; s.stat.founded++; if (!s.stat.deep.includes(n.id)) s.stat.deep.push(n.id);
     s.ev.push({ k: 'found', id: n.id, x: n.x, y: n.y });
@@ -206,7 +211,7 @@
       s.skill.toxin = SKILL.toxin.cd; for (const c of s.cells) if (c.hp > 0 && hyp(c.x - w.x, c.y - w.y) < 250) { c.hp -= 2; if (c.hp <= 0) kill(s, c, 'toxin'); }
       hurt(s, w.x, w.y, 190, .35); s.ev.push({ k: 'skill', id, x: w.x, y: w.y, r: 250 });
     } else if (id === 'qs') { s.skill.qs = SKILL.qs.cd; s.surge = SKILL.qs.dur; if (duo(s, 'disperse')) w.n = Math.min(NMAX, w.n + 20); s.ev.push({ k: 'skill', id, x: w.x, y: w.y, r: 400 }); }
-    else { s.skill.phase = SKILL.phase.cd; s.ab = 0; w.tag = 0; w.pore = 0; s.ev.push({ k: 'skill', id, x: w.x, y: w.y, r: 140 }); }
+    else { s.skill.phase = SKILL.phase.cd; s.ab = 0; w.tag = 0; w.pore = 0; for (const b of live(s)) b.tag = 0; s.ev.push({ k: 'skill', id, x: w.x, y: w.y, r: 140 }); }
     return true;
   }
 
@@ -317,7 +322,7 @@
     // each drug goes in at the drip on its own timetable
     for (const d of D.drugs) if (s.t >= D.due[d]) {
       D.due[d] += gap(d); D.mar.push({ d, at: stamp(s) }); if (D.mar.length > 40) D.mar.shift();
-      s.doses.push({ d, t: 0, arm: D.arm, swarm: false, hit: {} }); const p = DRIPS[D.arm].p[0]; s.ev.push({ k: 'dose', d, x: p[0], y: p[1] });
+      s.doses.push({ d, t: 0, arm: D.arm, share: Math.sqrt(D.drugs.length), swarm: false, hit: {} }); const p = DRIPS[D.arm].p[0]; s.ev.push({ k: 'dose', x: p[0], y: p[1] });
     }
     // nursing care on surfaces
     if (s.t >= s.careAt) { s.careAt = s.t + s.lv.care; const b = live(s).filter(b => M.NICHE[b.id].surface && b.n > 25)[0]; if (b) intent(s, 'care', M.NICHE[b.id].care, 11, b.id); }
@@ -455,8 +460,7 @@
     for (const b of Object.values(s.bases)) {
       const n = M.NICHE[b.id]; b.ban = Math.max(0, b.ban - dt);
       if (b.sleep > 0) { b.sleep -= dt; if (b.sleep <= 0) { b.n = duo(s, 'relapse') ? 30 : 15; b.ban = 0; b.sleep = 0; s.ev.push({ k: 'wake', id: b.id, x: n.x, y: n.y }); say(s, 'base', `Sleepers woke: ${n.name} is back.`, TRAIT.persister.bio); } }
-      if (b.n <= 0) continue;
-      if (!n.surface) coat(s, b, n, dt);
+      if (b.n > 0 && !n.surface) coat(s, b, n, dt);
       if (b.n <= 0) continue;
       const surge = s.surge > 0 ? 3 : 1;
       let g = .034 * n.grow * (b.home ? 1.25 : 1) * (b.low ? .15 : 1) * surge;
@@ -475,15 +479,14 @@
     drugs(s, dt, V, R, hidden);
 
     // --- immune cells ---
-    const safe = down || outside(w);
-    const seeR = (215 + (calls(s) ? 115 * clamp((w.tag - CALL) / .3, 0, 1) : 0)) * (has(s, 'capsule') && s.ab < .5 ? .45 : 1);
+    const seeR = hidden ? 0 : sight(s);
     for (const c of s.cells) {
       if (c.hp <= 0) continue;
       c.t += dt; if (c.stun > 0) { c.stun -= dt; c.vx *= .9; c.vy *= .9; continue; }
       if (c.t < 0) continue;
       const dw = down ? 1e9 : hyp(c.x - w.x, c.y - w.y);
       let tx = c.x, ty = c.y, sp = 60;
-      const sees = !hidden && !down && !safe && dw < seeR;
+      const sees = dw < seeR;
       if (c.k === 'n') {
         c.life -= c.st === 'travel' ? 0 : dt;
         if (c.life <= 0) { c.hp = 0; if (rand(s) < .3 && s.nets.length < 14) s.nets.push({ x: c.x, y: c.y, r: 62, t: 15, a: c.a }); s.ev.push({ k: 'pop', x: c.x, y: c.y, how: 'old', c: 'n' }); continue; }
@@ -504,7 +507,7 @@
         c.leash = Math.max(0, (c.leash || 0) - dt);
         if (sees && c.leash <= 0 && hyp((c.x - g.x) / (g.rx + 120), (c.y - g.y) / (g.ry + 120)) < 1.1) { tx = w.x; ty = w.y; sp = 150; c.chase = (c.chase || 0) + dt; if (c.chase > 7) { c.leash = 5; c.chase = 0; } }
         else {
-          const b = B4.find(b => M.NICHE[b.id].org === c.home && !M.NICHE[b.id].surface), t = s.trail.find(t => hyp(t.x - c.x, t.y - c.y) < 420);
+          const b = B4.find(b => b.n > 0 && M.NICHE[b.id].org === c.home && !M.NICHE[b.id].surface), t = s.trail.find(t => hyp(t.x - c.x, t.y - c.y) < 420);
           if (b) { const n = M.NICHE[b.id], a = c.a + c.t * .2; tx = n.x + Math.cos(a) * (40 + b.n * .5); ty = n.y + Math.sin(a) * (40 + b.n * .5); sp = 75; if (hyp(tx - c.x, ty - c.y) < 60) { bite(s, b, .16 * grip(b) * (has(s, 'cinh') ? .75 : 1) * dt, 'mac'); if (rand(s) < b.n * .00016 * dt) { kill(s, c, 'base'); continue; } } }
           else if (t) { tx = t.x; ty = t.y; sp = 80; if (hyp(tx - c.x, ty - c.y) < 30) t.n = 0; }
           else { const a = c.a + c.t * .11; tx = g.x + Math.cos(a) * g.rx * .6; ty = g.y + Math.sin(a * 1.3) * g.ry * .6; sp = 55; }
@@ -516,7 +519,7 @@
       if (!down && dw < R + 24) {
         if (s.org === 'paer' && w.sign > 0) { kill(s, c, 'raid'); continue; }
         c.bite -= dt;
-        if (!hidden && !safe && c.bite <= 0) { c.bite = .85; const q = (c.k === 'm' ? 1.7 : 1.15) * (1 + .7 * w.tag); w.n -= q; s.toll[c.k === 'm' ? 'mac' : 'neut'] += q; c.ate = 1; s.ev.push({ k: 'hit', x: c.x, y: c.y, n: q, how: 'eat' }); }
+        if (seeR && c.bite <= 0) { c.bite = .85; const q = (c.k === 'm' ? 1.7 : 1.15) * (1 + .7 * w.tag); w.n -= q; s.toll[c.k === 'm' ? 'mac' : 'neut'] += q; c.ate = 1; s.ev.push({ k: 'hit', x: c.x, y: c.y, n: q, how: 'eat' }); }
       }
     }
     // cells push apart a little so a squad reads as a crowd
@@ -574,9 +577,9 @@
   function coat(s, b, n, dt) {
     const q = has(s, 'fh') ? 0 : tagging(s, .02 * (n.serum || Math.min(1, n.blood))) * (b.sh > 5 ? .5 : 1);
     b.tag = clamp(b.tag + (q * (1 - b.tag) - .02 * b.tag) * dt, 0, 1);
-    if (b.tag < .6 || b.sh > 0 || !bursts(s)) return;
-    const cut = b.n * .015 * (b.tag - .6) * dt; b.n -= cut; s.toll.mac9 += cut;
-    if (rand(s) < 1.2 * dt) { const a = rand(s) * 6.28, r = 8 * Math.sqrt(b.n); s.ev.push({ k: 'holed', x: n.x + Math.cos(a) * r, y: n.y + Math.sin(a) * r }); }
+    if (!holing(s, b)) return;
+    const cut = b.n * .11 * (b.tag - .5) * dt; b.n -= cut; s.toll.mac9 += cut;
+    if (rand(s) < cut) { const a = rand(s) * 6.28, r = 8 * Math.sqrt(b.n); s.ev.push({ k: 'holed', x: n.x + Math.cos(a) * r, y: n.y + Math.sin(a) * r }); }
     if (b.n < 2) loseBase(s, b, 'Burst by complement.');
   }
 
@@ -586,13 +589,13 @@
     const w = s.sw, down = w.down > 0;
     for (const f of s.doses) {
       f.t += dt; const at = doseAt(f), reach = at.reach;
-      const pow = efficacy(s, f.d).e * DRUGS[f.d].k / Math.sqrt(s.doc.drugs.length || 1) * s.lv.dose * gap(f.d) / 27;
+      const pow = efficacy(s, f.d).e * DRUGS[f.d].k / f.share * s.lv.dose * gap(f.d) / 27;
       for (const b of live(s)) {
-        const n = M.NICHE[b.id], drip = b.id === 'line' && f.arm === 'line'; let h = f.hit[b.id];
-        if (!h && (drip || reach > n.hd)) { h = f.hit[b.id] = { t: 5, lost: 0 }; if (!pow && !(s.t - b.res < 45)) { b.res = s.t; s.ev.push({ k: 'text', x: n.x, y: n.y - 90, text: `RESISTS ${DRUGS[f.d].name.toUpperCase()}`, good: 1 }); } }
+        const n = M.NICHE[b.id], drip = b.id === 'line' && f.arm === 'line' && f.t < 1; let h = f.hit[b.id];
+        if (!h && (drip || reach > n.hd)) { h = f.hit[b.id] = { t: 5, lost: 0, k: drip ? (has(s, 'biofilm') ? .25 : 1) : Math.min(1, n.blood) }; if (!pow && !(s.t - b.res < 45)) { b.res = s.t; s.ev.push({ k: 'text', x: n.x, y: n.y - 90, text: `RESISTS ${DRUGS[f.d].name.toUpperCase()}`, good: 1 }); } }
         if (!h || h.t <= 0) continue;
         // the drip line gets the whole dose first, and only its slime saves it
-        h.t -= dt; const cut = b.n * pow * .062 * (drip ? (has(s, 'biofilm') ? .25 : 1) : Math.min(1, n.blood)) * (b.low ? .4 : 1) * dt; bite(s, b, cut, 'drug'); h.lost += cut;
+        h.t -= dt; const cut = b.n * pow * .062 * h.k * (b.low ? .4 : 1) * dt; if (cut > 0) bite(s, b, cut, 'drug'); h.lost += cut;
         if (h.t <= 0 && h.lost > 4) s.ev.push({ k: 'text', x: n.x, y: n.y - 90, text: `${DRUGS[f.d].name.toUpperCase()} −${Math.round(h.lost)}` });
       }
       if (!f.swarm && !down && (reach > V.dist || (reach < 0 && w.inV && hyp(at.x - w.x, at.y - w.y) < R + 90))) {
@@ -604,7 +607,7 @@
   }
 
   function bite(s, b, q, how) {
-    b.hit = 4;
+    if (how !== 'drug') b.hit = 4;                          // immune cells tear slime; a drug only soaks into it
     if (b.sh > 0) { const k = Math.min(b.sh, q); b.sh -= k; q -= k; }
     b.n -= q; s.toll[how] += q;
     if (b.n < 2) loseBase(s, b, how === 'drug' ? 'Cleared by antibiotics.' : 'Eaten by immune cells.');
@@ -734,5 +737,5 @@
   function save(s) { const o = Object.assign({}, s, { ev: [] }); for (const k of ['dmg', 'gran', 'scar', 'hot']) o[k] = Array.from(s[k], x => Math.round(x * 100) / 100); return o; }
   function load(o) { for (const k of ['dmg', 'gran', 'scar', 'hot']) o[k] = Float32Array.from(o[k]); o.ev = []; return o; }
 
-  G.RogueFlora = { DAY, CALL, ways, calls, bursts, doseAt, gap, DRIPS, STAY, NMAX, CELL, GW, GH, COST, STAGE, newGame, tick, useSkill, skills, takeOver, toggleLow, pick, reroll, cards, answers, live, noise, stageOf, freeSite, nearBase, route, path, doors, DOOR, DOOR_N, NEED, illness, hush: s => X.hush(s, API), day, has, efficacy, resembles, save, load, names, rand };
+  G.RogueFlora = { DAY, CALL, ways, calls, calling, bursts, holing, sight, doseAt, gap, DRIPS, STAY, NMAX, CELL, GW, GH, COST, STAGE, newGame, tick, useSkill, skills, takeOver, toggleLow, pick, reroll, cards, answers, live, noise, stageOf, freeSite, nearBase, route, path, doors, DOOR, DOOR_N, NEED, illness, hush: s => X.hush(s, API), day, has, efficacy, resembles, save, load, names, rand };
 })(typeof window !== 'undefined' ? window : globalThis);

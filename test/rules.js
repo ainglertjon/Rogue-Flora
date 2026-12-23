@@ -8,7 +8,7 @@ function lab(org, level, traits) {
   const s = C.newGame(level || 0, org, 11); s.traits.push(...(traits || []));
   Object.assign(s, { squadAt: 1e9, macAt: 1e9, careAt: 1e9, scanAt: 1e9, carAt: 1e9, opAt: 1e9, bossAt: 1e9 }); s.lv = { ...s.lv, first: 1e9 }; s.cells = []; return s;
 }
-const run = (s, sec, each) => { for (let t = 0; t < sec && !s.over; t += DT) { s.health = 100; s.draft = null; s.cells = []; each && each(s, t); const seen = s.ev.length; C.tick(s, DT, still); if (each && each.after) each.after(s.ev.slice(seen)); s.ev.length = 0; } return s; };
+const run = (s, sec, each) => { for (let t = 0; t < sec && !s.over; t += DT) { s.health = 100; s.draft = null; s.cells = []; each && each(s, t); C.tick(s, DT, still); s.ev.length = 0; } return s; };
 const inBlood = s => { const v = M.SEGS[Math.floor(M.SEGS.length / 2)]; s.sw.x = v.x1; s.sw.y = v.y1; s.sw.inV = true; s.sep = 0; };
 const base = (s, id, n) => (s.bases[id] = { id, n, home: false, sh: 0, shMax: 0, low: false, wall: 0, born: s.t, sleep: 0, ban: 0, hit: 0, tag: 0, emb: 1e9, said: 0 });
 const tests = {
@@ -19,6 +19,12 @@ const tests = {
   'Gram-negatives burst; Gram-positives and a long O-antigen do not'() {
     for (const [org, lv, tr, bursts] of [['ecoli', 1, [], true], ['paer', 1, [], true], ['ecoli', 1, ['oag'], false], ['saureus', 0, [], false], ['sepi', 0, [], false], ['spneumo', 2, [], false]]) {
       const s = lab(org, lv, tr); const b = base(s, 'liver', 60); run(s, 90, s => { inBlood(s); s.ab = 1; s.sw.n = 40; }); assert.strictEqual(s.toll.mac9 > 5, bursts, `${org} ${tr}: ${s.toll.mac9}`); assert(b.tag > .5); }
+  },
+  'a tagged swarm draws neutrophils from further off, and they bite; an open surface hides you'() {
+    const chased = (tag, traits, surface) => { const s = lab('saureus', 0, traits), n = M.NICHE[surface ? 'wound' : 'liver'], w = s.sw; w.x = n.x; w.y = n.y; w.n = 40;
+      s.cells = [{ k: 'n', x: n.x + 280, y: n.y, vx: 0, vy: 0, hp: 2, t: 3, a: 0, tgt: 'liver', st: 'fight', pi: 0, bite: 0, stun: 0, id: 1, life: 60 }];
+      const n0 = s.toll.neut; for (let i = 0; i < 100; i++) { w.tag = tag; w.n = 40; C.tick(s, DT, still); } return s.toll.neut > n0; };
+    assert.deepStrictEqual([chased(.9), chased(0), chased(.9, ['chips']), chased(.9, [], true)], [true, false, false, false]);
   },
   'the brain has almost no complement, the liver plenty'() { const s = lab('saureus', 2), a = base(s, 'mening', 50), b = base(s, 'liver', 50); run(s, 120); assert(a.tag < .06 && b.tag > .4, `${a.tag} ${b.tag}`); },
   'a dose goes in at the arm, reaches the heart, then the body'() {
@@ -31,7 +37,16 @@ const tests = {
       const h = m => { const [, a, b, c] = m.at.match(/Day (\d+) (\d+):(\d+)/).map(Number); return a * 24 + b + c / 60; }, l = s.doc.mar; for (let i = 1; i < l.length; i++) near(h(l[i]) - h(l[i - 1]), B.DRUGS[d].q, .1, `${d} chart hours`); }
   },
   'cefazolin at village strength takes about 16% of a well-fed base per dose, and 40% a day'() {
-    for (const [d, per] of [['cefazolin', .16], ['ceftriaxone', .42]]) { const s = lab('saureus'); let left = 1; const b = base(s, 'lungLu', 80), real = C.has; s.doc.on = true; s.doc.drugs = [d]; s.doc.due = { [d]: 0 }; let before = 0, cut = 0; const t0 = s.toll.drug; run(s, 12, s => { b.n = 80; b.tag = 0; s.sw.n = 5; s.sw.x = 1570; s.sw.y = 5470; }); near(1 - Math.exp(-(s.toll.drug - t0) / 80), per, .03, d); }
+    for (const [d, per] of [['cefazolin', .16], ['ceftriaxone', .42]]) { const s = lab('saureus'); const b = base(s, 'lungLu', 80); s.doc.on = true; s.doc.drugs = [d]; s.doc.due = { [d]: 0 }; const t0 = s.toll.drug; run(s, 12, s => { b.n = 80; b.tag = 0; s.sw.n = 5; s.sw.x = 1570; s.sw.y = 5470; }); near(1 - Math.exp(-(s.toll.drug - t0) / 80), per, .03, d); }
+  },
+  'a drug you resist does nothing, even to your slime, and a dose keeps the strength it was given at'() {
+    const s = lab('sepi', 0, ['pbp2a']), b = base(s, 'lungLu', 80); s.doc.on = true; s.doc.drugs = ['cefazolin']; s.doc.due = { cefazolin: 0 }; s.sw.x = 1570; s.sw.y = 5470; run(s, 60); assert.strictEqual(s.toll.drug, 0); near(b.sh, b.shMax, .5, 'shield');
+    const kills = add => { const s = lab('saureus'); base(s, 'lungLu', 80); s.doc.on = true; s.doc.drugs = ['ceftriaxone']; s.doc.due = { ceftriaxone: 0 }; run(s, 12, (s, t) => { if (add && t > 3) { s.doc.drugs = ['ceftriaxone', 'vanc']; s.doc.due.vanc = 1e9; } }); return s.toll.drug; };
+    near(kills(true), kills(false), 1e-6, 'same dose, second drug ordered');
+  },
+  'bursting on a base costs what it shows'() {
+    const s = lab('ecoli', 1), b = base(s, 'liver', 130); s.sw.x = 1570; s.sw.y = 5470; const n0 = s.toll.mac9; let shown = 0; run(s, 240, s => { s.ab = 1; }); const push = s.ev.push; s.ev.push = function (e) { if (e.k === 'holed') shown++; return push.apply(this, arguments); }; const n1 = s.toll.mac9; run(s, 240, s => { s.ab = 1; });
+    const cost = s.toll.mac9 - n1; assert(cost > 60, `cells lost ${cost}`); assert(Math.abs(shown / cost - 1) < .3, `${shown} shown, ${cost} lost`); assert(b.n > 30 && b.n < 110, `base ${b.n}`);
   },
   'a base on the drip line is hit first, and slime protects it'() {
     const lost = tr => { const s = lab('sepi', 0, tr); s.traits = s.traits.filter(t => t !== 'biofilm' || tr.includes('biofilm')); const l = base(s, 'line', 60), g = base(s, 'lungLu', 60); s.doc.on = true; s.doc.drugs = ['vanc']; s.doc.due = { vanc: 0 }; run(s, 3); const early = g.n; run(s, 4); assert(early >= 60, 'the lung is not hit yet'); return 60 - l.n; };
