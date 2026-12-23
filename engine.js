@@ -149,11 +149,35 @@
   // how far off immune cells notice the swarm: further once C5a is calling, less under a capsule until antibody arrives
   const sight = s => s.sw.down > 0 || outside(s.sw) ? 0 : (215 + (calls(s) ? 115 * clamp((s.sw.tag - CALL) / .3, 0, 1) : 0)) * (has(s, 'capsule') && s.ab < .5 ? .45 : 1);
 
+  // --- roles: what a base is for. A reservoir is the fourth (b.low), laid over whichever of the others the base has ---
+  const PLAIN = { grow: 1, refill: 1, noise: 1, harm: 1, shed: 1, dna: 1, drug: 1, bite: 1 };
+  const JOB = {}; for (const id in B.ROLES) JOB[id] = Object.assign({}, PLAIN, B.ROLES[id]);
+  const roleOf = b => b.low ? 'reservoir' : b.role || null, job = b => JOB[roleOf(b)] || PLAIN;
+  const ROLE_N = 25, SWITCH = 8, FOOLS = 2, REST = 60;       // cells needed, seconds to change over, squads a decoy fools, seconds until it works again
+  const worn = b => (b.fool || 0) >= FOOLS;
+  const loud = b => roleOf(b) === 'decoy' && worn(b) ? 1 : job(b).noise;
+  function setRole(s, id, role) {
+    const b = s.bases[id]; if (!b || b.n <= 0) return false;
+    if (role === 'reservoir') return b.low || toggleLow(s, id);
+    if (role && (b.n < ROLE_N || (M.NICHE[id].surface && role !== 'nursery'))) return false;
+    if (b.low) toggleLow(s, id);
+    if (role && (b.next ? b.next.role === role : b.role === role)) return true;
+    b.role = null; b.next = role ? { role, t: SWITCH } : null; return true;
+  }
+  function roleTick(s, b, dt) {
+    if (b.next && !b.low && (b.next.t -= dt) <= 0) {
+      const n = M.NICHE[b.id]; b.role = b.next.role; b.next = null; s.stat.roles = (s.stat.roles || 0) + 1; s.ev.push({ k: 'role', id: b.id, role: b.role, x: n.x, y: n.y });
+      say(s, 'base', `${n.name} is now a ${JOB[b.role].name.toLowerCase()}.`, JOB[b.role].bio);
+    }
+    if (worn(b) && s.t - b.foolT > REST) { b.fool = 0; if (b.role === 'decoy') say(s, 'base', `Your ${M.NICHE[b.id].name.toLowerCase()} decoy works again.`, ''); }
+    b.hid = b.low && !b.lowT ? (b.hid || 0) + dt : 0;
+  }
+
   function noise(s, b) {
     const o = M.NICHE[b.id];
     if (o.surface) return 0;                                 // outside the body proper: only nursing care reaches you
     if (has(s, 'cprot') && hyp(s.sw.x - o.x, s.sw.y - o.y) < 420) return 0;
-    return b.n * (has(s, 'chips') ? .85 : grip(b)) * (o.quiet || 1) * (b.low ? .15 : 1) * (has(s, 'qs') && b.n < 25 ? .3 : 1) * (s.surge > 0 ? 1.6 : 1);
+    return b.n * (has(s, 'chips') ? .85 : grip(b)) * (o.quiet || 1) * loud(b) * (has(s, 'qs') && b.n < 25 ? .3 : 1) * (s.surge > 0 ? 1.6 : 1);
   }
   const freeSite = s => { let b = null, bd = 175; for (const n of M.NICHES) { const e = s.bases[n.id]; if (e && (e.n > 0 || e.ban > 0)) continue; const d = hyp(n.x - s.sw.x, n.y - s.sw.y); if (d < bd) { bd = d; b = n; } } return b; };
   const nearBase = s => { let b = null, bd = 270; for (const e of live(s)) { const n = M.NICHE[e.id], d = hyp(n.x - s.sw.x, n.y - s.sw.y); if (d < bd) { bd = d; b = e; } } return b; };
@@ -170,7 +194,7 @@
   }
   function loseBase(s, b, why, ban) {
     const n = M.NICHE[b.id];
-    b.n = 0; b.sh = 0; b.low = false; b.ban = ban || 12; s.stat.lost++;
+    b.n = 0; b.sh = 0; b.low = false; b.role = null; b.next = null; b.ban = ban || 12; s.stat.lost++;
     if (has(s, 'persister') && !ban) { b.sleep = duo(s, 'relapse') ? 15 : 30; b.ban = b.sleep + 1; }
     s.ev.push({ k: 'lost', id: b.id, x: n.x, y: n.y, why });
     say(s, 'loss', `Base lost: ${n.name}. ${why}${b.sleep ? ' Sleepers remain.' : ''}`, b.sleep ? TRAIT.persister.bio : '');
@@ -179,7 +203,7 @@
   function toggleLow(s, id) {
     const b = s.bases[id]; if (!b || !b.n) return false;
     b.low = !b.low; s.ev.push({ k: 'low', id, on: b.low });
-    if (b.low && !s.saidLow) { s.saidLow = 1; say(s, 'base', `${M.NICHE[id].name} is lying low.`, 'Some S. aureus and E. coli cells switch to small, slow, quiet forms inside host cells. They cause little inflammation and are missed by treatment, and they can switch back.'); }
+    if (b.low && !s.saidLow) { s.saidLow = 1; say(s, 'base', `${M.NICHE[id].name} is now a reservoir.`, JOB.reservoir.bio); }
     return true;
   }
   // when the swarm is gone, or by choice, take command of another base
@@ -271,7 +295,12 @@
       intent(s, 'empiric', `${sc.symptom.toUpperCase()} → ${names(sc.empiric).toUpperCase()}`, LEAD + 4);
       emr(s, 'vital', `Temp 38.4. ${sc.symptom}. Reviewed by the team.`, 'Fever is the host’s own doing. Immune cells sensing bacterial wall fragments release signals that reset the brain’s thermostat.');
     }
-    source(s, D);
+    source(s, D); hunt(s, D);
+    if (s.lv.room && !s.roomSaid && s.t > (s.lv.room - 2) * DAY) {
+      s.roomSaid = 1; intent(s, 'room', 'MOVING TO A SINGLE ROOM', s.lv.room * DAY - s.t);
+      emr(s, 'note', 'Resistant organism confirmed. Single room allocated, contact precautions from the move.', 'Hospitals prefer a single room, gloves and gowns for patients with resistant bacteria. Studies disagree on how much each part helps.');
+      say(s, 'doctor', 'The patient is about to be moved to a single room. After that you can reach nobody.', '');
+    }
     for (const i of s.intents.filter(i => s.t >= i.at)) {
       s.intents.splice(s.intents.indexOf(i), 1);
       if (i.kind === 'empiric') {
@@ -291,6 +320,7 @@
           s.ev.push({ k: 'care', x: n.x, y: n.y }); emr(s, 'nurse', `${n.care[0] + n.care.slice(1).toLowerCase()} done.`, 'Simple physical care removes more bacteria from a surface than most drugs do.');
         }
       } else if (i.kind === 'source') operate(s, i);
+      else if (i.kind === 'hunt') search(s);
       else if (i.kind === 'scan') {
         const b = s.bases[i.target], n = M.NICHE[i.target];
         if (b && b.n > 0) {
@@ -334,9 +364,23 @@
     }
   }
 
+  // A patient who stays ill on treatment with nothing to show for it is searched again, properly. Only a base that has hidden for a long time is found, and only if it is still hiding.
+  const HID = 90, lurker = s => live(s).filter(b => b.low && !b.lowT && (b.hid || 0) > HID).sort((a, b) => b.n - a.n)[0];
+  function hunt(s, D) {
+    if (!s.lv.scan || !D.on || s.boss || s.health > ILL || s.t < (s.huntAt || 0) || !lurker(s)) return;
+    s.huntAt = s.t + s.lv.scan; intent(s, 'hunt', 'SEARCH FOR A HIDDEN SOURCE', 17);
+    emr(s, 'img', 'Still ill on treatment with no source found. Whole-body imaging requested.', 'When blood infection does not settle, there is usually a focus nobody has found: a heart valve, a vertebra, a joint. Many of them cause no symptoms at the site.');
+  }
+  function search(s) {
+    const b = lurker(s); if (!b) { emr(s, 'img', 'Whole-body imaging: no hidden focus seen.', 'A focus that has become active again shows up as ordinary inflammation, not as a hidden one.'); return; }
+    const n = M.NICHE[b.id], cut = b.n * .8; b.n -= cut; b.sh = 0; b.wall = 0; b.low = false; b.hid = 0; s.toll.scan += cut; s.ev.push({ k: 'drain', x: n.x, y: n.y }); s.ev.push({ k: 'text', x: n.x, y: n.y - 80, text: `RESERVOIR FOUND −${Math.round(cut)}` });
+    emr(s, 'img', `Hidden focus found: ${n.name.toLowerCase()}. Drained.`, 'Finding and draining a silent focus is often what finally clears a blood infection.');
+    say(s, 'doctor', `The search found your ${n.name.toLowerCase()} reservoir.`, 'A base is only hard to find for so long. Wake one and let another go quiet before they look.');
+  }
+
   // Source control. When drugs have had a few days and the patient is still ill, the site itself is taken out.
   // Biofilm and a poor blood supply are what make drugs fail, so both bring the surgeon sooner.
-  // A base that is lying low is not chosen, but once the order is written hiding does not help: they know where it is.
+  // A reservoir is not chosen, but once the order is written hiding does not help: they know where it is.
   const OLD = 3 * DAY, ILL = 70, OPLEAD = 28, OPBAN = 90;
   function source(s, D) {
     if (s.boss) {                                            // one thing at a time: a boss puts surgery off, as it does scans
@@ -435,7 +479,7 @@
       if (w.pore >= 1) { w.n -= 2.1 * dt; s.toll.mac9 += 2.1 * dt; if (rand(s) < 2.1 * dt) { const a = rand(s) * 6.28, q = rand(s) * R; s.ev.push({ k: 'holed', x: w.x + Math.cos(a) * q, y: w.y + Math.sin(a) * q }); } if (!w.macSaid || s.t - w.macSaid > 14) { w.macSaid = s.t; s.ev.push({ k: 'text', x: w.x, y: w.y - 110, text: 'PORES ARE BURSTING YOU: GET TO A BASE' }); } }
       if (w.tag >= CALL && !s.saidC) { s.saidC = 1; say(s, 'immune', 'Complement is coating your swarm.', o.gram === '-' ? 'C3b tags you, and C5a calls neutrophils to the tag. At full coat, C5b-9 assembles into pores in your outer membrane. A long O-antigen holds the pore out of reach.' : 'C3b tags you, and C5a calls neutrophils to the tag. The membrane attack pore has no outer membrane to sit in on a Gram-positive, so you will not burst, but every immune cell can now see you from further away.'); }
       // regrowth
-      let gr = nb ? 5.5 : w.inV ? (has(s, 'sidero') ? 2 : 0) : .45;
+      let gr = nb ? 5.5 * job(nb).refill : w.inV ? (has(s, 'sidero') ? 2 : 0) : .45;
       if (nb && w.n < NMAX) nb.n = Math.max(6, nb.n - gr * dt * .12);
       w.n = Math.min(NMAX, w.n + gr * dt);
       // planting
@@ -462,12 +506,12 @@
       if (b.sleep > 0) { b.sleep -= dt; if (b.sleep <= 0) { b.n = duo(s, 'relapse') ? 30 : 15; b.ban = 0; b.sleep = 0; s.ev.push({ k: 'wake', id: b.id, x: n.x, y: n.y }); say(s, 'base', `Sleepers woke: ${n.name} is back.`, TRAIT.persister.bio); } }
       if (b.n > 0 && !n.surface) coat(s, b, n, dt);
       if (b.n <= 0) continue;
-      const surge = s.surge > 0 ? 3 : 1;
-      let g = .034 * n.grow * (b.home ? 1.25 : 1) * (b.low ? .15 : 1) * surge;
+      roleTick(s, b, dt); const surge = s.surge > 0 ? 3 : 1, J = job(b);
+      let g = .034 * n.grow * (b.home ? 1.25 : 1) * J.grow * surge;
       b.n = Math.min(n.cap, b.n + (g * b.n * (1 - b.n / n.cap) + .12) * dt);
       if (has(s, 'biofilm')) { b.shMax = 12 + b.n * .35; b.hit -= dt; if (b.hit <= 0) b.sh = Math.min(b.shMax, b.sh + 2.2 * dt); }
-      load += b.n / 100 * n.harm * (b.low ? .3 : 1); b.shed = b.n / 100 * n.shed * (b.low ? .3 : 1) * (s.surge > 0 ? 2 : 1);
-      income += b.n / 100 * (n.dna || 1) * (b.low ? .4 : 1);
+      load += b.n / 100 * n.harm * J.harm; b.shed = b.n / 100 * n.shed * J.shed * (s.surge > 0 ? 2 : 1);
+      income += b.n / 100 * (n.dna || 1) * J.dna;
       b.dt = (b.dt || 0) + dt; if (b.dt > .25) { hurt(s, n.x, n.y, 70 + b.n * 1.5, b.dt * .22); b.dt = 0; }
       if (DOOR[b.id] && !b.door && b.n >= (duo(s, 'clots') ? 25 : DOOR_N)) { b.door = true; s.ev.push({ k: 'door', id: b.id, x: DOOR[b.id].x, y: DOOR[b.id].y }); say(s, 'blood', `Your ${n.name.toLowerCase()} base has weakened the vessel beside it.`, 'Infection next to a vein inflames its wall and can break through it. The infected clot that forms there is called septic thrombophlebitis.'); } else if (b.door && b.n < 20) b.door = false;
       if (n.emboli) { b.emb -= dt; if (b.emb <= 0) { b.emb = 20; const t = B4.filter(e => e !== b).sort((p, q) => p.n - q.n)[0]; if (w.down <= 0 && w.n < 32) { w.n = Math.min(NMAX, w.n + 12); s.ev.push({ k: 'emboli', x: w.x, y: w.y }); } else if (t) { t.n = Math.min(M.NICHE[t.id].cap, t.n + 10); s.ev.push({ k: 'emboli', x: M.NICHE[t.id].x, y: M.NICHE[t.id].y }); } } }
@@ -498,7 +542,7 @@
           if (hyp(tx - c.x, ty - c.y) < 50) { c.pi++; if (c.pi >= p.length) c.st = 'fight'; }
         } else if (b && b.n > 0) { const a = c.a + c.t * .25, r = 36 + 8.5 * Math.sqrt(b.n); tx = n.x + Math.cos(a) * r; ty = n.y + Math.sin(a) * r; sp = 110; if (hyp(tx - c.x, ty - c.y) < 60) {
           if (b.wall > 0) { b.wall--; kill(s, c, 'wall'); s.ev.push({ k: 'text', x: c.x, y: c.y - 30, text: 'STOPPED BY FIBRIN', good: 1 }); continue; }
-          bite(s, b, .95 * grip(b) * Math.min(1, .35 + n.blood * .65) * (n.plastic ? .5 : 1) * (has(s, 'cinh') ? .75 : 1) * (b.low ? .5 : 1) * dt, 'neut');
+          bite(s, b, .95 * grip(b) * Math.min(1, .35 + n.blood * .65) * (n.plastic ? .5 : 1) * (has(s, 'cinh') ? .75 : 1) * job(b).bite * dt, 'neut');
           if (s.surge > 0 && rand(s) < .3 * dt) { kill(s, c, 'surge'); continue; }
           if (rand(s) < b.n * .00045 * dt) { kill(s, c, 'base'); continue; } } }
         else { const t = s.trail.find(t => hyp(t.x - c.x, t.y - c.y) < 400); if (t) { tx = t.x; ty = t.y; sp = 120; if (hyp(tx - c.x, ty - c.y) < 26) { t.n = 0; } } else c.life -= dt * 2; }
@@ -537,6 +581,10 @@
         for (const b of B4) if (M.NICHE[b.id].node) n *= .75;
         if (has(s, 'chips')) n *= .67;
         squad(s, l[0][0].id, clamp(Math.round(n), 2, 14));
+        const d = l[0][0]; if (roleOf(d) === 'decoy' && !worn(d)) {
+          d.fool = (d.fool || 0) + 1; d.foolT = s.t; s.stat.fooled = (s.stat.fooled || 0) + 1; const n = M.NICHE[d.id]; s.ev.push({ k: 'fooled', id: d.id, x: n.x, y: n.y, last: worn(d) });
+          if (worn(d)) say(s, 'immune', `Neutrophils are getting used to your ${n.name.toLowerCase()} decoy.`, 'Neutrophils that sit in a strong signal for long enough pull in the receptors that sense it. That stops a swarm growing for ever, and here it means the same trick stops working.');
+        }
         if (hard > .45 && l[1] && l[1][1] > 25) squad(s, l[1][0].id, clamp(Math.round(n * .6), 2, 9));   // later on they can fight on two fronts
       } else s.squadAt = s.t + 8;
     }
@@ -567,7 +615,7 @@
       if (!live(s).length && !Object.values(s.bases).some(b => b.sleep > 0)) finish(s, 'cleared');
       else say(s, 'loss', 'Your swarm was destroyed. A base is sending out a new one.', '');
     }
-    if (s.trans >= 100) finish(s, 'spread'); else if (s.health <= 0) finish(s, 'dead'); else if (s.t > STAY) finish(s, 'home');
+    if (s.trans >= 100) finish(s, 'spread'); else if (s.health <= 0) finish(s, 'dead'); else if (s.lv.room && s.t > s.lv.room * DAY) finish(s, 'isolated'); else if (s.t > STAY) finish(s, 'home');
   }
   const VIT = [[80, 'Temp 38.9, heart rate 108. Feels unwell.', 'Early signs come from the host’s own signalling molecules, not from the bacteria directly.'], [60, 'Temp 39.4, heart rate 122, breathing fast.', 'Systemic inflammation: signals meant for one site are now in the whole circulation.'], [40, 'Blood pressure 88/50. Confused.', 'Vessels leak and relax. This is sepsis turning into septic shock.'], [20, 'Moved to intensive care. On vasopressors.', 'At this point the host response is doing more harm than the bacteria.']];
 
@@ -595,7 +643,7 @@
         if (!h && (drip || reach > n.hd)) { h = f.hit[b.id] = { t: 5, lost: 0, k: drip ? (has(s, 'biofilm') ? .25 : 1) : Math.min(1, n.blood) }; if (!pow && !(s.t - b.res < 45)) { b.res = s.t; s.ev.push({ k: 'text', x: n.x, y: n.y - 90, text: `RESISTS ${DRUGS[f.d].name.toUpperCase()}`, good: 1 }); } }
         if (!h || h.t <= 0) continue;
         // the drip line gets the whole dose first, and only its slime saves it
-        h.t -= dt; const cut = b.n * pow * .062 * h.k * (b.low ? .4 : 1) * dt; if (cut > 0) bite(s, b, cut, 'drug'); h.lost += cut;
+        h.t -= dt; const cut = b.n * pow * .062 * h.k * job(b).drug * dt; if (cut > 0) bite(s, b, cut, 'drug'); h.lost += cut;
         if (h.t <= 0 && h.lost > 4) s.ev.push({ k: 'text', x: n.x, y: n.y - 90, text: `${DRUGS[f.d].name.toUpperCase()} −${Math.round(h.lost)}` });
       }
       if (!f.swarm && !down && (reach > V.dist || (reach < 0 && w.inV && hyp(at.x - w.x, at.y - w.y) < R + 90))) {
@@ -645,7 +693,7 @@
     const c = s.carrier;
     if (!c) {
       if (s.t < s.carAt) return;
-      const l = live(s).filter(b => M.NICHE[b.id].shed >= .25 && b.n > 16 && !b.low && !s.intents.some(i => i.target === b.id));
+      const l = live(s).filter(b => M.NICHE[b.id].shed >= .25 && b.n > 16 && !b.low && b.role !== 'decoy' && !s.intents.some(i => i.target === b.id));
       if (!l.length) { s.carAt = s.t + 4; return; }
       let r = rand(s) * l.reduce((a, b) => a + M.NICHE[b.id].shed, 0), i = 0; while (i < l.length - 1 && (r -= M.NICHE[l[i].id].shed) > 0) i++;
       const n = M.NICHE[l[i].id]; s.carrier = { id: n.id, way: n.way, t: 0, life: s.stat.rides ? 21 : 34, fill: 0 };
@@ -720,6 +768,7 @@
   function finish(s, how) {
     if (s.over) return; s.over = how; s.overAt = s.t; s.intents = [];
     if (how === 'dead') emr(s, 'vital', 'Time of death recorded.', 'A pathogen that kills its host before it spreads dies with it.');
+    if (how === 'isolated') emr(s, 'note', 'Moved to a single room. Contact precautions in place.', '');
     if (how === 'home') emr(s, 'note', 'Well enough to go home. Discharged with a follow-up appointment.', '');
     if (how === 'cleared') emr(s, 'note', 'Cultures negative. Plan for discharge.', '');
     if (how === 'spread') emr(s, 'note', 'Second patient on the ward with the same organism. Infection control informed.', 'Transmission is the only score natural selection keeps.');
@@ -737,5 +786,5 @@
   function save(s) { const o = Object.assign({}, s, { ev: [] }); for (const k of ['dmg', 'gran', 'scar', 'hot']) o[k] = Array.from(s[k], x => Math.round(x * 100) / 100); return o; }
   function load(o) { for (const k of ['dmg', 'gran', 'scar', 'hot']) o[k] = Float32Array.from(o[k]); o.ev = []; return o; }
 
-  G.RogueFlora = { DAY, CALL, ways, calls, calling, bursts, holing, sight, doseAt, gap, DRIPS, STAY, NMAX, CELL, GW, GH, COST, STAGE, newGame, tick, useSkill, skills, takeOver, toggleLow, pick, reroll, cards, answers, live, noise, stageOf, freeSite, nearBase, route, path, doors, DOOR, DOOR_N, NEED, illness, hush: s => X.hush(s, API), day, has, efficacy, resembles, save, load, names, rand };
+  G.RogueFlora = { DAY, CALL, ways, calls, calling, bursts, holing, sight, doseAt, gap, DRIPS, STAY, NMAX, CELL, GW, GH, COST, STAGE, newGame, tick, useSkill, skills, takeOver, toggleLow, setRole, roleOf, worn, lurker, ROLE_N, REST, HID, pick, reroll, cards, answers, live, noise, stageOf, freeSite, nearBase, route, path, doors, DOOR, DOOR_N, NEED, illness, hush: s => X.hush(s, API), day, has, efficacy, resembles, save, load, names, rand };
 })(typeof window !== 'undefined' ? window : globalThis);

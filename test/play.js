@@ -5,7 +5,9 @@ const C = globalThis.RogueFlora, M = globalThis.RogueBody, hyp = Math.hypot;
 const X = globalThis.RogueBoss, PAIRS = []; M.LEVELS.forEach((l, i) => { for (const o in M.SCENARIOS[l.scen].orgs) PAIRS.push([i, o]); });
 
 // good: spreads out, defends, reads the cards. fair: the same ideas, slower and less exact. plain: spreads out, random cards, no skills. sitter: never leaves home.
-function play(sc, org, seed, style, trace, stop) {
+// good/nursery, good/toxin, good/decoy and good/none play like good but use that one role only, or none.
+function play(sc, org, seed, how, trace, stop) {
+  const [style, only] = how.split('/');
   const s = C.newGame(sc, org, seed), dt = 1 / 20; let goal = null, think = 0, inp = { x: 0, y: 0 }, drafts = [];
   const r = () => C.rand(s);
   while (!s.over && !(stop && stop(s))) {
@@ -41,7 +43,9 @@ function play(sc, org, seed, style, trace, stop) {
       if (style === 'good' || (style === 'fair' && r() < .6)) {
         const close = s.cells.filter(c => hyp(c.x - w.x, c.y - w.y) < 230).length;
         if (close > 2) C.useSkill(s, 'toxin'); if (close > 1) C.useSkill(s, 'sign'); if (nb.length > 2) C.useSkill(s, 'qs'); if (s.ab > .5) C.useSkill(s, 'phase');
-        for (const b of nb) { if (b.lowT || (s.boss && s.boss.id === 'phage')) continue; const hunted = s.intents.some(i => i.kind === 'scan' && i.target === b.id) || (s.health < (b.low ? 48 : 32) && M.NICHE[b.id].harm > .35 && s.trans < 92); if (b.low !== hunted) C.toggleLow(s, b.id); }
+        roles(s, nb, style, only, r);
+        const hunt = s.intents.some(i => i.kind === 'hunt');
+        for (const b of nb) { if (b.lowT || (s.boss && s.boss.id === 'phage')) continue; if (hunt && b.low && (b.hid || 0) > C.HID - 20) { C.toggleLow(s, b.id); continue; } const hunted = !hunt && s.intents.some(i => i.kind === 'scan' && i.target === b.id) || (s.health < (b.low ? 48 : 32) && M.NICHE[b.id].harm > .35 && s.trans < 92); if (b.low !== hunted) C.toggleLow(s, b.id); }
       }
     }
     if (s.meet) s.meet = false;
@@ -50,6 +54,20 @@ function play(sc, org, seed, style, trace, stop) {
     if (trace && Math.abs(s.t % 30) < dt) console.log(Math.round(s.t) + 's', 'sw', Math.round(w.n), 'hp', Math.round(s.health), 'tr', Math.round(s.trans), 'ab', s.ab.toFixed(1), 'cells', s.cells.length, s.doc.drugs.join('+'), C.live(s).map(b => b.id + Math.round(b.n)).join(' '));
   }
   return { how: s.over || 'timeout', t: s.t, s, drafts };
+}
+// how a player who has read the roles card uses them: two factories while the patient can take it, a decoy where nothing spreads, nurseries for the rest
+function roles(s, nb, style, only, r) {
+  if (only === 'none') return;
+  const can = id => !only || only === id, set = (b, id) => { if (b && C.roleOf(b) !== id && !(b.next && b.next.role === id) && !b.low) C.setRole(s, b.id, id); };
+  const big = nb.filter(b => b.n >= C.ROLE_N && !b.low), deep = big.filter(b => !M.NICHE[b.id].surface), room = style === 'fair' ? 55 : 50;
+  if (only) { for (const b of big) set(b, M.NICHE[b.id].surface && only !== 'nursery' ? null : only); return; }
+  const as = (b, id) => b.role === id || (b.next && b.next.role === id);
+  const facs = deep.filter(b => as(b, 'toxin'));
+  if (facs.length && s.health < room - 8) set(facs[0], 'nursery');
+  else if (facs.length < 2 && s.health > room + 8 && s.trans < 90 && s.sep < .5) set(deep.filter(b => !as(b, 'toxin') && !as(b, 'decoy') && b.n > 45).sort((p, q) => M.NICHE[q.id].harm - M.NICHE[p.id].harm)[0], 'toxin');
+  const dec = deep.find(b => as(b, 'decoy')), idle = deep.filter(b => !as(b, 'toxin') && !as(b, 'decoy') && !C.worn(b) && M.NICHE[b.id].shed < .3);
+  if (dec && C.worn(dec)) set(dec, 'nursery'); else if (!dec && nb.length > 3) set(idle.sort((p, q) => M.NICHE[p.id].shed - M.NICHE[q.id].shed || p.n - q.n)[0], 'decoy');
+  for (const b of big) if (!b.role && !b.next) set(b, 'nursery');
 }
 // how a player who has read the boss card fights it. fair reacts late.
 function fight(s, style, dt) {

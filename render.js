@@ -415,6 +415,7 @@
 
   // ---- cosmetic life: individual cells, debris, blood. None of it feeds back into the rules. ----
   const COL = { bug: [.20, .98, .70], neut: [1, .56, .18], mac: [.55, .62, 1], rbc: [.95, .16, .18], gold: [1, .82, .4], net: [.72, .92, 1], drug: [.72, .42, 1], bad: [1, .30, .30], blue: [.4, .72, 1], call: [1, .50, .40], pore: [1, .36, .46] };
+  const ROLE = {}; for (const id in G.RogueBio.ROLES) ROLE[id] = [1, 3, 5].map(i => parseInt(G.RogueBio.ROLES[id].c.slice(i, i + 2), 16) / 255);
   function Life(rd, still) {
     let cells = [], parts = [], orgId = '', T = 0, beat = 0, breath = 0, flow = 0, way = null;
     const OUT = {}; for (const n of M.NICHES) { const e = 60, gx = M.bodyD(n.x + e, n.y) - M.bodyD(n.x - e, n.y), gy = M.bodyD(n.x, n.y + e) - M.bodyD(n.x, n.y - e), l = hyp(gx, gy) || 1; OUT[n.id] = n.way === 'urine' || n.way === 'stool' ? [.12, 1] : n.way === 'cough' ? [0, -1] : [gx / l, gy / l]; }   // which way out lies
@@ -553,10 +554,15 @@
       // bases: a mound of cells, highest in the middle
       for (const b of C.live(s)) {
         const n = M.NICHE[b.id]; if (!on(n.x, n.y, 150)) continue;
-        const k = Math.min(96, Math.round(b.n * .95)), rr = 9.4 * Math.sqrt(k) + 14, dim = b.low ? .5 : 1, tint = [COL.bug[0] * dim, COL.bug[1] * dim, COL.bug[2] * dim + (b.low ? .1 : 0)], rod = shape(s) === 'rod';
-        shade(n.x, n.y, rr * 1.75, .85); rd.put(4, n.x, n.y, rr * 2.4, rr * 2.4, 0, COL.bug, .20 * dim + (s.surge > 0 ? .3 : 0));
+        const k = Math.min(96, Math.round(b.n * .95)), rr = 9.4 * Math.sqrt(k) + 14, job = C.roleOf(b), J = ROLE[job] || COL.bug, dim = b.low ? .5 : 1, tint = J.map((v, i) => (job && !b.low ? v * .92 + COL.bug[i] * .08 : COL.bug[i]) * dim + (b.low && i === 2 ? .1 : 0)), rod = shape(s) === 'rod';
+        shade(n.x, n.y, rr * 1.75, .85); rd.put(4, n.x, n.y, rr * 2.4, rr * 2.4, 0, J, (job && !b.low ? .32 : .20) * dim + (s.surge > 0 ? .3 : 0));
         const P = colony(s, n); for (let i = k - 1; i >= 0; i--) { const g = P[i], h = g.h, top = Math.max(0, 1 - hyp(g.x, g.y) / rr) * .8 + g.u * .2, br = 1 + .03 * Math.sin(T * 1.8 + g.c); bug(s, n.x + g.x * br, n.y + g.y * br, g.a + Math.sin(T * .6 + g.c) * (rod ? .12 : .05), .86 + top * .34, h, top * .07, [tint[0] * (.55 + .5 * top) + top * .12, tint[1] * (.55 + .5 * top), tint[2] * (.55 + .5 * top)], b.tag); }
         if (C.holing(s, b)) for (let i = 0; i < 5; i++) { const g = P[(i * 7 + 2) % Math.max(1, k)], q = (T * .22 + i * .2) % 1; rd.put(28, n.x + g.x, n.y + g.y, 11, 11, i, COL.pore, Math.min(1, (1 - q) * 5), 0, Math.min(1, q * 1.7), .08); }
+        // each role shows: toxin seeps out and stains, a decoy calls in rings, a nursery keeps pinching off new cells, a reservoir sits under a skin
+        if (job === 'toxin') for (let i = 0; i < 9; i++) { const q = still ? .4 : (T * .16 + i * .111) % 1, a = i * 2.4 + n.x, r = rr * (.5 + 1.5 * q); rd.put(4, n.x + Math.cos(a) * r, n.y + Math.sin(a) * r, 34 + 46 * q, 34 + 46 * q, 0, J, .5 * (1 - q)); rd.put(0, n.x + Math.cos(a) * r, n.y + Math.sin(a) * r, 5, 5, 0, J, 1 - q, i / 9, 0, .05); }
+        else if (job === 'decoy' && !C.worn(b)) for (let i = 0; i < (still ? 1 : 3); i++) { const q = still ? .4 : (T * .42 + i / 3) % 1, r = rr * (.9 + 2.3 * q); rd.put(7, n.x, n.y, r, r, 0, J, .8 * (1 - q), 0, .04); }
+        else if (job === 'nursery') for (let i = 0; i < 6; i++) { const q = still ? .5 : (T * .5 + i * .167) % 1, a = i * 1.05 + Math.floor(T * .5 + i * .167) * 2.4, r = rr * (.86 + .4 * q); for (const d of [-1, 1]) bug(s, n.x + Math.cos(a) * r - Math.sin(a) * d * 9 * q, n.y + Math.sin(a) * r + Math.cos(a) * d * 9 * q, a + 1.57, .9 * Math.sin(3.14 * q) + .1, i / 6, .06, J, b.tag); }
+        else if (job === 'reservoir') rd.put(12, n.x, n.y, rr * 1.2, rr * 1.2, 0, J, .5, n.x % 1, 0, .05);
         if (b.sh > 1) rd.put(12, n.x, n.y, rr * 1.36, rr * 1.36, 0, [.42, .86, 1], .35 + .65 * b.sh / Math.max(1, b.shMax), n.x % 1, 0, .05);
         if (b.wall > 0) rd.put(14, n.x, n.y, rr * 1.6, rr * 1.6, T * .05, COL.gold, .5 + .08 * b.wall, .5);
       }

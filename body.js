@@ -190,7 +190,7 @@
   // The ladder. Winning means reaching the next patient, so each level is the next host:
   // healthier, and looked after by a better hospital.
   //   imm squads  ab antibody speed  heal recovery  rep tissue repair  first seconds to first treatment
-  //   lab turnaround  care/scan seconds between (0 = none)  dose drug delivery  iso transmission  combo two drugs at once
+  //   lab turnaround  care/scan seconds between (0 = none)  dose drug delivery  iso transmission  room days until a single room is free  combo two drugs at once
   const LEVELS = [
     { scen: 'wound', host: 'Frail, 81, diabetic', hosp: 'Village hospital', imm: .6, ab: .6, ab0: 0, heal: .85, rep: .6, first: 95, lab: 1.5, care: 95, scan: 0, dose: .75, iso: 1,
       note: 'Cultures go to another town by courier, and there is no scanner.', why: 'High blood sugar slows neutrophils and closes small vessels, so wounds heal badly and infections spread.' },
@@ -200,13 +200,13 @@
       note: 'A laboratory on site and a scanner on call.', why: 'Smoke paralyses the cilia that should sweep bacteria up and out of the airway.' },
     { scen: 'vent', host: '49, sedated after trauma', hosp: 'Intensive care unit', imm: 1, ab: .95, ab0: 0, heal: 1, rep: .9, first: 62, lab: 1, care: 62, scan: 96, dose: 1, iso: .95,
       note: 'One nurse to one patient. Changes are noticed quickly.', why: 'Major injury first over-activates the immune system, then leaves it exhausted for weeks.' },
-    { scen: 'wound', host: '35, healthy', hosp: 'Teaching hospital', imm: 1.35, ab: 1.1, ab0: 0, heal: 1.08, rep: 1, first: 55, lab: .8, care: 60, scan: 88, dose: 1.05, iso: .92,
+    { scen: 'wound', host: '35, healthy', hosp: 'Teaching hospital', imm: 1.35, ab: 1.1, ab0: 0, heal: 1.08, rep: 1, first: 55, lab: .8, care: 60, scan: 88, room: 22, dose: 1.05, iso: .92,
       note: 'Infectious-disease specialists. Organisms are named by mass spectrometry.', why: 'MALDI-TOF identifies a colony in minutes. It has cut about a day from the time to the right drug.' },
-    { scen: 'catheter', host: '24, fit, spinal injury', hosp: 'Specialist centre', imm: 1.5, ab: 1.2, ab0: 0, heal: 1.12, rep: 1.15, first: 50, lab: .65, care: 54, scan: 80, dose: 1.1, iso: .9,
+    { scen: 'catheter', host: '24, fit, spinal injury', hosp: 'Specialist centre', imm: 1.5, ab: 1.2, ab0: 0, heal: 1.12, rep: 1.15, first: 50, lab: .65, care: 54, scan: 80, room: 20, dose: 1.1, iso: .9,
       note: 'Resistance genes are read directly from the blood bottle.', why: 'Rapid PCR panels report genes such as CTX-M and KPC about an hour after a culture turns positive.' },
-    { scen: 'cold', host: '29, athlete, vaccinated', hosp: 'University hospital', imm: 1.95, ab: 1.4, ab0: .3, heal: 1.18, rep: 1.3, first: 48, lab: .6, care: 52, scan: 74, dose: 1.12, iso: .87,
+    { scen: 'cold', host: '29, athlete, vaccinated', hosp: 'University hospital', imm: 1.95, ab: 1.4, ab0: .3, heal: 1.18, rep: 1.3, first: 48, lab: .6, care: 52, scan: 74, room: 17, dose: 1.12, iso: .87,
       note: 'The patient already carries antibody.', why: 'Conjugate vaccines teach B cells to recognise a capsule, so it no longer hides you.' },
-    { scen: 'vent', host: '31, healthy, minor surgery', hosp: 'Infection-control reference unit', imm: 2.3, ab: 1.5, ab0: .1, heal: 1.22, rep: 1.4, first: 44, lab: .5, care: 48, scan: 66, dose: 1.15, iso: .82, combo: 1,
+    { scen: 'vent', host: '31, healthy, minor surgery', hosp: 'Infection-control reference unit', imm: 2.3, ab: 1.5, ab0: .1, heal: 1.22, rep: 1.4, first: 44, lab: .5, care: 48, scan: 66, room: 16, dose: 1.15, iso: .82, combo: 1,
       note: 'Single rooms, gene sequencing, and two drugs from the start.', why: 'Isolation, hand hygiene and stewardship together do more against resistant outbreaks than any new drug.' }
   ];
 

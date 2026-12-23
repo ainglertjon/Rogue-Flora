@@ -19,7 +19,8 @@ A level takes about 8 to 23 minutes, and the patient goes home after 30.
 | Get out | When a gloved hand, cough, urine bag or bedpan reaches one of your bases, go there and stay in the green ring for 2 seconds. **F** takes you to it |
 | Skills | 1 to 4 |
 | Fight a boss | **B** takes you to it. In the PET scan, Q quiets every base in the light's path |
-| Make a base lie low | Q beside it, or from the map |
+| Give a base a role | R beside it (or tap Role), or pick the base on the body map |
+| Reservoir on or off | Q beside a base |
 | Chart | C |
 | Help | H, or the Help button. The game also pauses to explain the first escape, attack, antibiotic and trip through the blood |
 
@@ -45,7 +46,25 @@ Each hospital has one, about a third of the way through. The game pauses to say 
 | 7 | The plasma cell | Its lymph node can be destroyed |
 | 8 | The PET scan | It only sees active infection, so go quiet |
 
+## Base roles
+
+A base with 25 cells can take a job, and changing job takes 8 seconds. The host adapts to them.
+
+| Role | What it gains | What it costs | How the host answers |
+|---|---|---|---|
+| Nursery | Grows and refills you twice as fast | 60% louder, and less harm | Squads and scans go for loud, large bases |
+| Toxin factory | 2.5 times the harm, so an ill patient spreads you faster | Slower growth | Surgeons operate once the patient is below 70% |
+| Decoy | Three times as loud, so squads go there | Slower growth, spreads nobody | After two squads neutrophils stop responding to it, until it has had 60 seconds of peace |
+| Reservoir | Quiet: scans miss it and drugs barely touch it | Barely grows or spreads | If the patient stays ill, doctors search for a hidden source and find a base that has been quiet for 90 seconds |
+
+From level 5 a single room comes free on a known day. Once the patient is behind that door there is nobody left to reach.
+
 ## The biology in it
+
+- **Bacteria divide the work.** In one infection some cells grow, some make toxin and a few go dormant. Fast growers make little toxin, and shed wall fragments that give them away.
+- **Neutrophils follow formyl-peptides.** Bacteria start their proteins with formyl-methionine, and [neutrophils have a receptor for it](https://pubmed.ncbi.nlm.nih.gov/25791526/). [They stop responding to a signal that never ends](https://pubmed.ncbi.nlm.nih.gov/34140358/), which is why a decoy wears out.
+- **Silent sources exist.** In high-risk *S. aureus* blood infection, [most spread-out infections caused no symptoms at the site](https://scholarlypublications.universiteitleiden.nl/handle/1887/4253635) before a whole-body scan found them.
+- **Isolation.** [CDC prefers a single room](https://www.cdc.gov/infection-control/hcp/mdro-management/glossary.html) for patients with resistant bacteria. Studies disagree about how much it helps; in the game it is final.
 
 - **Colonisation is not infection.** Nothing in the immune system attacks a base on an outside surface. There, the threat is nursing care.
 - **Site and organism match.** Skin flora start in the wound, gut flora on the catheter, airway flora after a cold.
@@ -57,7 +76,7 @@ Each hospital has one, about a third of the way through. The game pauses to say 
 - **Infected tissue** fills with bacteria, swells and bursts. Then it is repaired in the real order: clot, scavenging macrophages, fibroblasts laying collagen, scar.
 - **Antibiotics go in through a vein, on a timetable.** Each dose enters at the drip in the arm, reaches the heart, then spreads along the vessels, so bone and heart valve are hard to treat. Cefazolin comes every 8 hours, vancomycin every 12, ceftriaxone once a day, and bases regrow in between. The chart keeps a medication administration record (MAR).
 - **Tolerance is not resistance.** Biofilm and persisters survive a drug without changing the lab result.
-- **Some infections have to be taken out.** A CT-guided needle empties a base and leaves enough behind to regrow. If a site is still infected after three days and the patient is still ill, surgeons remove it: the line comes out, the valve is replaced, dead bone is cut away. Biofilm brings them sooner. A base that is already lying low is passed over, but hiding after the order is written does not help. Pneumonia, meningitis and cellulitis have nothing to remove, so drugs have to do it.
+- **Some infections have to be taken out.** A CT-guided needle empties a base and leaves enough behind to regrow. If a site is still infected after three days and the patient is still ill, surgeons remove it: the line comes out, the valve is replaced, dead bone is cut away. Biofilm brings them sooner. A base that is already a reservoir is passed over, but hiding after the order is written does not help. Pneumonia, meningitis and cellulitis have nothing to remove, so drugs have to do it.
 - **The hospital works from information.** The first drug is a guess. The specimen goes through Gram stain, growth, identification and a susceptibility report (AST) before the drug is changed, and genes you pick up after that do not show until the next culture. (An *antibiogram* is a hospital's summary of many patients' results, so the game does not use that word for one isolate.)
 
 It is a game. Times are compressed, numbers are tuned for play, and nothing here is medical advice.

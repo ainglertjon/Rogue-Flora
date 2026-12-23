@@ -48,6 +48,27 @@ const tests = {
     const s = lab('ecoli', 1), b = base(s, 'liver', 130); s.sw.x = 1570; s.sw.y = 5470; const n0 = s.toll.mac9; let shown = 0; run(s, 240, s => { s.ab = 1; }); const push = s.ev.push; s.ev.push = function (e) { if (e.k === 'holed') shown++; return push.apply(this, arguments); }; const n1 = s.toll.mac9; run(s, 240, s => { s.ab = 1; });
     const cost = s.toll.mac9 - n1; assert(cost > 60, `cells lost ${cost}`); assert(Math.abs(shown / cost - 1) < .3, `${shown} shown, ${cost} lost`); assert(b.n > 30 && b.n < 110, `base ${b.n}`);
   },
+  'roles take 25 cells and 8 seconds, and open surfaces only take a nursery'() {
+    const s = lab('saureus'), b = base(s, 'thigh', 24), w = base(s, 'wound', 60); assert(!C.setRole(s, 'thigh', 'toxin')); b.n = 30; assert(C.setRole(s, 'thigh', 'toxin')); run(s, 7.8); assert.strictEqual(C.roleOf(b), null); run(s, .4); assert.strictEqual(C.roleOf(b), 'toxin');
+    assert(!C.setRole(s, 'wound', 'decoy') && C.setRole(s, 'wound', 'nursery')); C.setRole(s, 'thigh', 'reservoir'); assert.strictEqual(C.roleOf(b), 'reservoir'); C.toggleLow(s, 'thigh'); assert.strictEqual(C.roleOf(b), 'toxin');
+  },
+  'a nursery grows from 25 to 80 cells in about 19 s instead of 36'() {
+    const secs = r => { const s = lab('saureus'), b = base(s, 'thigh', 25); b.role = r; let at = 0; run(s, 60, (s, t) => { s.sw.x = 1570; s.sw.y = 5470; if (!at && b.n >= 80) at = t; }); return at; }; near(secs('nursery'), 19, 1.5, 'nursery'); near(secs(null), 36, 1.5, 'ordinary');
+  },
+  'a toxin factory in the lung makes level 5 sicker, and spreads you faster'() {
+    const go = r => { const s = lab('saureus', 4); let rate = 0; const l = [base(s, 'wound', 90), base(s, 'lungRu', 90), base(s, 'thigh', 90)]; l[1].role = r; for (let t = 0; t < 180; t += DT) { for (const b of l) b.n = 90; s.sw.n = 30; s.sw.inV = false; s.sep = 0; s.draft = null; s.cells = []; C.tick(s, DT, still); s.ev.length = 0; } return [s.health, s.dtr * 60]; };
+    const a = go(null), b = go('toxin'); near(a[0], 90, 3, 'health'); near(b[0], 45, 4, 'health, toxin'); near(a[1], 2.2, .4, 'spread'); near(b[1], 5.3, .6, 'spread, toxin');
+  },
+  'a 40-cell decoy outshouts a full liver, fools two squads, and works again after 60 s'() {
+    const s = lab('saureus', 1), a = base(s, 'liver', 100), b = base(s, 'thigh', 40); near(C.noise(s, a), 85, 1, 'liver'); near(C.noise(s, b), 34, 1, 'thigh'); b.role = 'decoy'; near(C.noise(s, b), 102, 1, 'decoy');
+    const sent = []; const watch = (s, t) => { a.n = 100; b.n = 40; a.tag = b.tag = 0; s.sw.x = 1570; s.sw.y = 5470; if (s.log.length && s.log[s.log.length - 1].text.includes('neutrophils sent') && s.log[s.log.length - 1] !== sent.last) { sent.last = s.log[s.log.length - 1]; sent.push(sent.last.text.includes('liver') ? 'liver' : 'thigh'); } };
+    for (let i = 0; i < 3; i++) { s.squadAt = s.t; run(s, .2, watch); s.squadAt = 1e9; } const said = s.log.filter(l => l.text.includes('neutrophils sent')).map(l => l.text.includes('liver') ? 'liver' : 'thigh'); assert.deepStrictEqual(said, ['thigh', 'thigh', 'liver']);
+    run(s, 61, watch); near(C.noise(s, b), 102, 1, 'rested decoy');
+  },
+  'a base hidden for 90 s is found if the patient stays ill, and waking it first dodges the search'() {
+    const go = (wake, level) => { const s = lab('saureus', level); const b = base(s, 'thigh', 60); s.doc.on = true; s.doc.since = 0; s.doc.drugs = []; C.toggleLow(s, 'thigh'); let asked = 0; for (let t = 0; t < 125; t += DT) { s.health = 60; s.draft = null; s.cells = []; s.opAt = 1e9; if (!s.intents.some(i => i.kind === 'hunt')) { if (!asked) b.n = 60; } else if (!asked) { asked = s.t; if (wake) C.toggleLow(s, 'thigh'); } C.tick(s, DT, still); s.ev.length = 0; } return [asked, s.toll.scan, b.low]; };
+    const found = go(false, 1), dodged = go(true, 1), village = go(false, 0); assert(found[0] > 85 && found[1] > 40 && !found[2], String(found)); assert(dodged[0] && !dodged[1], String(dodged)); assert(!village[0] && village[2], String(village));
+  },
   'a base on the drip line is hit first, and slime protects it'() {
     const lost = tr => { const s = lab('sepi', 0, tr); s.traits = s.traits.filter(t => t !== 'biofilm' || tr.includes('biofilm')); const l = base(s, 'line', 60), g = base(s, 'lungLu', 60); s.doc.on = true; s.doc.drugs = ['vanc']; s.doc.due = { vanc: 0 }; run(s, 3); const early = g.n; run(s, 4); assert(early >= 60, 'the lung is not hit yet'); return 60 - l.n; };
     const bare = lost([]), slime = lost(['biofilm']); assert(bare > 5 && slime < bare / 2, `${bare} ${slime}`);

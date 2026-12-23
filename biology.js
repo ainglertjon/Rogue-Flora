@@ -226,5 +226,17 @@
     { id: 'serum', need: ['capsule', 'fh'], name: 'Serum resistance', eff: 'Complement coats you at a third of the speed in the blood', bio: 'Bacteria that survive in blood usually combine a capsule with a way of borrowing factor H, the protein that tells complement to leave your own cells alone.' },
     { id: 'clots', need: ['coag', 'spread'], name: 'Septic clots', eff: 'A base weakens the vessel beside it at 25 cells instead of 45', bio: 'S. aureus makes its own clots with coagulase and dissolves them again with staphylokinase. Both help it cross vessel walls.' }
   ];
-  G.RogueBio = { DUOS, ORGS, DRUGS, TRAITS, TRAIT, SIGN, traitFor, canEvolve, efficacy };
+  // What a base is for. Every number multiplies what an ordinary base does.
+  const ROLES = {
+    nursery: { name: 'Nursery', c: '#b9f36a', icon: 'M8.5 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM15.5 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z', gain: 'Grows and refills you twice as fast', cost: '60% louder, and less harm', grow: 2, refill: 2, noise: 1.6, harm: .6,
+      bio: 'Dividing cells constantly rebuild their walls and shed the old pieces. Those fragments are what the immune system smells, so a fast-growing infection is also a loud one.' },
+    toxin: { name: 'Toxin factory', c: '#ff7fb2', icon: 'M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z', gain: 'Harms the patient 2.5 times as much, so you spread faster', cost: 'Slower growth, and surgeons come sooner', grow: .6, noise: 1.3, harm: 2.5,
+      bio: 'Making toxin is expensive. In one infection some cells switch their toxin genes on while their neighbours leave them off and grow instead.' },
+    decoy: { name: 'Decoy', c: '#ffb84a', icon: 'M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM7 7a7 7 0 0 0 0 10M17 7a7 7 0 0 1 0 10M4 4a11 11 0 0 0 0 16M20 4a11 11 0 0 1 0 16', gain: 'Three times as loud: squads go here instead', cost: 'Slower growth, spreads nobody, fools two squads', grow: .6, noise: 3, shed: 0,
+      bio: 'Bacteria start every protein with formyl-methionine, and neutrophils have a receptor for exactly that. One loud site pulls them away from quieter ones, until they stop responding to a signal that never ends.' },
+    reservoir: { name: 'Reservoir', c: '#8fb8ea', icon: 'M15 4a8.5 8.5 0 1 0 5 12A7 7 0 0 1 15 4z', gain: 'Quiet: scans miss it and drugs barely touch it', cost: 'Barely grows or spreads', grow: .15, noise: .15, harm: .3, shed: .3, dna: .4, drug: .4, bite: .5,
+      bio: 'Some cells turn small, slow and quiet, often inside host cells. They cause little inflammation, survive treatment, and can switch back weeks later.' }
+  };
+
+  G.RogueBio = { ROLES, DUOS, ORGS, DRUGS, TRAITS, TRAIT, SIGN, traitFor, canEvolve, efficacy };
 })(typeof window !== 'undefined' ? window : globalThis);
