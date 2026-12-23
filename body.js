@@ -204,9 +204,9 @@
       note: 'Infectious-disease specialists. Organisms are named by mass spectrometry.', why: 'MALDI-TOF identifies a colony in minutes. It has cut about a day from the time to the right drug.' },
     { scen: 'catheter', host: '24, fit, spinal injury', hosp: 'Specialist centre', imm: 1.5, ab: 1.2, ab0: 0, heal: 1.12, rep: 1.15, first: 50, lab: .65, care: 54, scan: 80, room: 20, dose: 1.1, iso: .9,
       note: 'Resistance genes are read directly from the blood bottle.', why: 'Rapid PCR panels report genes such as CTX-M and KPC about an hour after a culture turns positive.' },
-    { scen: 'cold', host: '29, athlete, vaccinated', hosp: 'University hospital', imm: 1.95, ab: 1.4, ab0: .3, heal: 1.18, rep: 1.3, first: 48, lab: .6, care: 52, scan: 74, room: 17, dose: 1.12, iso: .87,
+    { scen: 'cold', host: '29, athlete, vaccinated', hosp: 'University hospital', imm: 1.95, ab: 1.4, ab0: .3, heal: 1.18, rep: 1.3, first: 48, lab: .6, care: 52, scan: 74, room: 16, dose: 1.12, iso: .87,
       note: 'The patient already carries antibody.', why: 'Conjugate vaccines teach B cells to recognise a capsule, so it no longer hides you.' },
-    { scen: 'vent', host: '31, healthy, minor surgery', hosp: 'Infection-control reference unit', imm: 2.3, ab: 1.5, ab0: .1, heal: 1.22, rep: 1.4, first: 44, lab: .5, care: 48, scan: 66, room: 16, dose: 1.15, iso: .82, combo: 1,
+    { scen: 'vent', host: '31, healthy, minor surgery', hosp: 'Infection-control reference unit', imm: 2.3, ab: 1.5, ab0: .1, heal: 1.22, rep: 1.4, first: 44, lab: .5, care: 48, scan: 66, room: 15, dose: 1.15, iso: .82, combo: 1,
       note: 'Single rooms, gene sequencing, and two drugs from the start.', why: 'Isolation, hand hygiene and stewardship together do more against resistant outbreaks than any new drug.' }
   ];
 

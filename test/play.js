@@ -43,7 +43,7 @@ function play(sc, org, seed, how, trace, stop) {
       if (style === 'good' || (style === 'fair' && r() < .6)) {
         const close = s.cells.filter(c => hyp(c.x - w.x, c.y - w.y) < 230).length;
         if (close > 2) C.useSkill(s, 'toxin'); if (close > 1) C.useSkill(s, 'sign'); if (nb.length > 2) C.useSkill(s, 'qs'); if (s.ab > .5) C.useSkill(s, 'phase');
-        roles(s, nb, style, only, r);
+        roles(s, nb, style, only);
         const hunt = s.intents.some(i => i.kind === 'hunt');
         for (const b of nb) { if (b.lowT || (s.boss && s.boss.id === 'phage')) continue; if (hunt && b.low && (b.hid || 0) > C.HID - 20) { C.toggleLow(s, b.id); continue; } const hunted = !hunt && s.intents.some(i => i.kind === 'scan' && i.target === b.id) || (s.health < (b.low ? 48 : 32) && M.NICHE[b.id].harm > .35 && s.trans < 92); if (b.low !== hunted) C.toggleLow(s, b.id); }
       }
@@ -56,9 +56,9 @@ function play(sc, org, seed, how, trace, stop) {
   return { how: s.over || 'timeout', t: s.t, s, drafts };
 }
 // how a player who has read the roles card uses them: two factories while the patient can take it, a decoy where nothing spreads, nurseries for the rest
-function roles(s, nb, style, only, r) {
+function roles(s, nb, style, only) {
   if (only === 'none') return;
-  const can = id => !only || only === id, set = (b, id) => { if (b && C.roleOf(b) !== id && !(b.next && b.next.role === id) && !b.low) C.setRole(s, b.id, id); };
+  const set = (b, id) => { if (b && !b.low) C.setRole(s, b.id, id); };
   const big = nb.filter(b => b.n >= C.ROLE_N && !b.low), deep = big.filter(b => !M.NICHE[b.id].surface), room = style === 'fair' ? 55 : 50;
   if (only) { for (const b of big) set(b, M.NICHE[b.id].surface && only !== 'nursery' ? null : only); return; }
   const as = (b, id) => b.role === id || (b.next && b.next.role === id);

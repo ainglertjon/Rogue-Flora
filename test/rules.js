@@ -50,7 +50,7 @@ const tests = {
   },
   'roles take 25 cells and 8 seconds, and open surfaces only take a nursery'() {
     const s = lab('saureus'), b = base(s, 'thigh', 24), w = base(s, 'wound', 60); assert(!C.setRole(s, 'thigh', 'toxin')); b.n = 30; assert(C.setRole(s, 'thigh', 'toxin')); run(s, 7.8); assert.strictEqual(C.roleOf(b), null); run(s, .4); assert.strictEqual(C.roleOf(b), 'toxin');
-    assert(!C.setRole(s, 'wound', 'decoy') && C.setRole(s, 'wound', 'nursery')); C.setRole(s, 'thigh', 'reservoir'); assert.strictEqual(C.roleOf(b), 'reservoir'); C.toggleLow(s, 'thigh'); assert.strictEqual(C.roleOf(b), 'toxin');
+    assert(!C.setRole(s, 'wound', 'decoy') && C.setRole(s, 'wound', 'nursery')); C.toggleLow(s, 'thigh'); assert.strictEqual(C.roleOf(b), 'reservoir'); C.toggleLow(s, 'thigh'); assert.strictEqual(C.roleOf(b), 'toxin');
   },
   'a nursery grows from 25 to 80 cells in about 19 s instead of 36'() {
     const secs = r => { const s = lab('saureus'), b = base(s, 'thigh', 25); b.role = r; let at = 0; run(s, 60, (s, t) => { s.sw.x = 1570; s.sw.y = 5470; if (!at && b.n >= 80) at = t; }); return at; }; near(secs('nursery'), 19, 1.5, 'nursery'); near(secs(null), 36, 1.5, 'ordinary');
@@ -61,14 +61,20 @@ const tests = {
   },
   'a 40-cell decoy outshouts a full liver, fools two squads, and works again after 60 s'() {
     const s = lab('saureus', 1), a = base(s, 'liver', 100), b = base(s, 'thigh', 40); near(C.noise(s, a), 85, 1, 'liver'); near(C.noise(s, b), 34, 1, 'thigh'); b.role = 'decoy'; near(C.noise(s, b), 102, 1, 'decoy');
-    const sent = []; const watch = (s, t) => { a.n = 100; b.n = 40; a.tag = b.tag = 0; s.sw.x = 1570; s.sw.y = 5470; if (s.log.length && s.log[s.log.length - 1].text.includes('neutrophils sent') && s.log[s.log.length - 1] !== sent.last) { sent.last = s.log[s.log.length - 1]; sent.push(sent.last.text.includes('liver') ? 'liver' : 'thigh'); } };
+    const watch = s => { a.n = 100; b.n = 40; a.tag = b.tag = 0; s.sw.x = 1570; s.sw.y = 5470; s.cells = []; };
     for (let i = 0; i < 3; i++) { s.squadAt = s.t; run(s, .2, watch); s.squadAt = 1e9; } const said = s.log.filter(l => l.text.includes('neutrophils sent')).map(l => l.text.includes('liver') ? 'liver' : 'thigh'); assert.deepStrictEqual(said, ['thigh', 'thigh', 'liver']);
-    run(s, 61, watch); near(C.noise(s, b), 102, 1, 'rested decoy');
+    run(s, 40, watch); a.n = b.n = 0; b.n = 40; s.bases.liver.n = 0; s.squadAt = s.t; run(s, .2); s.squadAt = 1e9; run(s, 40, watch); assert(C.worn(b), 'a squad restarts the rest');
+    run(s, 21, watch); near(C.noise(s, b), 102, 1, 'rested decoy'); b.fool = 1; b.foolT = s.t; run(s, 61, watch); assert.strictEqual(b.fool, 0);
   },
   'a base hidden for 90 s is found if the patient stays ill, and waking it first dodges the search'() {
     const go = (wake, level) => { const s = lab('saureus', level); const b = base(s, 'thigh', 60); s.doc.on = true; s.doc.since = 0; s.doc.drugs = []; C.toggleLow(s, 'thigh'); let asked = 0; for (let t = 0; t < 125; t += DT) { s.health = 60; s.draft = null; s.cells = []; s.opAt = 1e9; if (!s.intents.some(i => i.kind === 'hunt')) { if (!asked) b.n = 60; } else if (!asked) { asked = s.t; if (wake) C.toggleLow(s, 'thigh'); } C.tick(s, DT, still); s.ev.length = 0; } return [asked, s.toll.scan, b.low]; };
     const found = go(false, 1), dodged = go(true, 1), village = go(false, 0); assert(found[0] > 85 && found[1] > 40 && !found[2], String(found)); assert(dodged[0] && !dodged[1], String(dodged)); assert(!village[0] && village[2], String(village));
   },
+  'waking a reservoir for a moment does not reset the search, and open surfaces are never searched'() {
+    const s = lab('saureus', 1), b = base(s, 'thigh', 60), w = base(s, 'wound', 90); C.toggleLow(s, 'thigh'); C.toggleLow(s, 'wound'); const quiet = s => { s.cells = []; s.draft = null; };
+    run(s, 100, quiet); assert.strictEqual(C.lurker(s), b); C.toggleLow(s, 'thigh'); run(s, .1, quiet); assert(!C.lurker(s)); C.toggleLow(s, 'thigh'); assert.strictEqual(C.lurker(s), b); C.toggleLow(s, 'thigh'); run(s, 40, quiet); C.toggleLow(s, 'thigh'); assert(!C.lurker(s));
+  },
+  'from level 5 a single room ends the game on its day'() { const s = lab('saureus', 4); base(s, 'wound', 60); s.t = s.lv.room * C.DAY - 1; run(s, .5); assert(!s.over); run(s, 1); assert.strictEqual(s.over, 'isolated'); },
   'a base on the drip line is hit first, and slime protects it'() {
     const lost = tr => { const s = lab('sepi', 0, tr); s.traits = s.traits.filter(t => t !== 'biofilm' || tr.includes('biofilm')); const l = base(s, 'line', 60), g = base(s, 'lungLu', 60); s.doc.on = true; s.doc.drugs = ['vanc']; s.doc.due = { vanc: 0 }; run(s, 3); const early = g.n; run(s, 4); assert(early >= 60, 'the lung is not hit yet'); return 60 - l.n; };
     const bare = lost([]), slime = lost(['biofilm']); assert(bare > 5 && slime < bare / 2, `${bare} ${slime}`);

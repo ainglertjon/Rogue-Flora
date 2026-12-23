@@ -8,7 +8,7 @@
     maggot: { name: 'Maggot therapy', bar: 'Larva', does: 'It eats the wound base, and lunges at your swarm.', weak: 'After a lunge it rests. Smother it then.', tip: { wait: 'Keep moving. It will lunge, then have to rest.', now: 'It is resting: get on top of it.' },
       bio: 'Sterile greenbottle larvae are a licensed wound treatment. They dissolve dead tissue, eat bacteria and break up biofilm. They breathe through openings at the tail, so they suffocate if a dressing seals the air out.',
       won: 'The larva suffocated. Dressing removed.', emr: 'Larval therapy applied to the wound.' },
-    phage: { name: 'Phage therapy', bar: 'Phages left', does: 'Phages fly at the awake base nearest you. Each one bursts cells and copies itself.', weak: 'They cannot copy themselves in resting cells. Turn the base into a reservoir just before they land.', tip: { wait: 'Stay beside an awake base to draw them in.', now: 'They are nearly there: make the base lie low now.' },
+    phage: { name: 'Phage therapy', bar: 'Phages left', does: 'Phages fly at the awake base nearest you. Each one bursts cells and copies itself.', weak: 'They cannot copy themselves in resting cells. Turn the base into a reservoir just before they land.', tip: { wait: 'Stay beside an awake base to draw them in.', now: 'They are nearly there: make it a reservoir now.' },
       bio: 'Bacteriophages are viruses that infect only bacteria. They need a busy cell to copy themselves in, so one that lands on a dormant cell is usually wasted.',
       won: 'Phage count undetectable. Treatment stopped.', emr: 'Bacteriophage cocktail given under a compassionate-use licence.' },
     drain: { name: 'The chest drain', bar: 'Drain flow', does: 'It sucks in your swarm and empties the base beside it. Every so often it is flushed.', weak: 'Drains clog. Tear tissue near the tip, and back off when it flushes.', tip: { wait: 'Tear tissue near the tip without being pulled in.', now: 'It is about to be flushed: get back.' },
@@ -53,7 +53,7 @@
   function drawTo(s, A) { const l = A.live(s).filter(b => !b.low).map(b => M.NICHE[b.id]); return l.sort((p, q) => hyp(p.x - s.sw.x, p.y - s.sw.y) - hyp(q.x - s.sw.x, q.y - s.sw.y))[0] || null; }
 
   // the quiet order (PET scan only): bases the light is about to reach rest until it has passed
-  function hush(s, A) { const b = s.boss; if (!b || b.id !== 'pet' || b.quiet > 0) return false; b.quiet = 1.5; let k = 0; for (const e of A.live(s)) { const q = (M.NICHE[e.id].y - b.y) * b.dir; if (b.st === 'sweep' && q > -60 && q < 1050) { e.low = true; e.lowT = 2.8; k++; } } s.ev.push({ k: 'hush', n: k }); return true; }
+  function hush(s, A) { const b = s.boss; if (!b || b.id !== 'pet' || b.quiet > 0) return false; b.quiet = 1.5; let k = 0; for (const e of A.live(s)) { const q = (M.NICHE[e.id].y - b.y) * b.dir; if (b.st === 'sweep' && q > -60 && q < 1050 && (!e.low || e.lowT)) { e.low = true; e.lowT = 2.8; k++; } } s.ev.push({ k: 'hush', n: k }); return true; }
 
   function end(s, A, won) {
     const b = s.boss, B = BOSSES[b.id]; s.boss = null; s.bossDone = won ? 'beaten' : 'left'; s.bossT = Math.round(b.t);

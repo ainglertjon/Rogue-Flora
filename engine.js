@@ -108,7 +108,8 @@
     }
   }
   function squad(s, target, n) {
-    const p = PATH[target], o = M.NICHE[target];
+    const p = PATH[target], o = M.NICHE[target], d = s.bases[target];
+    if (d && roleOf(d) === 'decoy') d.foolT = s.t;            // any squad here keeps the decoy from resting
     const swamp = has(s, 'sag') ? Math.round(n / 3) : 0;
     const from = Math.max(0, p.length - 1 - 24);             // they join the vessels a good way upstream
     for (let i = 0; i < n; i++) s.cells.push({
@@ -158,7 +159,6 @@
   const loud = b => roleOf(b) === 'decoy' && worn(b) ? 1 : job(b).noise;
   function setRole(s, id, role) {
     const b = s.bases[id]; if (!b || b.n <= 0) return false;
-    if (role === 'reservoir') return b.low || toggleLow(s, id);
     if (role && (b.n < ROLE_N || (M.NICHE[id].surface && role !== 'nursery'))) return false;
     if (b.low) toggleLow(s, id);
     if (role && (b.next ? b.next.role === role : b.role === role)) return true;
@@ -166,11 +166,11 @@
   }
   function roleTick(s, b, dt) {
     if (b.next && !b.low && (b.next.t -= dt) <= 0) {
-      const n = M.NICHE[b.id]; b.role = b.next.role; b.next = null; s.stat.roles = (s.stat.roles || 0) + 1; s.ev.push({ k: 'role', id: b.id, role: b.role, x: n.x, y: n.y });
+      const n = M.NICHE[b.id]; b.role = b.next.role; b.next = null; s.ev.push({ k: 'role', role: b.role, x: n.x, y: n.y });
       say(s, 'base', `${n.name} is now a ${JOB[b.role].name.toLowerCase()}.`, JOB[b.role].bio);
     }
-    if (worn(b) && s.t - b.foolT > REST) { b.fool = 0; if (b.role === 'decoy') say(s, 'base', `Your ${M.NICHE[b.id].name.toLowerCase()} decoy works again.`, ''); }
-    b.hid = b.low && !b.lowT ? (b.hid || 0) + dt : 0;
+    if (b.fool && s.t - b.foolT > REST) { const was = worn(b); b.fool = 0; if (was && b.role === 'decoy') say(s, 'base', `Your ${M.NICHE[b.id].name.toLowerCase()} decoy works again.`, ''); }
+    b.hid = Math.max(0, (b.hid || 0) + (b.low && !b.lowT ? dt : -3 * dt));   // a moment awake does not undo a long sleep
   }
 
   function noise(s, b) {
@@ -365,7 +365,7 @@
   }
 
   // A patient who stays ill on treatment with nothing to show for it is searched again, properly. Only a base that has hidden for a long time is found, and only if it is still hiding.
-  const HID = 90, lurker = s => live(s).filter(b => b.low && !b.lowT && (b.hid || 0) > HID).sort((a, b) => b.n - a.n)[0];
+  const HID = 90, lurker = s => live(s).filter(b => b.low && !b.lowT && !M.NICHE[b.id].surface && (b.hid || 0) > HID).sort((a, b) => b.n - a.n)[0];
   function hunt(s, D) {
     if (!s.lv.scan || !D.on || s.boss || s.health > ILL || s.t < (s.huntAt || 0) || !lurker(s)) return;
     s.huntAt = s.t + s.lv.scan; intent(s, 'hunt', 'SEARCH FOR A HIDDEN SOURCE', 17);
@@ -582,7 +582,7 @@
         if (has(s, 'chips')) n *= .67;
         squad(s, l[0][0].id, clamp(Math.round(n), 2, 14));
         const d = l[0][0]; if (roleOf(d) === 'decoy' && !worn(d)) {
-          d.fool = (d.fool || 0) + 1; d.foolT = s.t; s.stat.fooled = (s.stat.fooled || 0) + 1; const n = M.NICHE[d.id]; s.ev.push({ k: 'fooled', id: d.id, x: n.x, y: n.y, last: worn(d) });
+          d.fool = (d.fool || 0) + 1; const n = M.NICHE[d.id]; s.ev.push({ k: 'fooled', x: n.x, y: n.y, last: worn(d) });
           if (worn(d)) say(s, 'immune', `Neutrophils are getting used to your ${n.name.toLowerCase()} decoy.`, 'Neutrophils that sit in a strong signal for long enough pull in the receptors that sense it. That stops a swarm growing for ever, and here it means the same trick stops working.');
         }
         if (hard > .45 && l[1] && l[1][1] > 25) squad(s, l[1][0].id, clamp(Math.round(n * .6), 2, 9));   // later on they can fight on two fronts
@@ -702,7 +702,7 @@
       return;
     }
     const n = M.NICHE[c.id], b = s.bases[c.id]; c.t += dt;
-    if (!b || b.n <= 0 || c.t > c.life) { s.carrier = null; s.carAt = s.t + 15 / s.lv.iso; s.stat.missed++; s.ev.push({ k: 'missed', id: c.id, way: c.way, x: n.x, y: n.y }); return; }
+    if (!b || b.n <= 0 || b.role === 'decoy' || c.t > c.life) { s.carrier = null; s.carAt = s.t + 15 / s.lv.iso; s.stat.missed++; s.ev.push({ k: 'missed', id: c.id, way: c.way, x: n.x, y: n.y }); return; }
     if (!down && w.n > 10 && c.t > 1.2 && hyp(n.x - w.x, n.y - w.y) < 250) c.fill += dt / 2.2; else c.fill = Math.max(0, c.fill - dt / 3);
     if (c.fill >= 1) {
       const go = Math.min(12, w.n - 6), q = (1.2 + 2.9 * s.sick) * Math.min(1, .45 + b.n / 100) * s.lv.iso; w.n -= go; s.dna += 1; s.stat.rides++;
