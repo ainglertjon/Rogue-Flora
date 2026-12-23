@@ -159,7 +159,7 @@
           for (let i = 0; i < n; i++) { const q = n === 12 ? i * .5236 : a + (i - 2) * .27; b.ig.push({ x: b.x + Math.cos(q) * 80, y: b.y + Math.sin(q) * 80, a: q, t: 0 }); }
           b.tt = rage ? 1.7 : 2.3; if (n) s.ev.push({ k: 'volley', x: b.x, y: b.y }); }
         const R = 14 + 4 * Math.sqrt(w.n);
-        for (const g of b.ig) { g.t += dt; g.x += Math.cos(g.a) * 215 * dt; g.y += Math.sin(g.a) * 215 * dt; if (!down && near(g.x, g.y) < R) { g.t = 99; lose(2.4, g.x, g.y); w.expo = Math.min(1, w.expo + .10); } }
+        for (const g of b.ig) { g.t += dt; g.x += Math.cos(g.a) * 215 * dt; g.y += Math.sin(g.a) * 215 * dt; if (!down && near(g.x, g.y) < R) { g.t = 99; lose(2.4, g.x, g.y); w.tag = Math.min(1, w.tag + .10); } }
         b.ig = b.ig.filter(g => g.t < 6);
         if (!down && d < 215) harm(dt * .058 * mass);
         for (const k of ['nodeL', 'nodeR']) { const n = M.NICHE[k], e = s.bases[k]; if (e && e.n > 0 && hyp(n.x - b.x, n.y - b.y) < 60) harm(dt * .012 * e.n / 60); }

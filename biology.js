@@ -64,19 +64,21 @@
     }
   };
 
+  // iv and q: the usual adult dose into a vein and the hours between doses, with healthy kidneys.
+  // Ciprofloxacin is on its schedule for pneumonia caught in hospital, which is what it treats here.
   const DRUGS = {
-    amox: { name: 'Amoxicillin', cls: 'Penicillin (β-lactam)', k: 1.5, mech: 'Binds penicillin-binding proteins and blocks cell-wall cross-linking.' },
-    cefazolin: { name: 'Cefazolin', cls: '1st-gen cephalosporin (β-lactam)', k: 1.5, mech: 'A β-lactam that staphylococcal penicillinase cannot destroy.' },
-    ceftriaxone: { name: 'Ceftriaxone', cls: '3rd-gen cephalosporin (β-lactam)', k: 1.6, mech: 'Broader β-lactam with good Gram-negative reach.' },
-    mero: { name: 'Meropenem', cls: 'Carbapenem (β-lactam)', k: 1.8, mech: 'The broadest β-lactam; survives ESBLs, but not carbapenemases.' },
-    cza: { name: 'Ceftazidime–avibactam', cls: 'Cephalosporin + β-lactamase inhibitor', k: 1.7, mech: 'Avibactam plugs serine β-lactamases, KPC included. It does nothing to a zinc-based metallo-enzyme.' },
-    aztreo: { name: 'Aztreonam', cls: 'Monobactam (β-lactam)', k: 1.4, mech: 'The one β-lactam metallo-β-lactamases cannot hydrolyse, though serine β-lactamases destroy it. Gram-negatives only.' },
-    vanc: { name: 'Vancomycin', cls: 'Glycopeptide', k: 1.3, mech: 'Caps the D-Ala-D-Ala end of cell-wall precursors. At about 1,450 Da it is far too big to fit through a Gram-negative porin.' },
-    linezolid: { name: 'Linezolid', cls: 'Oxazolidinone', k: 1.0, mech: 'Stops the 50S ribosome starting translation. Mostly bacteriostatic.' },
-    azithro: { name: 'Azithromycin', cls: 'Macrolide', k: 0.9, mech: 'Plugs the 50S ribosome exit tunnel. Bacteriostatic.' },
-    cipro: { name: 'Ciprofloxacin', cls: 'Fluoroquinolone', k: 1.6, mech: 'Traps DNA gyrase and topoisomerase IV on cut DNA, shattering the chromosome.' },
-    gent: { name: 'Gentamicin', cls: 'Aminoglycoside', k: 1.5, mech: 'Binds the 30S ribosome and makes it misread. Needs oxygen to get in, so it underperforms in an abscess.' },
-    colistin: { name: 'Colistin', cls: 'Polymyxin (last resort)', k: 1.4, mech: 'A polycation that tears up lipopolysaccharide. Kidney-toxic, so it costs the patient too.' }
+    amox: { name: 'Amoxicillin', iv: '1 g', q: 8, cls: 'Penicillin (β-lactam)', k: 1.5, mech: 'Binds penicillin-binding proteins and blocks cell-wall cross-linking.' },
+    cefazolin: { name: 'Cefazolin', iv: '1 g', q: 8, cls: '1st-gen cephalosporin (β-lactam)', k: 1.5, mech: 'A β-lactam that staphylococcal penicillinase cannot destroy.' },
+    ceftriaxone: { name: 'Ceftriaxone', iv: '2 g', q: 24, cls: '3rd-gen cephalosporin (β-lactam)', k: 1.6, mech: 'Broader β-lactam with good Gram-negative reach.' },
+    mero: { name: 'Meropenem', iv: '1 g', q: 8, cls: 'Carbapenem (β-lactam)', k: 1.8, mech: 'The broadest β-lactam; survives ESBLs, but not carbapenemases.' },
+    cza: { name: 'Ceftazidime–avibactam', iv: '2.5 g', q: 8, cls: 'Cephalosporin + β-lactamase inhibitor', k: 1.7, mech: 'Avibactam plugs serine β-lactamases, KPC included. It does nothing to a zinc-based metallo-enzyme.' },
+    aztreo: { name: 'Aztreonam', iv: '1 g', q: 8, cls: 'Monobactam (β-lactam)', k: 1.4, mech: 'The one β-lactam metallo-β-lactamases cannot hydrolyse, though serine β-lactamases destroy it. Gram-negatives only.' },
+    vanc: { name: 'Vancomycin', iv: '15 mg/kg', q: 12, cls: 'Glycopeptide', k: 1.3, mech: 'Caps the D-Ala-D-Ala end of cell-wall precursors. At about 1,450 Da it is far too big to fit through a Gram-negative porin.' },
+    linezolid: { name: 'Linezolid', iv: '600 mg', q: 12, cls: 'Oxazolidinone', k: 1.0, mech: 'Stops the 50S ribosome starting translation. Mostly bacteriostatic.' },
+    azithro: { name: 'Azithromycin', iv: '500 mg', q: 24, cls: 'Macrolide', k: 0.9, mech: 'Plugs the 50S ribosome exit tunnel. Bacteriostatic.' },
+    cipro: { name: 'Ciprofloxacin', iv: '400 mg', q: 8, cls: 'Fluoroquinolone', k: 1.6, mech: 'Traps DNA gyrase and topoisomerase IV on cut DNA, shattering the chromosome.' },
+    gent: { name: 'Gentamicin', iv: '7 mg/kg', q: 24, cls: 'Aminoglycoside', k: 1.5, mech: 'Binds the 30S ribosome and makes it misread. Needs oxygen to get in, so it underperforms in an abscess.' },
+    colistin: { name: 'Colistin', iv: '5.5 MU', q: 12, cls: 'Polymyxin (last resort)', k: 1.4, mech: 'A polycation that tears up lipopolysaccharide. Kidney-toxic, so it costs the patient too.' }
   };
 
   // group: evade | complement | survive | resist. cost = fractional growth penalty.
@@ -93,7 +95,7 @@
       eff: "New bases start twice as big, and nursing care cannot wash them off", bio: '' },
 
     { id: 'phase', group: 'evade', name: 'Antigenic variation', gene: 'phase-variable surface genes', dna: 4, cost: 0.02,
-      eff: "NEW SKILL: change your coat. Antibody and exposure drop to zero", bio: 'Phase and antigenic variation flips which surface protein the cell makes. Antibody raised against the old coat no longer binds, and the classical complement pathway goes quiet with it.' },
+      eff: "NEW SKILL: change your coat. Antibody and complement drop to zero", bio: 'Phase and antigenic variation flips which surface protein the cell makes. Antibody raised against the old coat no longer binds, and the classical complement pathway goes quiet with it.' },
     { id: 'spread', group: 'evade', name: 'Spreading factor', gene: '', dna: 4, cost: 0.02,
       eff: "You tear through vessel walls at once and move 25% faster in tissue", bio: 'Enzymes that digest the glue between host cells. Connective tissue is mostly water held in place by long sugar and protein chains; cut the chains and there is nothing left to push through.' },
     { id: 'coag', group: 'evade', only: 'saureus', name: 'Coagulase', gene: 'coa / vWbp', dna: 5, cost: 0.03,
@@ -102,15 +104,15 @@
       eff: "A third of every immune squad attacks the patient instead of you", bio: 'Superantigens clamp T cells to antigen-presenting cells regardless of what they recognise, switching on up to a fifth of them at once. The result is a cytokine storm aimed at nothing: toxic shock syndrome.' },
 
     { id: 'cinh', group: 'complement', only: 'saureus', name: 'Convertase inhibitors', gene: 'SCIN / Efb', dna: 5, cost: 0.03,
-      eff: "Exposure builds half as fast, and bases are bitten 25% less", bio: 'SCIN freezes the C3 convertase on your surface so it can neither cleave more C3 nor be read as a handle. S. aureus secretes at least five such inhibitors: the richest complement-evasion kit known.' },
+      eff: "Complement tags you half as fast, and bases are bitten 25% less", bio: 'SCIN freezes the C3 convertase on your surface so it can neither cleave more C3 nor be read as a handle. S. aureus secretes at least five such inhibitors: the richest complement-evasion kit known.' },
     { id: 'chips', group: 'complement', gram: '+', name: 'Chemotaxis inhibitor', gene: 'CHIPS (blocks C5aR1, FPR1)', dna: 5, cost: 0.03,
-      eff: "Immune squads arrive a third smaller", bio: 'C5a is the chemical shout that calls neutrophils out of the blood. CHIPS plugs the receptor that hears it, so the cells never get the message.' },
+      eff: "Your tagged cells stop calling neutrophils, and squads arrive a third smaller", bio: 'C5a is the chemical shout that calls neutrophils out of the blood. CHIPS plugs the receptor that hears it, so the cells never get the message.' },
     { id: 'fh', group: 'complement', name: 'Factor H recruitment', gene: '', dna: 5, cost: 0.04,
-      eff: "Complement stops tagging your swarm outside the blood", bio: 'Host cells carry factor H to switch complement off over themselves. Grab factor H — E. coli K1 does it with a sialic-acid capsule chemically identical to our own — and complement reads you as self.' },
+      eff: "Complement stops tagging your bases, and your swarm outside the blood", bio: 'Host cells carry factor H to switch complement off over themselves. Grab factor H — E. coli K1 does it with a sialic-acid capsule chemically identical to our own — and complement reads you as self.' },
     { id: 'oag', group: 'complement', gram: '-', name: 'Long O-antigen', gene: 'LPS O-chain (rfb)', dna: 4, cost: 0.03,
       eff: "Complement can no longer burst your cells", bio: 'A long, smooth O-antigen makes C5b-9 assemble out at the tips, far from the outer membrane, so the pore is shed instead of inserted. Rough mutants without it die in serum in minutes.' },
     { id: 'cprot', group: 'complement', only: 'paer', name: 'Complement proteases', gene: 'aprA / lasB elastase', dna: 5, cost: 0.04,
-      eff: "Bases within reach of your swarm go silent: nothing is sent to them", bio: 'Pseudomonas secretes proteases that chew up C1q, C3 and C5a itself, destroying the signal before it can be sent.' },
+      eff: "Your swarm calls nobody, and bases within its reach go silent", bio: 'Pseudomonas secretes proteases that chew up C1q, C3 and C5a itself, destroying the signal before it can be sent.' },
 
     { id: 'sidero', group: 'survive', name: 'Siderophores', gene: '', dna: 3, cost: 0.0,
       eff: "Riding in the blood refills your swarm, and iron is worth double", bio: 'Hosts lock iron inside transferrin, lactoferrin and calprotectin: nutritional immunity. Siderophores out-compete those proteins and steal it back.' },
