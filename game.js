@@ -529,7 +529,7 @@
   // the causes of death, from the whole game
   function killers() {
     const l = Object.entries(S.cause || {}).sort((a, b) => b[1] - a[1]), t = l.reduce((a, x) => a + x[1], 0) || 1; if (!l.length) return '';
-    return `${S.shock ? 'Septic shock killed them. ' : ''}The harm came from ${l.slice(0, 3).map(([k, v]) => `${cname(k)} (${Math.round(v / t * 100)}%)`).join(', ')}. ${S.shock ? OTHER.sepsis[3] : OTHER[l[0][0]] ? OTHER[l[0][0]][3] : 'Next time make that base a reservoir when the patient drops below 40%.'}`;
+    return `${S.shock ? 'Septic shock killed them. ' : ''}The harm came from ${l.filter((x, i) => !i || x[1] / t >= .01).slice(0, 3).map(([k, v]) => `${cname(k)} (${Math.round(v / t * 100)}%)`).join(', ')}. ${S.shock ? OTHER.sepsis[3] : OTHER[l[0][0]] ? OTHER[l[0][0]][3] : 'Next time make that base a reservoir when the patient drops below 40%.'}`;
   }
   function showEnd() {
     shown = true; const win = S.over === 'spread', t = S.toll, top = Object.entries({ 'neutrophils': t.neut, 'macrophages': t.mac, 'complement': t.mac9, 'antibiotics': t.drug, 'nursing care': t.care, 'surgery': t.scan, [X.BOSSES[LV.boss].name.replace(/^The /, 'the ').replace(/^(?!the )./, m => m.toLowerCase()).replace(/^pET/, 'PET')]: t.boss || 0 }).sort((a, b) => b[1] - a[1])[0];
