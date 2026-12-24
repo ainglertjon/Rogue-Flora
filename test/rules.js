@@ -74,6 +74,11 @@ const tests = {
     const s = lab('saureus', 1), b = base(s, 'thigh', 60), w = base(s, 'wound', 90); C.toggleLow(s, 'thigh'); C.toggleLow(s, 'wound'); const quiet = s => { s.cells = []; s.draft = null; };
     run(s, 100, quiet); assert.strictEqual(C.lurker(s), b); C.toggleLow(s, 'thigh'); run(s, .1, quiet); assert(!C.lurker(s)); C.toggleLow(s, 'thigh'); assert.strictEqual(C.lurker(s), b); C.toggleLow(s, 'thigh'); run(s, 40, quiet); C.toggleLow(s, 'thigh'); assert(!C.lurker(s));
   },
+  'the listed causes add up to what the patient really loses, and the worst comes first'() {
+    const s = lab('saureus', 3), a = base(s, 'lungRu', 80), b = base(s, 'thigh', 60); a.role = 'toxin'; s.sep = 1; s.shock = true; s.health = 80; const h0 = s.health; let sum = 0;
+    for (let i = 0; i < 200; i++) { a.n = 80; b.n = 60; s.sep = 1; s.cells = []; s.draft = null; C.tick(s, DT, still); s.ev.length = 0; sum += s.why.net / 60 * DT; }
+    near(s.health - h0, sum, .05, 'health change'); assert.deepStrictEqual(s.why.by.map(x => x.id), ['sepsis', 'lungRu', 'thigh']); near(s.why.net, s.why.heal - s.why.by.reduce((t, x) => t + x.v, 0), .01, 'net');
+  },
   'from level 5 a single room ends the game on its day'() { const s = lab('saureus', 4); base(s, 'wound', 60); s.t = s.lv.room * C.DAY - 1; run(s, .5); assert(!s.over); run(s, 1); assert.strictEqual(s.over, 'isolated'); },
   'a base on the drip line is hit first, and slime protects it'() {
     const lost = tr => { const s = lab('sepi', 0, tr); s.traits = s.traits.filter(t => t !== 'biofilm' || tr.includes('biofilm')); const l = base(s, 'line', 60), g = base(s, 'lungLu', 60); s.doc.on = true; s.doc.drugs = ['vanc']; s.doc.due = { vanc: 0 }; run(s, 3); const early = g.n; run(s, 4); assert(early >= 60, 'the lung is not hit yet'); return 60 - l.n; };

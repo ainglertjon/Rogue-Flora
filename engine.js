@@ -415,6 +415,7 @@
   // ---- one step ----
   // input: { x, y } steering, each -1..1; plant: held down
   function tick(s, dt, inp) {
+    s.stray = 0;                                             // harm this step by immune cells a superantigen has confused
     if (s.over || s.draft || s.meet) return;
     s.t += dt;
     const w = s.sw, o = org(s), down = w.down > 0;
@@ -510,7 +511,7 @@
       let g = .034 * n.grow * (b.home ? 1.25 : 1) * J.grow * surge;
       b.n = Math.min(n.cap, b.n + (g * b.n * (1 - b.n / n.cap) + .12) * dt);
       if (has(s, 'biofilm')) { b.shMax = 12 + b.n * .35; b.hit -= dt; if (b.hit <= 0) b.sh = Math.min(b.shMax, b.sh + 2.2 * dt); }
-      load += b.n / 100 * n.harm * J.harm; b.shed = b.n / 100 * n.shed * J.shed * (s.surge > 0 ? 2 : 1);
+      b.harm = b.n / 100 * n.harm * J.harm; load += b.harm; b.shed = b.n / 100 * n.shed * J.shed * (s.surge > 0 ? 2 : 1);
       income += b.n / 100 * (n.dna || 1) * J.dna;
       b.dt = (b.dt || 0) + dt; if (b.dt > .25) { hurt(s, n.x, n.y, 70 + b.n * 1.5, b.dt * .22); b.dt = 0; }
       if (DOOR[b.id] && !b.door && b.n >= (duo(s, 'clots') ? 25 : DOOR_N)) { b.door = true; s.ev.push({ k: 'door', id: b.id, x: DOOR[b.id].x, y: DOOR[b.id].y }); say(s, 'blood', `Your ${n.name.toLowerCase()} base has weakened the vessel beside it.`, 'Infection next to a vein inflames its wall and can break through it. The infected clot that forms there is called septic thrombophlebitis.'); } else if (b.door && b.n < 20) b.door = false;
@@ -535,7 +536,7 @@
         c.life -= c.st === 'travel' ? 0 : dt;
         if (c.life <= 0) { c.hp = 0; if (rand(s) < .3 && s.nets.length < 14) s.nets.push({ x: c.x, y: c.y, r: 62, t: 15, a: c.a }); s.ev.push({ k: 'pop', x: c.x, y: c.y, how: 'old', c: 'n' }); continue; }
         const b = s.bases[c.tgt], n = M.NICHE[c.tgt];
-        if (c.mad && c.st !== 'travel') { s.health -= .07 * dt; tx = c.x + Math.cos(c.t * 2 + c.a) * 60; ty = c.y + Math.sin(c.t * 2.4 + c.a) * 60; }
+        if (c.mad && c.st !== 'travel') { s.health -= .07 * dt; s.stray += .07; tx = c.x + Math.cos(c.t * 2 + c.a) * 60; ty = c.y + Math.sin(c.t * 2.4 + c.a) * 60; }
         else if (sees && (c.st !== 'fight' || !b || !b.n) && c.st !== 'travel' || (sees && dw < 120)) { tx = w.x; ty = w.y; sp = 178; }
         else if (c.st === 'travel') {
           const p = PATH[c.tgt], q = p[Math.min(c.pi, p.length - 1)]; tx = q[0] + c.ox; ty = q[1] + c.oy; sp = 245;
@@ -601,7 +602,9 @@
     s.load = load; s.sick = 1 - s.health / 100;
     const heal = .3 * s.lv.heal * (s.doc.on ? 1.2 : 1) * (s.shock ? 0 : s.sep >= .6 ? .6 : 1);   // nobody mends while in shock
     s.icu = s.doc.on && s.health < 42;                       // organ support buys time, for them and for you
-    s.dh = -load * HARM * (.45 + .55 * s.health / 100) + heal * (1 - Math.min(1, load * .22)) + (s.icu && !s.shock ? .2 : 0);
+    const up = heal + (s.icu && !s.shock ? .2 : 0), down1 = load * HARM * (.45 + .55 * s.health / 100) + heal * Math.min(1, load * .22);   // infection harms, and holds back healing
+    s.dh = up - down1;
+    blame(s, up, down1, load, dt);
     s.health = clamp(s.health + s.dh * dt, 0, 100);
     X.tick(s, dt, API, down);
     transmit(s, dt, down);
@@ -665,6 +668,12 @@
   const API = { live, say, emr, hurt, kill, rand, loseBase, nearBase, bonus(s, q) { const b = live(s).sort((a, b) => (b.shed || 0) - (a.shed || 0))[0]; leave(s, b && M.NICHE[b.id].way ? b.id : M.SCENARIOS[s.scen].start, q); } };
   const BLOCK = .35;                                         // while a boss is at work the ward is on alert
   // ---- sepsis: what the body does to itself when bacteria are in the blood ----
+  // who is to blame: health per minute gained by healing and lost to each base and to sepsis, now and over the whole game
+  function blame(s, up, lost, load, dt) {
+    const by = live(s).filter(b => b.harm > 0).map(b => ({ id: b.id, v: lost * b.harm / load * 60 })); if (s.sepHurt) by.push({ id: 'sepsis', v: s.sepHurt * 60 }); if (s.stray) by.push({ id: 'immune', v: s.stray * 60 });
+    by.sort((a, b) => b.v - a.v); s.why = { net: (up - lost - s.sepHurt - s.stray) * 60, heal: up * 60, by };
+    s.cause = s.cause || {}; for (const x of by) s.cause[x.id] = (s.cause[x.id] || 0) + x.v / 60 * dt;
+  }
   function sepsis(s, dt, down) {
     const w = s.sw, D = s.doc, v = s.bases.valve, neg = org(s).gram === '-' ? 1.25 : 1;
     let g = !down && w.inV ? .028 * neg * (.4 + .6 * w.n / 45) : -.024;
@@ -679,7 +688,7 @@
     if (s.sepS >= 1 && D.stage >= 0 && D.stage < 4) D.at -= dt * .8;
     if (!s.shock && s.sep >= .97) { s.shock = true; s.stat.shock = (s.stat.shock || 0) + 1; s.ev.push({ k: 'shock' }); say(s, 'doctor', 'Septic shock. This patient is dying.', 'In septic shock blood pressure stays low even after fluids. Around a third or more of patients die.'); emr(s, 'vital', 'Septic shock. Noradrenaline started, moved to intensive care.', 'Noradrenaline squeezes the widened vessels to bring the pressure back up.'); }
     if (s.shock && s.sep < .7) { s.shock = false; emr(s, 'vital', 'Blood pressure holding. Noradrenaline being weaned.', ''); }
-    s.health -= (s.shock ? .36 : s.sep >= .6 ? .07 : 0) * dt;
+    s.sepHurt = s.shock ? .36 : s.sep >= .6 ? .07 : 0; s.health -= s.sepHurt * dt;
   }
   const illness = s => 1 + SPREAD / .02 * s.sick;            // an ill patient coughs, leaks and is handled more
   function leave(s, id, q) { const w = M.NICHE[id].way; s.trans = Math.min(100, s.trans + q); s.ways[w] = (s.ways[w] || 0) + q; }
