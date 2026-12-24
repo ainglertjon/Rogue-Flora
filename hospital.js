@@ -21,16 +21,17 @@
   const has = (s, id) => s.traits.includes(id);
   const mod = (s, k) => Object.keys(GENES).reduce((a, id) => has(s, id) && GENES[id][k] ? a * GENES[id][k] : a, 1);
   const works = (s, d) => d ? POWER[d] * B.efficacy({ org: 'saureus', traits: s.traits }, d).e : 0;
-  const best = s => Object.keys(POWER).find(d => works(s, d) > 0) || null;
-  const working = s => Object.keys(POWER).filter(d => works(s, d) > 0);
+  // drugs worth using, best first. Ciprofloxacin is only worth it when nothing else is left
+  const working = s => { const l = Object.keys(POWER).filter(d => works(s, d) > 0); return l.length > 1 ? l.filter(d => d !== 'cipro') : l; };
+  const best = s => working(s)[0] || null;
   const nm = d => B.DRUGS[d].name, low = d => nm(d).toLowerCase();
   const strain = s => has(s, 'vanA') ? (has(s, 'pbp2a') ? 'VRSA' : 'vancomycin-resistant staph') : has(s, 'pbp2a') ? 'MRSA' : 'ordinary staph';
   const genes = s => Object.keys(RESIST).filter(id => has(s, id)).map(id => RESIST[id]);
   const clue = s => has(s, 'vanA') ? 'They have been in hospital twice this year and were given vancomycin last month, so this could be a resistant strain.' : has(s, 'pbp2a') ? 'They have been in hospital twice this year, which makes MRSA more likely.' : 'This is their first hospital stay in years, so MRSA is less likely.';
 
-  function newCase(traits, mine) {
-    const s = { v: 1, traits: B.ORGS.saureus.start.concat((traits || []).filter(id => !B.ORGS.saureus.start.includes(id))), mine: !!mine, t: 0, b: .55, temp: 38.6, hr: 112, bp: 126, red: 6, hp: 78,
-      drained: false, drug: null, first: null, sent: null, late: false, stage: 0, sup: 0, cleaned: -99, sep: false, beat: false, pts: [[0, 38.6]], marks: [], log: [], did: [],
+  function newCase(traits) {
+    const s = { v: 1, traits: B.ORGS.saureus.start.concat((traits || []).filter(id => !B.ORGS.saureus.start.includes(id))), t: 0, b: .55, temp: 38.6, hr: 112, bp: 126, red: 6, hp: 78,
+      drained: false, drug: null, first: null, sent: null, delay: 0, stage: 0, sup: 0, cleaned: -99, sep: false, beat: false, pts: [[0, 38.6]], marks: [], log: [], did: [],
       view: 'decide', why: 'start', say: null, check: null, wrong: 0, focus: 12, read: {}, lastD: null, over: null };
     log(s, has(s, 'pbp2a') || has(s, 'vanA') ? 'In hospital twice this year.' : 'First hospital stay in years.'); if (has(s, 'vanA')) log(s, 'Had vancomycin last month.');
     log(s, 'Temp 38.6, pulse 112. Wound red and leaking pus.', 'bad'); return s;
@@ -56,15 +57,15 @@
   // what stops the clock
   function events(s) {
     if (s.hp <= 0) return end(s, 'dead');
-    if (s.b > .92 && !s.sep) { s.sep = true; log(s, 'Blood pressure falling, confused. Sepsis.', 'bad'); return ask(s, 'sepsis'); }
+    if (s.b > .92 && !s.sep) { s.sep = true; s.say = null; log(s, 'Blood pressure falling, confused. Sepsis.', 'bad'); return ask(s, 'sepsis'); }
     if (s.sent !== null) {
-      const a = s.t - s.sent - (s.late ? 12 : 0);
+      const a = s.t - s.sent - s.delay;
       if (s.stage === 0 && a >= 13) { s.stage = 1; s.view = 'scope'; return log(s, 'Gram stain is ready to read.', 'lab'); }
       if (s.stage === 2 && a >= 55) { s.stage = 3; log(s, 'Organism identified: Staphylococcus aureus.', 'lab'); s.say = ['mid', 'The lab has a name: Staphylococcus aureus', 'It lives in the nose of about a third of people. The next test shows which drugs still work.']; }
       if (s.stage === 3 && a >= 74) { s.stage = 4; s.view = 'plate'; return log(s, 'Susceptibility report is ready to read.', 'lab'); }
     }
     if (s.check && s.t >= s.check.at) return look(s);
-    if (!s.beat && s.b < .07 && s.temp < 37.4 && (s.sent === null || s.stage >= 5)) {   // the body finishes the last few by itself
+    if (!s.beat && s.b < .07 && s.temp < 37.4 && s.stage >= 5) {   // the body finishes the last few by itself
       s.beat = true; s.check = null; log(s, 'Infection gone.'); s.say = ['good', 'The infection is beaten', 'They are too weak to go home yet. Getting over surgery and sepsis takes time.'];
     }
     if (s.beat && s.hp >= 80) end(s, 'well');
@@ -74,15 +75,15 @@
   // first feedback: how the patient responds, a few hours after a choice
   function look(s) {
     const c = s.check, d = s.temp - c.temp, up = d > .15, dn = d < -.15; s.check = null; let w;
-    if (c.k === 'drain') w = dn ? 'Letting the pus out removed most of the bacteria in one go.' : 'The drain missed the middle of the pocket, so much of the pus is still there.';
+    if (c.k === 'drain') w = s.drained ? 'Letting the pus out removed most of the bacteria in one go.' : 'The drain missed the middle of the pocket, so much of the pus is still there.';
     else if (c.k === 'clean') w = 'Cleaning the wound again took out bacteria that nothing else was reaching.';
     else if (c.k === 'wait') w = 'The pocket is still full, and nothing you have done can reach it.';
     else if (c.k === 'sup') w = 'Fluids hold the blood pressure up. They don’t touch the bacteria.';
-    else if (c.k === 'keep' && s.drained) w = dn ? 'It’s heading the right way.' : up ? 'Something isn’t working. The drug may be wrong for these bacteria, or some pus is left.' : 'It has stalled. Bacteria are still in there.';
-    else w = !s.drained ? 'The drug is running, but pus has no blood supply, so little of it gets in.' : dn ? (s.stage >= 5 ? 'The drug and the open wound are winning.' : 'Draining explains some of this, so it’s too early to credit the drug.') : s.stage < 5 ? 'Either it needs more time, or this drug doesn’t work on these bacteria.' : works(s, s.drug) ? 'The drug works on this strain, but slowly.' : 'The plate said this drug wouldn’t work, and it isn’t.';
+    else if (c.k === 'keep' && s.drained) w = dn ? 'It’s heading the right way.' : up ? (s.drug ? 'Something isn’t working. The drug may be wrong for these bacteria, or some pus is left.' : 'There is still infected tissue in the wound, and no drug is running.') : 'It has stalled. Bacteria are still in there.';
+    else w = !s.drained ? 'The drug is running, but pus has no blood supply, so little of it gets in.' : dn ? (s.stage >= 5 ? (works(s, s.drug) ? 'The drug and the open wound are winning.' : 'Opening the wound is doing this, not the drug.') : 'Draining explains some of this, so it’s too early to credit the drug.') : s.stage < 5 ? 'Either it needs more time, or this drug doesn’t work on these bacteria.' : works(s, s.drug) ? 'The drug works on this strain, but slowly.' : 'The plate said this drug wouldn’t work, and it isn’t.';
     s.say = [dn ? 'good' : up ? 'bad' : 'mid', dn ? 'Better' : up ? 'Worse' : 'No real change', `Temperature ${c.temp.toFixed(1)} → ${s.temp.toFixed(1)} °C. Redness ${Math.round(c.red)} → ${Math.round(s.red)} cm. ${w}`];
     log(s, `Reviewed: ${dn ? 'better' : up ? 'worse' : 'no change'}. Temp ${s.temp.toFixed(1)}, pulse ${Math.round(s.hr)}.`, up ? 'bad' : '');
-    if (!s.drained || !s.drug || c.k === 'keep' || c.k === 'clean' || s.stage >= 5) ask(s, 'review');
+    if (!s.drained || !s.drug || c.k === 'keep' || c.k === 'clean' || s.stage >= 5) { ask(s, 'review'); if (options(s).length === 1) later(s, 'keep', 13); }   // nothing to decide yet: look again soon
   }
 
   // ---- decisions. Each has: title, what it does, when teams usually pick it, and its effect
@@ -103,17 +104,17 @@
     s.b *= .35; s.hp = Math.max(1, s.hp - 15); s.cleaned = s.t; s.say = null; mark(s, 'Cleaned', MARK.do); log(s, 'Back to theatre. Infected tissue cut away.');
     did(s, 'Cleaned the wound again', 'Common when a drained wound stalls', ok ? 'm' : 'y', ok ? 'The patient was already improving, so it may not have been needed.' : 'It removed bacteria that nothing else was clearing.'); later(s, 'clean', 12);
   }
+  function swap(s, d, tail) { log(s, `${s.drug ? `Changed ${low(s.drug)} to` : 'Started'} ${low(d)}${tail}`, 'med'); s.drug = d; mark(s, nm(d), MARK.drug); }
   function give(s, d) {
-    const was = s.drug, ok = works(s, d) > 0; s.drug = d; s.first = s.first || d; if (s.sent === null) s.late = true;
-    mark(s, nm(d), MARK.drug); log(s, `${was ? `Changed ${low(was)} to` : 'Started'} ${low(d)}, first dose given.`, 'med');
+    const was = s.drug, ok = works(s, d) > 0; s.first = s.first || d; swap(s, d, ', first dose given.');
     did(s, `${was ? 'Changed to' : 'Started'} ${low(d)}`, d === 'cefazolin' ? 'Common when MRSA is unlikely' : d === 'vanc' ? 'Common when MRSA is likely' : 'Usually kept in reserve', ok ? 'y' : 'n', s.stage >= 5 ? 'The lab report says it works.' : ok ? 'It does work on this strain.' : 'This strain resists it.');
     s.say = null; later(s, 'drug', s.drained ? 16 : 9);
   }
   // the choices open right now
   function options(s) {
     const a = [];
-    if (s.why === 'sepsis' && s.t >= s.sup) a.push('fluid');
-    if (!s.drained) a.push('drain'); else if (s.b > .07 && s.t - s.cleaned >= 24 && s.why === 'review') a.push('clean');
+    if (s.sep && s.t >= s.sup && (s.why === 'sepsis' || s.bp < 115)) a.push('fluid');
+    if (!s.drained) a.push('drain'); else if (s.b > .07 && s.t - s.cleaned >= 24 && s.why !== 'gram') a.push('clean');
     for (const d of s.stage >= 5 ? working(s) : ['cefazolin', 'vanc'].concat(s.drug || s.why === 'gram' || s.stage >= 2 ? ['linezolid'] : [])) if (d !== s.drug) a.push(d);
     a.push(s.drained || s.drug ? 'keep' : 'wait');
     return a.map(id => ({ id, t: O[id].t || `${s.drug ? 'Change to' : 'Start'} ${low(id)}`, d: O[id].d(s), u: (POWER[id] && known(s, id)) || O[id].u(s) }));
@@ -121,10 +122,10 @@
   function choose(s, id) { if (s.view !== 'decide' || !options(s).some(o => o.id === id)) return; if (POWER[id]) give(s, id); else O[id].go(s); }
   // opening the wound; q is how well it was aimed, 0 to 1
   function cut(s, q, who) {
-    s.b *= 1 - .68 * q; s.drained = q > .45; s.cleaned = s.t; const slow = s.late && s.sent === null; if (s.sent === null) { s.sent = s.t; log(s, `Pus sent to the lab.${slow ? ' The antibiotic went in first, so growth may be slower.' : ''}`); }
+    s.b *= 1 - .68 * q; s.drained = q > .45; s.cleaned = s.t; const slow = s.drug && s.sent === null, hit = works(s, s.drug) > 0; if (s.sent === null) { s.delay = slow && hit ? 12 : 0; s.sent = s.t; log(s, `Pus sent to the lab.${slow ? ' The antibiotic went in first, so growth may be slower.' : ''}`); }
     mark(s, 'Drained', MARK.do); log(s, `Wound opened, ${q > .75 ? 'plenty of pus' : q > .45 ? 'some pus' : 'almost no pus'} drained.`);
     did(s, 'Opened and drained the wound', 'The usual first step when there is pus', q > .45 ? 'y' : 'm', q > .75 ? `${who || 'You'} hit the middle of the pocket.` : q > .45 ? 'It worked, but some pus was left.' : 'You missed the pocket, so it needed doing again.');
-    if (slow) did(s, 'Took the sample after the first dose', 'Most teams take it before', 'm', 'The drug slowed growth in the lab, so results came half a day later.');
+    if (slow) did(s, 'Took the sample after the first dose', 'Most teams take it before', 'm', hit ? 'The drug slowed growth in the lab, so results came half a day later.' : 'It made no difference this time, because this strain resists the drug.');
     s.say = null; later(s, 'drain', s.drained ? 6 : 4);
   }
   // reading the Gram stain: clusters, chains or rods
@@ -138,7 +139,7 @@
   // second feedback: was the first guess right, and what now
   function verdict(s) {
     const g = s.first, ok = works(s, g) > 0, top = best(s), v = d => `${s.drug === d ? 'Stay on' : s.drug ? 'Change to' : 'Start'} ${low(d)}`, a = [];
-    const D = { cefazolin: ['Narrow, and easier on the kidneys.', 'Usual for ordinary staph', ''], vanc: ['Covers ordinary staph and most MRSA.', 'Usual for MRSA', 'Works, but does worse than cefazolin on ordinary staph'], linezolid: ['Covers most resistant staph.', 'Usual when vancomycin can’t be used', 'Usually kept in reserve'], cipro: ['Staph often becomes resistant to it during treatment.', 'Rarely used, but nothing better works', ''] };
+    const D = { cefazolin: ['Narrow, and easier on the kidneys.', 'Usual for ordinary staph'], vanc: ['Covers ordinary staph and most MRSA.', 'Usual for MRSA', 'Works, but does worse than cefazolin on ordinary staph'], linezolid: ['Covers most resistant staph.', 'Usual when vancomycin can’t be used', 'Usually kept in reserve'], cipro: ['Staph often becomes resistant to it during treatment.', 'Rarely used, but nothing better works'] };
     for (const d of Object.keys(POWER)) if (d !== 'cipro' || top === 'cipro') a.push({ id: d, t: v(d), d: D[d][0], u: !works(s, d) ? ['rare', 'The plate shows it won’t work'] : d === top ? ['use', D[d][1]] : ['', D[d][2]] });
     if (!top) a.unshift({ id: 'clean', t: s.drained ? O.clean.t : O.drain.t, d: 'No drug here works, so take the bacteria out by hand.', u: ['use', 'What surgeons do when drugs run out'] });
     return { cls: !g ? 'mid' : ok ? 'good' : 'bad', head: !g ? 'Now you know what it is' : ok ? `Your first guess was right: ${low(g)} works` : `Your first drug never worked: ${low(g)}`, text: [`This is ${strain(s)}.`].concat(genes(s).length ? genes(s) : 'It makes an enzyme that breaks penicillin, but cefazolin survives it.'), opts: a };
@@ -147,8 +148,8 @@
     if (s.view !== 'verdict') return; s.stage = 5; s.say = null;
     if (d === 'clean') return s.drained ? clean(s) : void (s.view = 'drain');
     const ok = works(s, d) > 0, top = best(s), same = s.drug === d;
-    did(s, `${same ? 'Stayed on' : 'Chose'} ${low(d)} after the lab report`, top ? `${nm(top)} is the best choice for this strain` : 'No drug here works on this strain', d === top ? 'y' : ok ? 'm' : 'n', d === top ? 'The narrowest drug that does the job.' : ok ? 'It works, though another drug fits better.' : 'The plate showed it couldn’t work.');
-    if (!same) { s.drug = d; mark(s, nm(d), MARK.drug); log(s, `Changed to ${low(d)} on the lab report.`, 'med'); } else log(s, `Staying on ${low(d)}.`, 'med');
+    did(s, `${same ? 'Stayed on' : 'Chose'} ${low(d)} after the lab report`, top ? `${nm(top)} is the best choice for this strain` : 'No drug here works on this strain', d === top ? 'y' : ok ? 'm' : 'n', d === top ? (d === 'cipro' ? 'The only drug on the plate that still did anything.' : 'The narrowest drug that does the job.') : ok ? 'It works, though another drug fits better.' : 'The plate showed it couldn’t work.');
+    if (!same) swap(s, d, ' on the lab report.'); else log(s, `Staying on ${low(d)}.`, 'med');
     later(s, 'drug', s.drained ? 20 : 12);
   }
 

@@ -102,7 +102,7 @@ const tests = {
   // the hospital side: a doctor who makes the usual choices, and four who do not
   'the genes you evolved decide which drugs the hospital can use'() {
     const w = t => H.working(H.newCase(t)).join(' ');
-    assert.strictEqual(w([]), 'cefazolin vanc linezolid cipro'); assert.strictEqual(w(['pbp2a']), 'vanc linezolid cipro'); assert.strictEqual(w(['pbp2a', 'vanA', 'cfr', 'gyrA', 'parC']), '');
+    assert.strictEqual(w([]), 'cefazolin vanc linezolid'); assert.strictEqual(w(['pbp2a']), 'vanc linezolid'); assert.strictEqual(w(['pbp2a', 'vanA', 'cfr']), 'cipro'); assert.strictEqual(w(['pbp2a', 'vanA', 'cfr', 'gyrA', 'parC']), '');
   },
   'usual choices save the patient from every strain, within twelve days'() {
     const T = ['pbp2a', 'vanA', 'cfr', 'gyrA', 'parC', 'toxin', 'capsule', 'biofilm'];
@@ -112,6 +112,10 @@ const tests = {
     for (const tr of [[], ['pbp2a']]) for (const how of ['wait', 'nodrain']) assert.strictEqual(treat(tr, how).over, 'dead', `${tr} ${how}`);
     for (const tr of [['pbp2a'], ['pbp2a', 'vanA']]) assert.strictEqual(treat(tr, 'stubborn').over, 'dead', `${tr}`);
     assert.strictEqual(treat([], 'late').over, 'well');   // one lost day can still be turned around
+  },
+  'feedback does not praise a missed drain, or blame a drug that was never given'() {
+    const s = H.newCase([]); H.choose(s, 'drain'); H.cut(s, .43); while (s.view === 'run') H.step(s, .1); assert(/missed/.test(s.say[2]) && H.options(s).some(o => o.id === 'drain'), s.say[2]);
+    const q = H.newCase(['pbp2a', 'capsule', 'toxin']); H.choose(q, 'drain'); H.cut(q, .5); while (q.view === 'run') H.step(q, .1); H.choose(q, 'keep'); while (q.view === 'run') H.step(q, .1); H.stain(q, 'clu'); H.choose(q, 'keep'); while (q.view === 'run') H.step(q, .1); assert(!/drug may be wrong/.test(q.say[2]), q.say[2]);
   },
   'the right drug beats the wrong drug plus repeat surgery'() {
     const a = treat(['pbp2a'], 'usual'), b = treat(['pbp2a'], 'patch'); assert(a.over === 'well' && a.t < b.t - 12 && a.hp >= b.hp, `${a.t} ${b.t}`);
