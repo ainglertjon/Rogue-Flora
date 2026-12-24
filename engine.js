@@ -602,10 +602,10 @@
     s.load = load; s.sick = 1 - s.health / 100;
     const heal = .3 * s.lv.heal * (s.doc.on ? 1.2 : 1) * (s.shock ? 0 : s.sep >= .6 ? .6 : 1);   // nobody mends while in shock
     s.icu = s.doc.on && s.health < 42;                       // organ support buys time, for them and for you
-    const up = heal + (s.icu && !s.shock ? .2 : 0), down1 = load * HARM * (.45 + .55 * s.health / 100) + heal * Math.min(1, load * .22);   // infection harms, and holds back healing
-    s.dh = up - down1;
-    blame(s, up, down1, load, dt);
+    const up = heal + (s.icu && !s.shock ? .2 : 0), lost = load * HARM * (.45 + .55 * s.health / 100) + heal * Math.min(1, load * .22);   // infection harms, and holds back healing
+    s.dh = up - lost;
     s.health = clamp(s.health + s.dh * dt, 0, 100);
+    blame(s, up, lost, load, dt);
     X.tick(s, dt, API, down);
     transmit(s, dt, down);
     for (const [h, t, bio] of VIT) if (s.health < h && (s.vit === undefined || s.vit > h)) { s.vit = h; emr(s, 'vital', t, bio); s.ev.push({ k: 'vital', h, text: t }); }
@@ -667,13 +667,15 @@
   // ---- getting out: a trickle from every base that opens to the outside, and moments when many can leave at once ----
   const API = { live, say, emr, hurt, kill, rand, loseBase, nearBase, bonus(s, q) { const b = live(s).sort((a, b) => (b.shed || 0) - (a.shed || 0))[0]; leave(s, b && M.NICHE[b.id].way ? b.id : M.SCENARIOS[s.scen].start, q); } };
   const BLOCK = .35;                                         // while a boss is at work the ward is on alert
-  // ---- sepsis: what the body does to itself when bacteria are in the blood ----
-  // who is to blame: health per minute gained by healing and lost to each base and to sepsis, now and over the whole game
+  // who is to blame: health per minute gained by healing and lost to each base and to sepsis, now, and for the harm not yet healed
   function blame(s, up, lost, load, dt) {
     const by = live(s).filter(b => b.harm > 0).map(b => ({ id: b.id, v: lost * b.harm / load * 60 })); if (s.sepHurt) by.push({ id: 'sepsis', v: s.sepHurt * 60 }); if (s.stray) by.push({ id: 'immune', v: s.stray * 60 });
-    by.sort((a, b) => b.v - a.v); s.why = { net: (up - lost - s.sepHurt - s.stray) * 60, heal: up * 60, by };
+    by.sort((a, b) => b.v - a.v); const net = (up - lost - s.sepHurt - s.stray) * 60; s.why = { net: s.health >= 100 && net > 0 ? 0 : net, heal: up * 60, by };
     s.cause = s.cause || {}; for (const x of by) s.cause[x.id] = (s.cause[x.id] || 0) + x.v / 60 * dt;
+    let sum = 0; for (const k in s.cause) sum += s.cause[k];
+    for (const k in s.cause) s.cause[k] *= (100 - s.health) / (sum || 1);   // healing pays back every cause in proportion
   }
+  // ---- sepsis: what the body does to itself when bacteria are in the blood ----
   function sepsis(s, dt, down) {
     const w = s.sw, D = s.doc, v = s.bases.valve, neg = org(s).gram === '-' ? 1.25 : 1;
     let g = !down && w.inV ? .028 * neg * (.4 + .6 * w.n / 45) : -.024;

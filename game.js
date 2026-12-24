@@ -198,7 +198,7 @@
     roles: { when: () => { const l = C.live(S); if (l.length < 2) return null; const b = l.find(b => b.n >= C.ROLE_N && !M.NICHE[b.id].surface) || l.find(b => b.n >= C.ROLE_N); return b && b.id; }, btn: 'Choose a role', act: () => openCard(tipAt.id),
       make(id) { const r = B.ROLES; return ['Base roles', `Give your ${nm(id)} base a job`, [...Object.keys(r).map(k => [r[k].name, `${r[k].gain}. Cost: ${r[k].cost.toLowerCase()}.`]), ['Mix them', `A base needs ${C.ROLE_N} cells and 8 seconds to change. ${coarse() ? 'Tap Role beside a base' : 'Press R beside a base'}, or pick one on the body map.`]], 'Bacteria in one infection really do divide the work. Some grow, some make toxin, and a few go dormant and outlast the treatment.']; } },
     ill: { when: () => S.health < 62 && S.why && S.why.net < -1 && S.why.by[0] && (OTHER[S.why.by[0].id] ? 'blood' : S.why.by[0].id), btn: 'Got it', act: () => { if (tipAt) openCard(tipAt.id); },
-      make() { const x = S.why.by[0]; return ['Keep this patient alive', `The patient is losing ${Math.max(1, Math.round(-S.why.net))}% a minute`, [['You need them ill, not dead', 'An ill patient spreads you faster. If they die you lose. Aim for 40 to 60%, the marked part of the bar.'], ['What is doing it now', `Mostly ${cname(x.id)}. The panel on the left lists every cause.`], ['How to ease off', relief(x)]], 'Bacteria do some of the damage with toxins. Much of the rest is the body’s own response, which is why a patient can keep getting worse after the bacteria stop growing.']; } },
+      make() { const x = S.why.by[0]; return ['Keep this patient alive', `The patient is losing ${Math.max(1, Math.round(-S.why.net))}% a minute`, [['You need them ill, not dead', 'An ill patient spreads you faster. If they die you lose. Aim for 40 to 60%, the marked part of the bar.'], ['What is doing it now', `Mostly ${cname(x.id)}. The goals panel keeps track of it.`], ['How to ease off', relief()]], 'Bacteria do some of the damage with toxins. Much of the rest is the body’s own response, which is why a patient can keep getting worse after the bacteria stop growing.']; } },
     comp: { when: () => S.sw.tag >= C.CALL && performance.now() - metAt > 6000 && 'swarm', btn: 'Got it',
       make() { const cap = C.has(S, 'capsule'); return ['Complement', 'Proteins in the blood are coating you', [['1. Tag', 'Gold beads of C3b stick to your cells. Immune cells grip whatever is tagged.'], ['2. Call', C.calls(S) ? 'Tagged cells give off C5a, the coral trail. Neutrophils follow it to you.' : 'C5a would call neutrophils here, but your gene stops it.'], ['3. Burst', C.bursts(S) ? 'At full coat, rings of C5b-9 punch pores in your outer membrane and cells burst. Rest beside a base before that.' : ORG.gram === '-' ? 'Your long O-antigen keeps the pores off your membrane, so you will not burst.' : 'Not you. The pore needs an outer membrane, and Gram-positives have none.']], 'Three pathways start it. The alternative pathway is always ticking over. The lectin pathway reads sugars on your surface' + (cap ? ', which your capsule hides' : '') + '. The classical pathway joins in once antibody arrives, and doubles the speed.']; } },
     drug: { when: () => S.doses.length && S.doses[0].t > .25 && S.doc.arm, btn: 'Got it',
@@ -413,8 +413,12 @@
     const y = S.why; if (!y || !y.by.length) return ''; const n = Math.round(y.net), top = y.by.filter(x => x.v >= .5);
     return `<div class="out why"><div><b>This patient</b><span class="${n < 0 ? 'dn' : 'up'}">${n < 0 ? `▼ ${-n}%/min` : n > 0 ? `▲ ${n}%/min` : 'steady'}</span></div>` + (n < 0 && top[0] ? `<p class="top">Mostly ${esc(culprit(top[0]))}</p>` : '') + top.slice(0, 3).map(x => `<div class="w"><span>${esc(culprit(x))}</span><span class="dn">−${Math.round(x.v)}</span></div>`).join('') + `<div class="w"><span>Healing${S.icu ? ' and intensive care' : ''}</span><span class="up">+${Math.round(y.heal)}</span></div></div>`;
   }
-  // how to stop the biggest harm
-  const relief = x => OTHER[x.id] ? OTHER[x.id][2] : S.bases[x.id].role === 'toxin' ? 'Pick it on the map and turn Toxin factory off, or make it a reservoir.' : 'Pick it on the map and make it a reservoir.';
+  // how to stop the biggest harm. Tapping a quiet base would wake it, so advise on the worst one still awake
+  function relief() {
+    const by = S.why.by, x = by[0]; if (OTHER[x.id]) return OTHER[x.id][2];
+    const y = by.find(q => !OTHER[q.id] && !S.bases[q.id].low); if (!y) return 'Your bases are all quiet already. Give the patient time to heal.';
+    return (y === x ? 'Pick it on the map and ' : `It is already quiet, so pick your ${nm(y.id)} base instead and `) + (S.bases[y.id].role === 'toxin' ? 'turn Toxin factory off, or make it a reservoir.' : 'make it a reservoir.');
+  }
   // what is getting out right now, from where, and how much illness helps
   function outNow(lb) {
     const l = lb.filter(b => b.rate > 0).sort((a, b) => b.rate - a.rate); if (!l.length) return lb.length ? '<div class="out"><b>Nothing is getting out.</b> Plant where you can reach the outside.</div>' : '';
@@ -432,7 +436,7 @@
     if (S.carrier) { const n = M.NICHE[S.carrier.id], c = S.carrier, lf = c.life - c.t, d = hyp(n.x - w.x, n.y - w.y);
       if (d < 250) return w.n > 10 ? `Stay in the green ring. Your cells are about to ${M.WAYS[c.way].get}.` : 'Your swarm is too thin to send anyone. Wait to refill.';
       if (!S.stat.rides || lf > 6) return `${wayNow(c)}. ` + (S.auto && lastDest === c.id ? 'On your way.' : `Go there and some of you will reach the next patient.${touch ? ' Tap the green alert.' : ' Press F.'}`); }
-    if (S.health < 40 && S.why && S.why.net < -1 && S.why.by[0]) return `The patient is ${S.health < 25 ? 'dying' : 'failing'}, mostly from ${cname(S.why.by[0].id)}. ${relief(S.why.by[0])}`;
+    if (S.health < 40 && S.why && S.why.net < -1 && S.why.by[0]) return `The patient is ${S.health < 25 ? 'dying' : 'failing'}, mostly from ${cname(S.why.by[0].id)}. ${relief()}`;
     if (w.tag > .8) return C.bursts(S) ? (w.pore >= 1 ? 'Pores are bursting your cells. Get beside a base now to shed complement.' : 'Complement will soon punch holes in you. Rest beside a base to shed it.') : C.calls(S) ? 'Complement has tagged you and is calling neutrophils. Rest beside a base to shed it.' : 'Complement has tagged you. Rest beside a base to shed it.';
     if (w.n < 16 && lb.length) return 'Your swarm is thin. Rest beside a base to refill it.';
     if (w.netted) return 'Caught in a web of neutrophil DNA. Push through it.';
@@ -525,7 +529,7 @@
   // the causes of death, from the whole game
   function killers() {
     const l = Object.entries(S.cause || {}).sort((a, b) => b[1] - a[1]), t = l.reduce((a, x) => a + x[1], 0) || 1; if (!l.length) return '';
-    return `The harm came from ${l.slice(0, 3).map(([k, v]) => `${cname(k)} (${Math.round(v / t * 100)}%)`).join(', ')}. ${OTHER[l[0][0]] ? OTHER[l[0][0]][3] : 'Next time make that base a reservoir when the patient drops below 40%.'}`;
+    return `${S.shock ? 'Septic shock killed them. ' : ''}The harm came from ${l.slice(0, 3).map(([k, v]) => `${cname(k)} (${Math.round(v / t * 100)}%)`).join(', ')}. ${S.shock ? OTHER.sepsis[3] : OTHER[l[0][0]] ? OTHER[l[0][0]][3] : 'Next time make that base a reservoir when the patient drops below 40%.'}`;
   }
   function showEnd() {
     shown = true; const win = S.over === 'spread', t = S.toll, top = Object.entries({ 'neutrophils': t.neut, 'macrophages': t.mac, 'complement': t.mac9, 'antibiotics': t.drug, 'nursing care': t.care, 'surgery': t.scan, [X.BOSSES[LV.boss].name.replace(/^The /, 'the ').replace(/^(?!the )./, m => m.toLowerCase()).replace(/^pET/, 'PET')]: t.boss || 0 }).sort((a, b) => b[1] - a[1])[0];
