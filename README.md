@@ -31,6 +31,14 @@ A level takes about 8 to 23 minutes, and the patient goes home after 30.
 - **Genes** change what you can do: a toxin blast, a quorum signal to every base, bases that wake again after being wiped out, a fibrin wall that stops the first neutrophils. Five **gene pairs** do something extra together, such as biofilm with persisters, and the card tells you when one would complete a pair.
 - **Levels** are the next patients. Each has a healthier host and a better hospital, and you carry one gene across.
 
+## The hospital side
+
+Win level 4, or open every level, and you can switch sides. You run the hospital: one patient, and decisions about when to operate, which drug to give and what to send to the lab. The game pauses for each one, says when teams usually choose it, and shows you twice how it went: first in the patient, then in the lab report.
+
+Case 1 is an infected surgical wound. You find the pus on an ultrasound, focus a microscope to read the Gram stain, and read which drugs work on a culture plate. **The strain can be the last *S. aureus* you evolved.** If you gave it mecA, cefazolin does nothing. If you gave it everything, no drug works, and the wound has to be cleaned out by hand.
+
+The patient and numbers are made up, and it is not medical advice. The choices follow [US guidance on skin and wound infections](https://academic.oup.com/cid/article/59/2/e10/2895845), a [study comparing drugs for ordinary staph](https://pmc.ncbi.nlm.nih.gov/articles/PMC3206863) and [CDC notes on MRSA testing](https://www.cdc.gov/mrsa/php/laboratories).
+
 ## The bosses
 
 Each hospital has one, about a third of the way through. The game pauses to say what it does and how to beat it. While it is there you spread at a third of the speed. Beat it for a gene and +8%, or hold out for 150 seconds and it leaves.
@@ -93,6 +101,8 @@ Plain HTML, CSS and JavaScript, with no libraries and no build step. Open `index
 | `engine.js` | The rules: a full simulation with no page attached |
 | `render.js` | WebGL 2: tissue in one fragment shader, everything that moves as lit sprites, then a glow pass. The heart beats, the vessels carry its pulse, and both race as the patient sickens. Sepsis leaks colour out of the vessels and mottles the tissue. Falls back to a flat 2D picture |
 | `game.js` | Controls, map, chart, genes, levels, sound |
+| `hospital.js` | The hospital side's rules, with no page attached. Which drugs work comes from `biology.js` |
+| `ward.js` | The hospital side on screen: ward, chart, decisions and the three hands-on tests |
 | `test/play.js` | Scripted players that run whole games in Node |
 
 ```bash

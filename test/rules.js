@@ -1,6 +1,6 @@
-// Checks the complement and dosing rules against worked examples.   node test/rules.js
-require('../engine.js');
-const assert = require('assert'), C = globalThis.RogueFlora, M = globalThis.RogueBody, B = globalThis.RogueBio;
+// Checks the rules of both sides against worked examples.   node test/rules.js
+require('../engine.js'); require('../hospital.js');
+const assert = require('assert'), C = globalThis.RogueFlora, M = globalThis.RogueBody, B = globalThis.RogueBio, H = globalThis.RogueHospital;
 const near = (a, b, tol, what) => assert(Math.abs(a - b) <= tol, `${what}: ${a.toFixed(2)}, expected about ${b}`);
 const DT = 1 / 20, still = { x: 0, y: 0 };
 // a quiet patient: no squads, no hospital, no bosses, so one rule can be watched at a time
@@ -11,6 +11,21 @@ function lab(org, level, traits) {
 const run = (s, sec, each) => { for (let t = 0; t < sec && !s.over; t += DT) { s.health = 100; s.draft = null; s.cells = []; each && each(s, t); C.tick(s, DT, still); s.ev.length = 0; } return s; };
 const inBlood = s => { const v = M.SEGS[Math.floor(M.SEGS.length / 2)]; s.sw.x = v.x1; s.sw.y = v.y1; s.sw.inV = true; s.sep = 0; };
 const base = (s, id, n) => (s.bases[id] = { id, n, home: false, sh: 0, shMax: 0, low: false, wall: 0, born: s.t, sleep: 0, ban: 0, hit: 0, tag: 0, emb: 1e9, said: 0 });
+// plays hospital case 1 to the end with one way of choosing
+function treat(genes, how) {
+  const s = H.newCase(genes), guess = genes.includes('pbp2a') || genes.includes('vanA') ? 'vanc' : 'cefazolin';
+  for (let n = 0; !s.over && n < 200;) {
+    if (s.view === 'run') { H.step(s, .1); continue; } n++;
+    if (s.view === 'scope') H.stain(s, 'clu'); else if (s.view === 'plate') s.view = 'verdict'; else if (s.view === 'drain') H.cut(s, .9);
+    else if (s.view === 'verdict') H.settle(s, how === 'stubborn' || how === 'patch' ? 'cefazolin' : H.verdict(s).opts.find(o => o.u[0] === 'use').id);
+    else {
+      const drug = s.drug ? [] : [['stubborn', 'nodrain', 'patch'].includes(how) ? 'cefazolin' : guess];
+      const want = { wait: ['wait'], late: s.t < 20 ? ['wait'] : ['fluid', 'drain', ...drug, 'clean'], nodrain: ['fluid', ...drug], stubborn: ['fluid', 'drain', ...drug], patch: ['fluid', 'drain', ...drug, 'clean'], usual: ['fluid', 'drain', ...(s.stage >= 2 ? drug : []), 'clean'] }[how].concat('keep');
+      const open = H.options(s).map(o => o.id); H.choose(s, want.find(id => open.includes(id)));
+    }
+  }
+  return s;
+}
 const tests = {
   'an unprotected swarm in the blood is fully tagged in about 12 s, or 6 s with full antibody'() {
     for (const [ab, want] of [[0, 11.8], [1, 5.6]]) { const s = lab('saureus'); let at = 0; run(s, 20, (s, t) => { inBlood(s); s.ab = ab; if (!at && s.sw.tag >= 1) at = t; }); near(at, want, .5, `antibody ${ab}`); }
@@ -83,6 +98,23 @@ const tests = {
     const s = lab('saureus'), a = base(s, 'thigh', 30), hold = (sec, f) => { for (let i = 0; i < sec / DT; i++) { a.n = 30; f && f(); s.cells = []; s.draft = null; C.tick(s, DT, still); s.ev.length = 0; } };
     hold(300); assert.strictEqual(s.health, 100); assert.strictEqual(s.why.net, 0); assert(!(s.cause.thigh > .1), `thigh ${s.cause.thigh}`);
     hold(30, () => { s.sep = 1; s.shock = true; }); assert(s.cause.sepsis > s.cause.thigh, JSON.stringify(s.cause)); near(Object.values(s.cause).reduce((x, y) => x + y, 0), 100 - s.health, .1, 'causes');
+  },
+  // the hospital side: a doctor who makes the usual choices, and four who do not
+  'the genes you evolved decide which drugs the hospital can use'() {
+    const w = t => H.working(H.newCase(t)).join(' ');
+    assert.strictEqual(w([]), 'cefazolin vanc linezolid cipro'); assert.strictEqual(w(['pbp2a']), 'vanc linezolid cipro'); assert.strictEqual(w(['pbp2a', 'vanA', 'cfr', 'gyrA', 'parC']), '');
+  },
+  'usual choices save the patient from every strain, within twelve days'() {
+    const T = ['pbp2a', 'vanA', 'cfr', 'gyrA', 'parC', 'toxin', 'capsule', 'biofilm'];
+    for (let m = 0; m < 256; m++) { const tr = T.filter((x, i) => m >> i & 1), s = treat(tr, 'usual'); assert(s.over === 'well' && s.t < 288, `${tr.join('+')}: ${s.over} after ${Math.round(s.t)} h`); }
+  },
+  'waiting, never draining, or keeping a drug that fails loses the patient'() {
+    for (const tr of [[], ['pbp2a']]) for (const how of ['wait', 'nodrain']) assert.strictEqual(treat(tr, how).over, 'dead', `${tr} ${how}`);
+    for (const tr of [['pbp2a'], ['pbp2a', 'vanA']]) assert.strictEqual(treat(tr, 'stubborn').over, 'dead', `${tr}`);
+    assert.strictEqual(treat([], 'late').over, 'well');   // one lost day can still be turned around
+  },
+  'the right drug beats the wrong drug plus repeat surgery'() {
+    const a = treat(['pbp2a'], 'usual'), b = treat(['pbp2a'], 'patch'); assert(a.over === 'well' && a.t < b.t - 12 && a.hp >= b.hp, `${a.t} ${b.t}`);
   },
   'from level 5 a single room ends the game on its day'() { const s = lab('saureus', 4); base(s, 'wound', 60); s.t = s.lv.room * C.DAY - 1; run(s, .5); assert(!s.over); run(s, 1); assert.strictEqual(s.over, 'isolated'); },
   'a base on the drip line is hit first, and slime protects it'() {

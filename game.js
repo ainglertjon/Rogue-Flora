@@ -122,8 +122,23 @@
   addEventListener('resize', size);
 
   // ---------------------------------------------------------------- levels
-  let selLv = 0;
+  let selLv = 0, side = 'bug';
+  // the hospital side: it opens once you have beaten level 4, and you treat the last S. aureus you evolved
+  const Ward = window.RogueWard, wardOpen = () => prog.open > 4;
+  function renderSides() {
+    const w = side === 'ward'; for (const b of $('sides').children) { b.setAttribute('aria-pressed', b.dataset.side === side); b.disabled = b.dataset.side === 'ward' && !wardOpen(); }
+    $('wlock').textContent = wardOpen() ? 'Find the cause, choose the treatment' : 'Opens when you win level 4';
+    $('ssub').textContent = w ? 'You are the hospital. Work out what is making the patient ill, and treat them before it wins.' : 'You are the infection. Plant bases, move on before the response arrives, and reach the next patient.';
+    for (const i of ['levels', 'pick', 'how', 'helps']) $(i).hidden = w; $('cases').hidden = !w;
+    if (w) $('cases').innerHTML = `<div class="case"><div class="k">Case 1${prog.treated ? ' · ✓ Treated' : ''}</div><h2>The wound that turned red</h2><p>Three days after an operation, an 81-year-old has a fever and a wound leaking pus. You choose when to operate, which drug to give and what to send to the lab.</p>
+      <div class="st1">${prog.strain ? '<button data-strain="mine"><b>Treat the strain you evolved</b><span>Your last S. aureus. You know which genes it picked up, but the ward doesn’t.</span></button>' : ''}<button data-strain="mssa"><b>Treat an ordinary strain</b><span>${prog.strain ? 'The kind most people carry.' : 'Finish a game as S. aureus and you can treat the strain you evolved instead.'}</span></button></div></div>`;
+  }
+  $('sides').addEventListener('click', e => { const b = e.target.closest('[data-side]'); if (b) { side = b.dataset.side; renderLevels(); } });
+  $('cases').addEventListener('click', e => { const b = e.target.closest('[data-strain]'); if (b) Ward.start(b.dataset.strain); });
+  $('swap').addEventListener('click', () => { side = 'ward'; openStart(); });
+  Ward.init({ strain: () => prog.strain, leave() { side = 'ward'; openStart(); }, well() { if (!prog.treated) { prog.treated = 1; saveProg(); } } });
   function renderLevels() {
+    renderSides();
     $('levels').innerHTML = M.LEVELS.map((l, i) => {
       const sc = M.SCENARIOS[l.scen], open = i < prog.open;
       const def = Math.round((l.imm - .3) / 2.05 * 100), hos = Math.round((1.75 - l.lab) / 1.35 * 100);
@@ -154,6 +169,7 @@
   // ---------------------------------------------------------------- input
   addEventListener('keydown', e => {
     if (e.target.closest && e.target.closest('input,textarea')) return;
+    if (Ward.on) return;
     const k = e.key.toLowerCase(); if (k === ' ' && S && !anyOpen()) e.preventDefault(); if (k.startsWith('arrow') && S && !anyOpen()) e.preventDefault();
     if (e.repeat) return; keys[k] = 1;
     if ($('help').classList.contains('on')) { if (k === 'escape' || k === 'h' || (k === 'enter' && document.activeElement === document.body)) { e.preventDefault(); closeHelp(); } return; }
@@ -179,7 +195,7 @@
     if (!x && !y && ptr) { const p = toScr(S.sw.x, S.sw.y), dx = ptr.x - p[0], dy = ptr.y - p[1], d = hyp(dx, dy); if (d > 16) { const f = Math.min(1, d / 90); x = dx / d * f; y = dy / d * f; } }
     return { x, y, plant: !!(keys[' '] || plantBtn) };
   }
-  const anyOpen = () => ['start', 'end', 'draft', 'lab', 'meet', 'wayc', 'help'].some(i => $(i).classList.contains('on'));
+  const anyOpen = () => ['start', 'end', 'draft', 'lab', 'meet', 'wayc', 'help', 'hosp'].some(i => $(i).classList.contains('on'));
   function togglePause() { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; }
   $('pause').addEventListener('click', togglePause);
   $('sound').addEventListener('click', () => { const on = Snd.toggle(); $('sound').setAttribute('aria-pressed', on); });
@@ -541,7 +557,8 @@
     const mins = Math.floor(S.t / 60) + ':' + String(Math.floor(S.t % 60)).padStart(2, '0');
     $('endstats').innerHTML = [[mins, 'played'], [S.stat.founded, 'bases planted'], [S.stat.lost, 'bases lost'], [S.stat.killed, 'immune cells killed'], [S.stat.burst, 'patches of tissue destroyed'], [S.stat.healed, 'patches repaired']].map(a => `<div><b>${a[0]}</b><span>${a[1]}</span></div>`).join('');
     const nx = S.level + 1 < M.LEVELS.length; $('next').hidden = !win; $('next').textContent = nx ? 'Next patient' : 'Finish'; $('again').className = win ? 'ghost' : 'prime';
-    $('keepw').innerHTML = '';
+    $('keepw').innerHTML = ''; $('swap').hidden = !(win && S.level === 3);
+    if (S.org === 'saureus') { prog.strain = S.traits.slice(); saveProg(); }
     if (win) {
       prog.won[S.level] = 1; prog.open = Math.max(prog.open, Math.min(M.LEVELS.length, S.level + 2)); saveProg();
       const g = S.traits.filter(id => !ORG.start.includes(id)); keepSel = null;
@@ -558,7 +575,7 @@
   let last = 0, acc = 0, failN = 0, hb = 0;
   function fail(m) { $('err').textContent = m; $('err').classList.add('on'); }
   function frame(now) {
-    requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (document.hidden) return; if (!S) { try { attract(Math.min(.05, Math.max(0, raw)), raw * 1000); } catch (e) { console.error(e); demo = 0; } return; }
+    requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (document.hidden || Ward.on) return; if (!S) { try { attract(Math.min(.05, Math.max(0, raw)), raw * 1000); } catch (e) { console.error(e); demo = 0; } return; }
     try { step(Math.min(.05, Math.max(0, raw)), raw * 1000); $('err').classList.contains('on') && failN === 0 && $('err').classList.remove('on'); }
     catch (e) { console.error(e); if (++failN > 3) fail('Something broke: ' + e.message + '. Press Levels to start again.'); }
   }
@@ -610,8 +627,8 @@
 
   // ---------------------------------------------------------------- start
   const hot = window.claude && window.claude.hot;
-  function boot(d) { if (d && d.s && d.s.v === 6) { try { S = C.load(d.s); adopt(); if (S.draft) renderDraft(); if (S.meet) showMeet(); if (S.over) showEnd(); } catch (e) { S = null; } } if (!S) { selLv = Math.min(M.LEVELS.length, prog.open) - 1; renderLevels(); size(); } last = performance.now(); requestAnimationFrame(frame); }
-  if (hot && hot.snapshot) hot.snapshot(() => ({ s: S ? C.save(S) : null }));
+  function boot(d) { if (d && d.s && d.s.v === 6) { try { S = C.load(d.s); adopt(); if (S.draft) renderDraft(); if (S.meet) showMeet(); if (S.over) showEnd(); } catch (e) { S = null; } } if (!S) { selLv = Math.min(M.LEVELS.length, prog.open) - 1; renderLevels(); size(); } last = performance.now(); requestAnimationFrame(frame); if (d) Ward.load(d.w); }
+  if (hot && hot.snapshot) hot.snapshot(() => ({ s: S ? C.save(S) : null, w: Ward.save() }));
   window.rogueFlora = { get s() { return S; }, C, M, V, begin, goTo, get q() { return q; }, get ms() { return msAvg; }, prog };
   if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
 })();
