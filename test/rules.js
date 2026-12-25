@@ -33,6 +33,19 @@ function tube(genes, o = {}) {
   }
   return s;
 }
+// plays case 4 to the end. o: line (hour the drip line comes out), look (hour the search starts), scan (what gets scanned first), early and final (drugs), fix
+const BG = ['pbp2a', 'vanA', 'cfr', 'gyrA', 'parC', 'toxin', 'capsule', 'adhesin', 'coag', 'biofilm'];
+function blood(genes, o = {}) {
+  const s = H.newCase('blood', genes, null, o.need || 'spine'); let looked = -99; s.low = 100;
+  for (let n = 0; !s.over && n < 30000; n++) {
+    s.low = Math.min(s.low, s.hp); if (s.view === 'run') { H.step(s, .1); continue; }
+    if (s.view === 'body') { const hot = s.t >= 20 && !s.fixed, k = hot && o.scan && !s.seen[o.scan] ? o.scan : s.need; if (hot) H.scan(s, k); else H.leave(s); }
+    else if (s.view === 'scan') H.spotIt(s, 0, 0, 1); else if (s.view === 'scope') H.stain(s, 'clu'); else if (s.view === 'plate') s.view = 'verdict';
+    else if (s.view === 'verdict') H.settle(s, o.final || H.verdict(s).opts.find(x => x.u[0] === 'use').id);
+    else { const open = H.options(s).map(x => x.id), t = s.t, w = [t >= (o.line || 0) && 'out', o.fix !== false && 'fix', 'phage', o.early !== false && s.stage < 5 && s.stage && 'vanc', 'fluid', 'draw', t >= (o.look || 0) && t - looked > 5 && 'search', 'keep'].find(x => x && open.includes(x)); if (w === 'search') looked = t; H.choose(s, w); }
+  }
+  return s;
+}
 // plays hospital case 1 to the end with one way of choosing
 function treat(genes, how) {
   const s = H.newCase('wound', genes), guess = genes.includes('pbp2a') || genes.includes('vanA') ? 'vanc' : 'cefazolin';
@@ -179,6 +192,21 @@ const tests = {
   'rescues stay on offer until they are used'() {
     const s = H.newCase('lung', ['pbp2a']); Object.assign(s, { full: true, bp: 90, hp: 20, t: 17, sent: 0 }); s.why = 'review'; assert(H.options(s).some(o => o.id === 'icu'));
     const q = H.newCase('lung', ['blac', 'pbp2a', 'erm', 'vanA', 'cfr']); Object.assign(q, { stage: 5, drug: 'vanc', t: 60, sent: 0 }); assert(H.options(q).some(o => o.id === 'hold')); H.choose(q, 'hold'); q.view = 'decide'; assert(!H.options(q).some(o => o.id === 'hold'));
+  },
+  'the usual choices save the blood infection patient from any strain, wherever it hides'() {
+    for (let m = 0; m < 1024; m += 5) for (const need of ['heart', 'spine', 'knee']) { const s = blood(BG.filter((g, i) => m >> i & 1), { need }); assert(s.over === 'well' && s.blood === false, `${need} ${s.traits.join('+')}: ${s.over}`); }
+  },
+  'the right drug alone loses while the line stays in or the hiding place is left'() {
+    for (const g of [[], ['pbp2a']]) for (const o of [{ line: 1e9 }, { look: 1e9 }, { fix: false }]) assert.strictEqual(blood(g, o).over, 'dead', `${g} ${Object.keys(o)}`);
+    assert.strictEqual(blood(['pbp2a'], { early: false, final: 'cefazolin' }).over, 'dead');
+  },
+  'one wrong scan, a late search or no early drug change can still be turned around'() {
+    for (const g of [['pbp2a'], ['pbp2a', 'vanA', 'toxin', 'adhesin']]) assert.strictEqual(blood(g, { need: 'heart', scan: 'spine' }).over, 'well', String(g));
+    const soon = blood(['pbp2a']); for (const o of [{ look: 60 }, { early: false }]) { const s = blood(['pbp2a'], o); assert(s.over === 'well' && s.low < soon.low - 5, `${Object.keys(o)} ${s.over} ${s.low} ${soon.low}`); }
+  },
+  'a new finding only shows at the hiding place, and a scan finds nothing anywhere else'() {
+    for (const need of ['heart', 'spine', 'knee']) for (const k of ['heart', 'spine', 'knee']) { const s = H.newCase('blood', [], null, need), n = H.SITE[k].feel; s.t = 30; assert.strictEqual(H.feel(s, k) === n[0], k === need); s.view = 'scan'; s.scan = k; H.spotIt(s, ...H.SITE[k].target); assert.strictEqual(s.found, k === need); }
+    const s = H.newCase('blood', [], null, 'spine'); s.view = 'scan'; s.scan = 'spine'; H.spotIt(s, 60, 60); assert(!s.found && s.wrong === 'miss');
   },
   'urine from the bag is rejected and costs a day'() {
     const a = tube([]), b = tube([], { spot: 'bag', plan: ['out', 'ceftriaxone', 'sample'] }); assert(b.log.some(l => /rejected/.test(l[1])) && b.over === 'well' && b.t > a.t + 20, `${a.t} ${b.t}`);

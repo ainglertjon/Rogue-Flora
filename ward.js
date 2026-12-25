@@ -20,7 +20,7 @@
     return `${said()}<p class="kk">Time is running</p><h2>${S.beat ? 'Recovering' : S.drug ? `${H.nm(S.drug)} ${H.isAre(S.drug)} going in` : V().idle(S)}</h2><p class="lead">${w}</p>${S.beat ? '' : '<div class="acts"><button class="gob" id="w-now">Do something now</button></div><p class="note">The game stops by itself when there’s a result or the patient changes.</p>'}`;
   }
   const PX = 258, PY = 150;   // the middle of the pus on the ultrasound
-  const drain = () => V().drain(S, aim), urine = () => V().urine(S, spot), xray = () => V().xray(S, aim);
+  const drain = () => V().drain(S, aim), urine = () => V().urine(S, spot), xray = () => V().xray(S, aim), body = () => V().exam(S, spot), scan = () => V().scan(S, aim);
   function scopeV() {
     return `<p class="kk">Your turn: Gram stain</p><h2>What do you see?</h2><p class="lead">Turn the focus until it’s sharp. Drag to look around.</p><canvas class="round" id="w-sc" width="560" height="560" role="img" aria-label="${V().scope.alt}"></canvas><label for="w-foc">Focus</label><input type="range" id="w-foc" min="0" max="24" step=".5" value="${S.focus}">
   ${S.wrong ? `<div class="said mid" style="margin:8px 0 0"><b>Look again</b>${V().scope.wrong[S.wrong]}</div>` : ''}<div class="pics ${V().scope.pics ? 'two' : ''}">${(V().scope.pics || ['clu', 'cha', 'rod']).map(k => `<button id="w-p-${k}" data-p="${k}" class="${S.wrong === k ? 'no' : ''}"><svg viewBox="0 0 80 48" aria-hidden="true">${PIC[k][1]}</svg>${PIC[k][0]}</button>`).join('')}</div>`;
@@ -57,7 +57,7 @@
 
   // ---------------------------------------------------------------- drawing
   function draw() {
-    $('act').innerHTML = { decide, run, drain, urine, xray, scope: scopeV, plate, verdict, end }[S.view](); shown = S.say; if (S.view === 'scope') scope(); side();
+    $('act').innerHTML = { decide, run, drain, urine, xray, body, scan, scope: scopeV, plate, verdict, end }[S.view](); shown = S.say; if (S.view === 'scope') scope(); side();
     if (S.over === 'well') hooks.well(S.c);
   }
   function side() {
@@ -95,17 +95,18 @@
   // ---------------------------------------------------------------- input
   function acted() { draw(); const a = $('act'); if (!a.contains(document.activeElement)) a.focus({ preventScroll: true }); if (a.getBoundingClientRect().top < 0) a.scrollIntoView({ block: 'start' }); }
   $('act').addEventListener('click', e => {
-    const us = e.target.closest('#w-us'), b = e.target.closest('button,[data-d],[data-s]');
+    const us = e.target.closest('#w-us'), b = e.target.closest('button,[data-d],[data-s],[data-b]');
     if (us) { const q = us.getBoundingClientRect(); aim = [(e.clientX - q.left) / q.width * 420, (e.clientY - q.top) / q.height * 260]; return draw(); }
     if (!b || b.disabled) return; const d = b.dataset;
     if (d.o) H.choose(S, d.o); else if (d.f) H.settle(S, d.f); else if (d.p) H.stain(S, d.p); else if (d.k) return start(S.c, d.k); else if (d.c) return start(d.c, hooks.strain(d.c) ? 'mine' : Object.keys(X[d.c].kinds)[0]);
     else if (d.s) { spot = d.s; draw(); if (!e.detail) $('s-' + d.s).focus({ preventScroll: true }); return; }
+    else if (d.b) { spot = d.b; H.feel(S, spot); draw(); if (!e.detail) $('b-' + spot).focus({ preventScroll: true }); return; }
     else if (d.d !== undefined) { S.read[d.d] = 1; S.lastD = +d.d; draw(); if (!e.detail) $('d-' + d.d).focus({ preventScroll: true }); return; }
     else if (b.id === 'w-now') { S.say = null; S.why = 'now'; S.hint = false; S.view = 'decide'; }
-    else if (b.id === 'w-cut') H.cut(S, cl(1.12 - Math.hypot((aim[0] - PX) / 88, (aim[1] - PY) / 50) * .75, .05, 1)); else if (b.id === 'w-surg') H.cut(S, .8, 'The surgeon'); else if (b.id === 'w-take') H.urine(S, spot); else if (b.id === 'w-hint') { S.hint = true; draw(); return $('act').focus({ preventScroll: true }); } else if (b.id === 'w-mark') H.xray(S, aim[0], aim[1]); else if (b.id === 'w-rad') H.xray(S, 0, 0, 1); else if (b.id === 'w-dry') H.dry(S); else if (b.id === 'w-nurse') H.urine(S, H.cleanest(S), 1); else if (b.id === 'w-useit') { S.hint = false; S.view = 'verdict'; }
+    else if (b.id === 'w-cut') H.cut(S, cl(1.12 - Math.hypot((aim[0] - PX) / 88, (aim[1] - PY) / 50) * .75, .05, 1)); else if (b.id === 'w-surg') H.cut(S, .8, 'The surgeon'); else if (b.id === 'w-take') H.urine(S, spot); else if (b.id === 'w-hint') { S.hint = true; draw(); return $('act').focus({ preventScroll: true }); } else if (b.id === 'w-mark') H.xray(S, aim[0], aim[1]); else if (b.id === 'w-rad') H.xray(S, 0, 0, 1); else if (b.id === 'w-dry') H.dry(S); else if (b.id === 'w-scan') H.scan(S, spot); else if (b.id === 'w-stop') H.leave(S); else if (b.id === 'w-spot') H.spotIt(S, aim[0], aim[1]); else if (b.id === 'w-spec') H.spotIt(S, 0, 0, 1); else if (b.id === 'w-clear') H.clear(S); else if (b.id === 'w-nurse') H.urine(S, H.cleanest(S), 1); else if (b.id === 'w-useit') { S.hint = false; S.view = 'verdict'; }
     aim = spot = null; acted();
   });
-  $('act').addEventListener('keydown', e => { const d = e.target.closest('[data-d],[data-s]'); if (d && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); d.dispatchEvent(new MouseEvent('click', { bubbles: true })); } });
+  $('act').addEventListener('keydown', e => { const d = e.target.closest('[data-d],[data-s],[data-b]'); if (d && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); d.dispatchEvent(new MouseEvent('click', { bubbles: true })); } });
   $('act').addEventListener('input', e => { if (e.target.id === 'w-foc') { S.focus = +e.target.value; scope(); } });
   $('act').addEventListener('pointerdown', e => { if (e.target.id === 'w-sc') { drag = [e.clientX - off[0], e.clientY - off[1]]; try { e.target.setPointerCapture(e.pointerId); } catch (x) { /* synthetic pointer */ } } });
   $('act').addEventListener('pointermove', e => { if (drag) { off = [cl(e.clientX - drag[0], -150, 150), cl(e.clientY - drag[1], -150, 150)]; scope(); } });
@@ -123,6 +124,6 @@
   function show() { behind(true); root.classList.add('on'); api.on = true; aim = spot = null; root.querySelector('h1').textContent = V().title; $('who').textContent = V().who(S); $('src').innerHTML = V().foot; off = [0, 0]; draw(); root.scrollTop = 0; last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); }
   function hide() { behind(false); root.classList.remove('on'); api.on = false; cancelAnimationFrame(raf); }
   // your own strain meets either kind of patient; playing the same case again keeps the one you had
-  function start(c, k) { const P = k === 'mine' ? hooks.strain(c) : { org: X[c].kinds[k][1], traits: X[c].kinds[k][2], need: X[c].kinds[k][3] }, need = k !== 'mine' ? P.need : S && S.c === c && kind === k ? S.need : c !== 'wound' && Math.random() < .5; kind = k; S = H.newCase(c, P.traits, P.org, need); show(); $('act').focus({ preventScroll: true }); }
+  function start(c, k) { const P = k === 'mine' ? hooks.strain(c) : { org: X[c].kinds[k][1], traits: X[c].kinds[k][2], need: X[c].kinds[k][3] }, at = H.CASES[c].sites, need = S && S.c === c && kind === k ? S.need : at ? at[Math.floor(Math.random() * at.length)] : k !== 'mine' ? P.need : c !== 'wound' && Math.random() < .5; kind = k; S = H.newCase(c, P.traits, P.org, need); show(); $('act').focus({ preventScroll: true }); }
   const api = window.RogueWard = { on: false, start, init(h) { hooks = h; }, get s() { return S; }, save: () => api.on ? { s: S, kind } : null, load(o) { if (o && o.s && o.s.v === 2) { S = o.s; kind = o.kind; show(); } } };
 })();
