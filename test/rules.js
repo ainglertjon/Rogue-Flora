@@ -36,13 +36,13 @@ function tube(genes, o = {}) {
 // plays case 4 to the end. o: line (hour the drip line comes out), look (hour the search starts), scan (what gets scanned first), early and final (drugs), fix
 const BG = ['pbp2a', 'vanA', 'cfr', 'gyrA', 'parC', 'toxin', 'capsule', 'adhesin', 'coag', 'biofilm'];
 function blood(genes, o = {}) {
-  const s = H.newCase('blood', genes, null, o.need || 'spine'); let looked = -99; s.low = 100;
+  const s = H.newCase('blood', genes, null, o.need || 'spine'); let looked = -99, wrong = o.scan; s.low = 100;
   for (let n = 0; !s.over && n < 30000; n++) {
     s.low = Math.min(s.low, s.hp); if (s.view === 'run') { H.step(s, .1); continue; }
-    if (s.view === 'body') { const hot = s.t >= 20 && !s.fixed, k = hot && o.scan && !s.seen[o.scan] ? o.scan : s.need; if (hot) H.scan(s, k); else H.leave(s); }
+    if (s.view === 'body') { const hot = s.t >= 20 && !s.fixed, k = wrong || s.need; if (hot) { wrong = null; H.scan(s, k); } else { H.feel(s, 'heart'); H.leave(s); } }
     else if (s.view === 'scan') H.spotIt(s, 0, 0, 1); else if (s.view === 'scope') H.stain(s, 'clu'); else if (s.view === 'plate') s.view = 'verdict';
-    else if (s.view === 'verdict') H.settle(s, o.final || H.verdict(s).opts.find(x => x.u[0] === 'use').id);
-    else { const open = H.options(s).map(x => x.id), t = s.t, w = [t >= (o.line || 0) && 'out', o.fix !== false && 'fix', 'phage', o.early !== false && s.stage < 5 && s.stage && 'vanc', 'fluid', 'draw', t >= (o.look || 0) && t - looked > 5 && 'search', 'keep'].find(x => x && open.includes(x)); if (w === 'search') looked = t; H.choose(s, w); }
+    else if (s.view === 'verdict') H.settle(s, o.final || (o.refuse && 'cefazolin') || H.verdict(s).opts.find(x => x.u[0] === 'use').id);
+    else { const open = H.options(s).map(x => x.id), t = s.t, w = [t >= (o.line || 0) && 'out', o.fix !== false && 'fix', o.phage !== false && 'phage', o.early !== false && s.stage < 5 && s.stage && 'vanc', 'fluid', 'draw', t >= (o.look || 0) && t - looked > 5 && 'search', 'keep'].find(x => x && open.includes(x)); if (w === 'search') looked = t; H.choose(s, w); }
   }
   return s;
 }
@@ -194,7 +194,7 @@ const tests = {
     const q = H.newCase('lung', ['blac', 'pbp2a', 'erm', 'vanA', 'cfr']); Object.assign(q, { stage: 5, drug: 'vanc', t: 60, sent: 0 }); assert(H.options(q).some(o => o.id === 'hold')); H.choose(q, 'hold'); q.view = 'decide'; assert(!H.options(q).some(o => o.id === 'hold'));
   },
   'the usual choices save the blood infection patient from any strain, wherever it hides'() {
-    for (let m = 0; m < 1024; m += 5) for (const need of ['heart', 'spine', 'knee']) { const s = blood(BG.filter((g, i) => m >> i & 1), { need }); assert(s.over === 'well' && s.blood === false, `${need} ${s.traits.join('+')}: ${s.over}`); }
+    for (let m = 0; m < 1024; m += 5) for (const need of ['heart', 'spine', 'knee']) { const s = blood(BG.filter((g, i) => m >> i & 1), { need }); assert(s.over === 'well' && s.fixed, `${need} ${s.traits.join('+')}: ${s.over}`); }
   },
   'the right drug alone loses while the line stays in or the hiding place is left'() {
     for (const g of [[], ['pbp2a']]) for (const o of [{ line: 1e9 }, { look: 1e9 }, { fix: false }]) assert.strictEqual(blood(g, o).over, 'dead', `${g} ${Object.keys(o)}`);
@@ -202,10 +202,22 @@ const tests = {
   },
   'one wrong scan, a late search or no early drug change can still be turned around'() {
     for (const g of [['pbp2a'], ['pbp2a', 'vanA', 'toxin', 'adhesin']]) assert.strictEqual(blood(g, { need: 'heart', scan: 'spine' }).over, 'well', String(g));
-    const soon = blood(['pbp2a']); for (const o of [{ look: 60 }, { early: false }]) { const s = blood(['pbp2a'], o); assert(s.over === 'well' && s.low < soon.low - 5, `${Object.keys(o)} ${s.over} ${s.low} ${soon.low}`); }
+    const soon = blood(['pbp2a']); for (const o of [{ look: 60 }, { early: false }]) { const s = blood(['pbp2a'], o); assert(s.over === 'well' && s.t > soon.t + 12, `${Object.keys(o)} ${s.over} ${s.t} ${soon.t}`); }
+  },
+  'phages stay on offer when no drug works, and turning them down at first is not fatal'() {
+    for (const need of ['heart', 'spine', 'knee']) { const s = blood(BG.slice(0, 5), { need, refuse: true }); assert(s.phage && s.over === 'well', `${need} ${s.over}`); }
+    assert.strictEqual(blood(BG.slice(0, 5), { phage: false, final: 'cefazolin' }).over, 'dead');
+  },
+  'a scan still comes up if something else interrupts it'() {
+    const s = H.newCase('blood', ['pbp2a'], null, 'heart'); H.choose(s, 'out'); while (s.view === 'run') H.step(s, .1); H.stain(s, 'clu'); H.choose(s, 'search'); H.scan(s, 'heart'); const seen = [];
+    for (let n = 0; s.view !== 'scan' && n < 400; n++) { if (s.view === 'run') H.step(s, .1); else { seen.push(s.view); assert(!H.options(s).some(o => o.id === 'search')); H.choose(s, 'keep'); } } assert(s.view === 'scan' && seen.length, `${s.view} ${seen}`);
+  },
+  'leaving an examination says what was really checked'() {
+    const go = (t, l) => { const s = H.newCase('blood', [], null, 'spine'); s.t = t; s.stage = 5; H.choose(s, 'search'); for (const k of l) H.feel(s, k); H.leave(s); return s; }, all = ['line', 'heart', 'belly', 'spine', 'knee'];
+    const none = go(25, []); assert(none.view === 'decide' && !none.log.some(l => /Examined/.test(l[1])) && none.t === 25); assert(/something new/.test(go(20.2, all).say[1])); assert(/Nothing new yet/.test(go(5, all).say[1])); assert(/2 places/.test(go(25, ['heart', 'knee']).say[1]));
   },
   'a new finding only shows at the hiding place, and a scan finds nothing anywhere else'() {
-    for (const need of ['heart', 'spine', 'knee']) for (const k of ['heart', 'spine', 'knee']) { const s = H.newCase('blood', [], null, need), n = H.SITE[k].feel; s.t = 30; assert.strictEqual(H.feel(s, k) === n[0], k === need); s.view = 'scan'; s.scan = k; H.spotIt(s, ...H.SITE[k].target); assert.strictEqual(s.found, k === need); }
+    for (const need of ['heart', 'spine', 'knee']) for (const k of ['heart', 'spine', 'knee']) { const s = H.newCase('blood', [], null, need), n = H.SITE[k].feel; s.t = 30; assert.strictEqual(H.feel(s, k) === n[0], k === need); s.view = 'scan'; s.scan = k; H.spotIt(s, ...H.SITE[k].spots[0]); assert.strictEqual(s.found, k === need); }
     const s = H.newCase('blood', [], null, 'spine'); s.view = 'scan'; s.scan = 'spine'; H.spotIt(s, 60, 60); assert(!s.found && s.wrong === 'miss');
   },
   'urine from the bag is rejected and costs a day'() {
