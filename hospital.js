@@ -21,14 +21,14 @@
   }
   const best = s => working(s)[0] || null;
   const nm = d => d === 'pair' ? PAIR.name : B.DRUGS[d].name, low = d => nm(d).toLowerCase();
-  const strain = s => K(s).strain(s), clue = s => K(s).clue(s), helpers = s => Object.keys(K(s).genes).filter(g => has(s, g) && (!K(s).genes[g].drug || s.drug)).map(g => K(s).genes[g].say);
+  const strain = s => K(s).strain(s), clue = s => K(s).clue(s), helpers = s => Object.keys(K(s).genes).filter(g => has(s, g) && (!K(s).genes[g].drug || s.drug) && (!K(s).genes[g].when || K(s).genes[g].when(s))).map(g => K(s).genes[g].say);
 
   // c is the case, traits the strain's genes. The tube case also takes the species and whether the patient still needs the tube
   function newCase(c, traits, org, need) {
     org = org || CASES[c].org; const start = B.ORGS[org].start;
     const s = { v: 2, c, org, traits: start.concat((traits || []).filter(id => !start.includes(id))), t: 0, b: .55, temp: 38.6, hr: 112, bp: 126, red: 6, hp: 78,
       drained: false, cleaned: -99, tube: null, slime: 0, need: !!need, moved: 0, full: false, spoilt: false, next: null,
-      drug: null, first: null, sent: null, delay: 0, stage: 0, sup: 0, sep: false, beat: false, pts: [[0, 38.6]], marks: [], log: [], did: [],
+      drug: null, first: null, helped: null, helpedFor: 0, sent: null, delay: 0, stage: 0, sup: 0, sep: false, beat: false, pts: [[0, 38.6]], marks: [], log: [], did: [],
       view: 'decide', why: 'start', say: null, check: null, wrong: 0, focus: 12, read: {}, lastD: null, over: null };
     CASES[c].begin(s); return s;
   }
@@ -41,7 +41,7 @@
 
   // ---- the patient: one infection, a frail immune system, a drug that may or may not work
   function step(s, h) {
-    s.t += h; const r = K(s).rates(s, h);
+    s.t += h; const r = K(s).rates(s, h); if (works(s, s.drug) > 0) { if (s.helped !== s.drug) s.helpedFor = 0; s.helped = s.drug; s.helpedFor += h; }
     s.b = Math.max(.02, s.b + (s.b * (s.beat ? -.03 : .045 * (1 - s.b / 2) - r.imm * mod(s, 'imm') - r.kill * works(s, s.drug) * mod(s, 'drug')) + (s.beat ? 0 : r.seed || 0)) * h);
     const f = Math.pow(s.b, .8), to = (k, v, lag) => { s[k] += (v - s[k]) * Math.min(1, h / lag); };
     to('temp', 36.8 + 2.9 * f, 6); to('hr', 76 + 58 * f, 6); to('bp', 128 - Math.max(0, s.b - .5) * 78, 5); to('red', s.b * 10.9, 14);
@@ -63,7 +63,7 @@
     }
     if (s.check && s.t >= s.check.at) return look(s);
     if (!s.beat && s.b < .07 && s.temp < 37.4 && s.stage >= (s.sent === null ? 0 : 5)) {   // the body finishes the last few by itself
-      s.beat = true; s.check = null; log(s, 'Infection gone.'); s.say = ['good', 'The infection is beaten', 'They are too weak to go home yet. Getting over it takes time.'];
+      s.beat = true; s.check = null; log(s, 'Infection gone.'); s.say = ['good', 'The infection is beaten', `They are too weak to go home yet. ${K(s).rest}`];
     }
     if (s.beat && s.hp >= 80) end(s, 'well');
   }
@@ -75,7 +75,7 @@
     const w = c.k === 'sup' ? 'Fluids hold the blood pressure up. They don’t touch the bacteria.' : K(s).explain(s, c.k, dn, up);
     s.say = [dn ? 'good' : up ? 'bad' : 'mid', dn ? 'Better' : up ? 'Worse' : 'No real change', `Temperature ${c.temp.toFixed(1)} → ${s.temp.toFixed(1)} °C. ${K(s).gauge(c, s)} ${w}`];
     log(s, `Reviewed: ${dn ? 'better' : up ? 'worse' : 'no change'}. Temp ${s.temp.toFixed(1)}, pulse ${Math.round(s.hr)}.`, up ? 'bad' : '');
-    if (!K(s).source(s) || !s.drug || c.k === 'keep' || c.k === 'clean' || s.stage >= 5) { ask(s, 'review'); if (options(s).length === 1) later(s, 'keep', 13); }   // nothing to decide yet: look again soon
+    if (!K(s).source(s) || !s.drug || s.sent === null || c.k === 'keep' || c.k === 'clean' || s.stage >= 5) { ask(s, 'review'); if (options(s).length === 1) later(s, 'keep', 13); }   // nothing to decide yet: look again soon
   }
 
   // ---- decisions every case shares. Each has: title, what it does, when teams usually pick it, and its effect
@@ -126,7 +126,7 @@
     if (s.view !== 'verdict') return; s.stage = 5; s.say = null;
     if (!K(s).power[d]) return K(s).noDrug(s);
     const e = left(s, d), top = best(s), same = s.drug === d;
-    did(s, `${same ? 'Stayed on' : 'Chose'} ${low(d)} after the lab report`, top ? `${nm(top)} is the best choice for this strain` : 'No drug here works on this strain', d === top ? 'y' : e ? 'm' : 'n', d === top ? (d === K(s).last ? 'It was all that was left.' : working(s).length === 1 && e < 1 ? 'The only drug on the report that still did anything.' : 'The narrowest drug that does the job.') : e === 1 ? 'It works, though another drug fits better.' : e ? 'It only partly works.' : 'The report showed it couldn’t work.');
+    did(s, `${same ? 'Stayed on' : 'Chose'} ${low(d)} after the lab report`, top ? `${nm(top)} is the best choice for this strain` : 'No drug here works on this strain', d === top ? 'y' : e ? 'm' : 'n', d === top ? (d === K(s).last ? 'The last resort, and the best that was left.' : e < 1 ? 'Nothing on the report works fully, and this does the most.' : 'The narrowest drug that does the job.') : e === 1 ? 'It works, though another drug fits better.' : e ? 'It only partly works.' : 'The report showed it couldn’t work.');
     if (!same) swap(s, d, ' on the lab report.'); else log(s, `Staying on ${low(d)}.`, 'med');
     later(s, 'drug', K(s).source(s) ? 20 : 12);
   }
@@ -158,7 +158,7 @@
     mark(s, out ? 'Tube out' : 'New tube', MARK.do); log(s, out ? 'Urinary tube taken out.' : first ? 'Old urinary tube taken out, new one put in.' : 'New urinary tube put in.');
     const good = out !== s.need;
     did(s, out ? 'Took the tube out' : again ? 'Put in a new tube' : 'Swapped the tube', s.need ? 'A new tube is usual when the patient still needs one' : 'Taking it out is usual once nobody needs it', good ? 'y' : 'm', again ? 'The bladder could empty again.' : out ? (s.need ? 'It cleared the slime, but this patient can’t empty their bladder without one.' : 'It took the slime with it, and nothing can grow on a tube that isn’t there.') : s.need ? 'It got rid of the slime and the bladder could still empty.' : 'It got rid of the slime, but they no longer needed a tube at all.');
-    later(s, 'tube', 7);
+    later(s, again ? 'back' : 'tube', 7);
   }
   const drug = (d, u, when, v, top, alt) => ({ d, u, when, v: v || d, top, alt });
   const rod = s => s.org === 'paer' ? 'Pseudomonas' : 'E. coli', cre = s => has(s, 'kpc') || has(s, 'ndm');
@@ -202,7 +202,7 @@
         if (k === 'keep' && s.drained) return dn ? 'It’s heading the right way.' : up ? (s.drug ? 'Something isn’t working. The drug may be wrong for these bacteria, or some pus is left.' : 'There is still infected tissue in the wound, and no drug is running.') : 'It has stalled. Bacteria are still in there.';
         return !s.drained ? 'The drug is running, but pus has no blood supply, so little of it gets in.' : dn ? (s.stage >= 5 ? (works(s, s.drug) ? 'The drug and the open wound are winning.' : 'Opening the wound is doing this, not the drug.') : 'Draining explains some of this, so it’s too early to credit the drug.') : s.stage < 5 ? 'Either it needs more time, or this drug doesn’t work on these bacteria.' : works(s, s.drug) ? 'The drug works on this strain, but slowly.' : 'The plate said this drug wouldn’t work, and it isn’t.';
       },
-      waitU: 'Risky with pus and a fever', waitD: 'Most teams would open a wound with pus',
+      rest: 'Getting over surgery and sepsis takes time.', waitU: 'Risky with pus and a fever', waitD: 'Most teams would open a wound with pus',
       acts: s => !s.drained ? ['drain'] : s.b > .07 && s.t - s.cleaned >= 24 && s.why !== 'gram' ? ['clean'] : [],
       actions: {
         drain: { t: 'Open and drain it', d: s => s.sent === null ? 'Send the pus to the lab at the same time.' : 'Go back in for the pus that was missed.', u: () => ['use', 'Usual first step when there is pus'], go(s) { s.say = null; s.view = 'drain'; } },
@@ -231,7 +231,7 @@
         capsule: { imm: .95, say: 'Its capsule made it harder for white cells to swallow.' },
         oag: { imm: .95, say: 'Its long O-antigen kept complement from bursting it.' },
         biofilm: { seed: 1.25, say: 'Its biofilm made thicker slime on the tube.' },
-        adhesin: { say: 'Its pili gripped the bladder wall, so changing the tube cleared fewer of them.' }
+        adhesin: { when: s => s.tube !== 'old', say: 'Its pili gripped the bladder wall, so changing the tube cleared fewer of them.' }
       },
       resist: {
         esbl: 'It makes an ESBL, an enzyme that destroys ceftriaxone.',
@@ -252,7 +252,7 @@
       rates(s, h) {
         // slime on a new tube starts thin and grows back unless a drug that works keeps it down
         if (s.tube === 'new') s.slime = clamp(s.slime + s.slime * (.03 * (1 - s.slime) - (s.beat ? .06 : .05 * works(s, s.drug))) * h, .01, 1);
-        return { imm: blocked(s) ? .006 : s.tube === 'old' ? .02 : .03, kill: .045 * (blocked(s) ? .5 : 1), seed: .014 * s.slime * mod(s, 'seed'), harm: 1.5, tox: s.drug === 'colistin' ? .12 : s.drug === 'gent' ? .06 : 0 };
+        return { imm: blocked(s) ? .006 : s.tube === 'old' ? .02 : .03, kill: .045 * (blocked(s) ? .5 : 1), seed: .014 * s.slime * mod(s, 'seed'), harm: 1.5, tox: s.drug === 'colistin' ? .05 : s.drug === 'gent' ? .03 : 0 };
       },
       event(s) {
         if (blocked(s) && !s.full) { s.full = true; s.say = null; s.check = null; log(s, 'Bladder full and can’t empty. In pain.', 'bad'); ask(s, 'blocked'); return true; }
@@ -266,14 +266,15 @@
       explain(s, k, dn, up) {
         const ok = works(s, s.drug) > 0;
         if (blocked(s)) return 'Urine is trapped in the bladder, and bacteria grow in it.';
+        if (k === 'back') return 'The bladder can empty again, so the trapped urine and its bacteria are draining out.';
         if (k === 'tube') return 'The slime on the old tube was feeding the infection, and it’s gone.' + (s.drug ? '' : ' Bacteria are still in the bladder and kidneys.');
         if (s.tube === 'old') return !s.drug ? 'Bacteria in the slime on the tube keep spilling into the urine.' : s.stage >= 5 && !ok ? 'The report said this drug wouldn’t work, and the old tube is still in.' : dn ? 'The drug kills bacteria floating in the urine, but it can’t get into the slime on the old tube.' : 'Whatever the drug kills, the slime on the old tube replaces.';
         if (!s.drug) return 'Bacteria are still in the bladder and kidneys, and no drug is running.';
         if (dn) return s.stage < 5 ? 'Changing the tube explains some of this, so it’s too early to credit the drug.' : ok ? 'The drug is winning now that no old tube is feeding the infection.' : 'The body is doing this, not the drug.';
         return s.stage < 5 ? 'Either it needs more time, or this drug doesn’t work on these bacteria.' : ok ? 'The drug works on this strain, but slowly.' : 'The report said this drug wouldn’t work, and it isn’t.';
       },
-      waitU: 'Risky with a fever and confusion', waitD: 'Most teams would deal with the tube and start a drug',
-      acts: s => (s.tube === 'old' ? ['out', 'swap'] : s.tube === 'new' ? (s.need ? [] : ['out']) : blocked(s) ? ['swap'] : []).concat(s.sent === null && s.why !== 'start' ? ['sample'] : []),
+      rest: 'Getting over an infection takes time at 74.', waitU: 'Risky with a fever and confusion', waitD: 'Most teams would deal with the tube and start a drug',
+      acts: s => (s.tube === 'old' ? ['out', 'swap'] : s.tube === 'new' ? (s.need ? [] : ['out']) : blocked(s) ? ['swap'] : []).concat(s.sent === null && s.why !== 'start' && !(s.need && s.tube === 'out') ? ['sample'] : []),
       actions: {
         out: { t: 'Take the tube out', d: s => s.sent === null ? 'Send urine to the lab at the same time.' : s.tube === 'new' ? 'Nothing is left for slime to grow on.' : 'The slime on it goes too.', u: () => ['use', 'Usual if the patient can manage without it'], go: s => tubeTo(s, 'out') },
         swap: { t: s => s.tube === 'out' ? 'Put in a new tube' : 'Swap it for a new tube', d: s => s.sent === null ? 'Send urine to the lab at the same time.' : s.tube === 'out' ? 'Lets the bladder empty.' : 'The slime on it goes too.', u: () => ['use', 'Usual if they still need one'], go: s => tubeTo(s, 'swap') },
@@ -283,9 +284,11 @@
   };
   const blocked = s => s.need && s.tube === 'out' && s.t - s.moved >= 8;
   const rare = s => ['esbl', 'kpc', 'ndm'].some(id => has(s, id)) || s.org === 'paer';   // a history that points to resistance
-  function tubeTo(s, to) { s.next = to; if (s.sent !== null) urine(s, null); else if (spots(s).length === 1 || (s.tube === 'out' && !to)) urine(s, 'new'); else { s.say = null; s.view = 'urine'; } }
+  function tubeTo(s, to) { s.next = to; if (s.sent !== null) urine(s, null); else if (s.tube === 'out') urine(s, 'new'); else { s.say = null; s.view = 'urine'; } }
   // the places urine can come from right now
-  const spots = s => ['bag'].concat(s.tube === 'old' ? ['old'] : [], s.next || s.tube === 'new' ? ['new'] : []).filter(k => k !== 'bag' || s.tube !== 'out');
+  // a patient who can't pass urine can't fill a cup, so taking their tube out leaves only the bag and the old tube
+  const spots = s => s.tube === 'new' ? ['bag', 'new'] : ['bag', 'old'].concat(s.next === 'swap' || (s.next === 'out' && !s.need) ? ['new'] : []);
+  const cleanest = s => spots(s).pop();   // where a nurse would take it
 
-  G.RogueHospital = { CASES, newCase, step, options, choose, cut, urine, spots, blocked, stain, discs, verdict, settle, works, left, working, best, strain, clue, helpers, when, nm, low };
+  G.RogueHospital = { CASES, newCase, step, options, choose, cut, urine, spots, cleanest, rod, blocked, stain, discs, verdict, settle, works, left, working, best, strain, clue, helpers, when, nm, low };
 })(typeof window !== 'undefined' ? window : globalThis);

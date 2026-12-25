@@ -16,7 +16,7 @@ function tube(genes, o = {}) {
   const s = H.newCase('tube', genes, o.org, o.need), P = (o.plan || []).slice(), usual = !o.plan;
   for (let n = 0; !s.over && n < 9000; n++) {
     if (s.view === 'run') { H.step(s, .1); continue; }
-    if (s.view === 'urine') H.urine(s, H.spots(s).includes(o.spot) ? o.spot : 'new'); else if (s.view === 'scope') H.stain(s, 'rod'); else if (s.view === 'plate') s.view = 'verdict';
+    if (s.view === 'urine') H.urine(s, H.spots(s).includes(o.spot) ? o.spot : H.cleanest(s)); else if (s.view === 'scope') H.stain(s, 'rod'); else if (s.view === 'plate') s.view = 'verdict';
     else if (s.view === 'verdict') H.settle(s, o.final || H.verdict(s).opts.find(x => x.u[0] === 'use').id);
     else { const open = H.options(s).map(x => x.id), want = usual ? ['fluid', s.need ? 'swap' : 'out'].concat(s.drug ? [] : [/no antibiotics/.test(H.clue(s)) ? 'ceftriaxone' : 'mero']) : [P.shift()]; H.choose(s, want.concat('keep', 'wait').find(id => open.includes(id))); }
   }
@@ -124,7 +124,8 @@ const tests = {
     for (const tr of [['pbp2a'], ['pbp2a', 'vanA']]) assert.strictEqual(treat(tr, 'stubborn').over, 'dead', `${tr}`);
     assert.strictEqual(treat([], 'late').over, 'well');   // one lost day can still be turned around
   },
-'the usual choices save the catheter patient from any strain'() {
+
+  'the usual choices save the catheter patient from any strain'() {
     const R = ['esbl', 'kpc', 'ndm', 'gyrA', 'parC', 'ame', 'mcr'], O = ['toxin', 'capsule', 'biofilm', 'oag', 'adhesin'];
     for (const org of ['ecoli', 'paer']) for (let m = 0; m < 128; m++) for (const extra of [[], O]) { const need = !!(m & 1) !== !!extra.length, tr = R.filter((x, i) => m >> i & 1).concat(extra), s = tube(tr, { org, need }); assert(s.over === 'well' && s.t < 288, `${org} ${tr.join('+')}: ${s.over} after ${Math.round(s.t)} h`); }
   },
@@ -136,6 +137,17 @@ const tests = {
     const E = ['esbl', 'gyrA', 'parC']; assert.strictEqual(tube(E, { need: true, plan: ['out', 'mero'] }).over, 'dead');
     const s = tube(E, { need: true, plan: ['out', 'mero', 'swap'] }); assert(s.over === 'well' && s.log.some(l => /can’t empty/.test(l[1])));
     assert.strictEqual(tube(E, { need: true, plan: ['swap', 'ceftriaxone'], final: 'ceftriaxone' }).over, 'dead');
+  },
+  'the clock never runs on without asking after a sample is rejected'() {
+    for (const [org, tr, d] of [['ecoli', ['esbl', 'gyrA', 'parC'], 'ceftriaxone'], ['paer', [], 'cipro']]) {
+      const s = H.newCase('tube', tr, org, true); let gap = 0, worst = 0, n = 0; H.choose(s, 'swap'); H.urine(s, 'bag');
+      while (!s.over && n++ < 6000) { if (s.view === 'run') { H.step(s, .1); worst = Math.max(worst, gap += .1); continue; } gap = 0; if (s.view === 'scope') H.stain(s, 'rod'); else H.choose(s, H.options(s).some(x => x.id === d) ? d : 'keep'); }
+      assert(worst <= 40, `${org}: ${Math.round(worst)} h without a question`);
+    }
+  },
+  'the nurse only takes urine from somewhere that exists'() {
+    const s = H.newCase('tube', []); H.choose(s, 'ceftriaxone'); while (s.view === 'run') H.step(s, .1); H.choose(s, 'sample'); assert.strictEqual(H.cleanest(s), 'old');
+    const q = H.newCase('tube', [], 'ecoli', true); H.choose(q, 'out'); assert(!H.spots(q).includes('new'));   // nobody who can't pass urine can fill a cup
   },
   'urine from the bag is rejected and costs a day'() {
     const a = tube([]), b = tube([], { spot: 'bag', plan: ['out', 'ceftriaxone', 'sample'] }); assert(b.log.some(l => /rejected/.test(l[1])) && b.over === 'well' && b.t > a.t + 20, `${a.t} ${b.t}`);

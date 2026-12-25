@@ -9,6 +9,11 @@
   // small steady "random" numbers, so a picture does not jump between frames
   const seq = r => () => (r = (r * 16807) % 2147483647) / 2147483647;
 
+  // a drug that worked earlier still deserves the credit if you moved off it later
+  const moved = S => S.helpedFor >= 12 && S.helped !== S.drug, never = S => S.drug && !moved(S) ? `${cap(H.low(S.drug))} never worked on it. ` : '';
+  const late = S => H.left(S, S.drug) < 1 ? `${cap(H.low(S.drug))} only partly works on this strain, and it wasn’t enough.` : 'The treatment was right, but it came too late.';
+  const left = S => S.drug ? `${cap(H.low(S.helped))} was working, but you changed to ${H.low(S.drug)}, which this strain resists.` : '';
+
   const wound = {
     title: 'Case 1: the wound that turned red', who: () => '81, diabetic, three days after surgery', alt: 'A patient in a hospital bed with an infected thigh wound',
     kinds: { mssa: ['ordinary staph', 'saureus', [], false], mrsa: ['MRSA', 'saureus', ['pbp2a'], false] },
@@ -33,9 +38,9 @@
       } },
     plateNote(S) { const vanc = H.works(S, 'vanc') > 0; return `<div class="wells">${[.5, 1, 2, 4].map(v => `<div><i style="background:${v < 1 || !vanc ? '#d8c79a' : '#10182e'}"></i>${v}</div>`).join('')}</div><p class="wn">Vancomycin at rising strengths. ${vanc ? 'It’s clear from 1 up, so vancomycin works.' : 'It’s cloudy at every strength, so vancomycin doesn’t work.'}</p>`; },
     ending(S, w, hit) {
-      if (!w) return !S.drained ? (S.drug ? 'The pus was never properly drained, so no drug could reach the bacteria.' : 'The pus was never drained and no drug was given, so nothing slowed the bacteria.') : hit ? 'The treatment was right, but it came too late.' : 'The wound was open, but the bacteria that were left never met a treatment that works on them.';
+      if (!w) return !S.drained ? (S.drug ? 'The pus was never properly drained, so no drug could reach the bacteria.' : 'The pus was never drained and no drug was given, so nothing slowed the bacteria.') : hit ? late(S) : moved(S) ? left(S) : 'The wound was open, but the bacteria that were left never met a treatment that works on them.';
       const cutAway = 'Opening the wound and cutting infection away did the work.';
-      return !H.best(S) ? `It was ${H.strain(S)}, and no drug here could touch it. ${cutAway}` : !hit ? `It was ${H.strain(S)}. ${S.drug ? cap(H.low(S.drug)) + ' never worked on it. ' : ''}${cutAway}` : `It was ${H.strain(S)}, treated with ${H.low(S.drug)}.${H.works(S, 'cefazolin') ? '' : ' The sample you sent is why you could stop guessing.'}`;
+      return !H.best(S) ? `It was ${H.strain(S)}, and no drug here could touch it. ${cutAway}` : !hit ? `It was ${H.strain(S)}. ${moved(S) ? `${cap(H.low(S.helped))} helped before you changed it. ` : never(S)}${cutAway}` : `It was ${H.strain(S)}, treated with ${H.low(S.drug)}.${H.works(S, 'cefazolin') ? '' : ' The sample you sent is why you could stop guessing.'}`;
     },
     body(S) { const pus = S.drained ? 0 : cl(S.b * 1.3, 0, 1); return `<path d="M382 219q16-5 28 1l-2 20q-14-3-26-1z" fill="${S.drained?'#fff':'#f3ead8'}"/>${pus?`<ellipse cx="395" cy="229" rx="${4+pus*6}" ry="${3+pus*3}" fill="#e0c25c"/>`:''}`; },
     line: 'M414 232L500 226M410 244L520 372', label: S => `Redness: ${Math.max(0, Math.round(S.red))} cm around`,
@@ -59,7 +64,7 @@
       blocked: ['Emergency', 'Their bladder can’t empty', 'They are in pain and haven’t passed urine for 8 hours. Trapped urine lets the bacteria multiply.']
     }),
     sample: 'urine', idle: S => S.tube === 'old' ? 'Watching the patient' : H.blocked(S) ? 'The bladder can’t empty' : S.tube === 'new' ? 'The new tube is in' : 'The tube is out',
-    where: S => H.blocked(S) ? 'Bladder, blocked' : S.tube === 'old' ? 'Bladder, and the tube in it' : S.tube === 'new' ? 'Bladder, new tube in' : 'Bladder, tube out', probably: 'Gram-negative rods', named: S => S.org === 'paer' ? 'Pseudomonas' : 'E. coli',
+    where: S => H.blocked(S) ? 'Bladder, blocked' : S.tube === 'old' ? 'Bladder, and the tube in it' : S.tube === 'new' ? 'Bladder, new tube in' : 'Bladder, tube out', probably: 'Gram-negative rods', named: H.rod,
     urine(S, spot) {
       const L = H.spots(S), on = k => spot === k ? '#ffd27a' : '#7f8fbd', port = L.includes('old') ? 'old' : L.includes('new') && !S.next ? 'new' : null, pack = S.next, slime = S.tube === 'old';
       const g = (k, at, body, tx, ty, name, anchor) => `<g data-s="${k}" id="w-s-${k}" tabindex="0" role="button" aria-label="${SPOT[k](S)[0]}" aria-pressed="${spot === k}" style="cursor:pointer"><rect class="hit" x="${at[0]}" y="${at[1]}" width="${at[2]}" height="${at[3]}" rx="12" fill="${spot === k ? 'rgba(255,210,122,.16)' : 'rgba(255,255,255,.03)'}" stroke="${on(k)}" stroke-width="${spot === k ? 3.5 : 2}" ${spot === k ? '' : 'stroke-dasharray="5 5"'}/>${body}<text x="${tx}" y="${ty}" text-anchor="${anchor || 'middle'}" font-size="17" font-weight="600" fill="${spot === k ? '#ffd27a' : '#eef2fc'}">${name}</text></g>`;
@@ -84,9 +89,9 @@
       return `<p class="wn" style="margin-top:12px">Meropenem failed, so the lab tested the last-line drugs too.</p><table class="last">${['cza', 'pair', 'colistin'].map(row).join('')}</table>`;
     },
     ending(S, w, hit) {
-      if (!w) return S.tube === 'old' ? 'The old tube stayed in, and the slime on it kept feeding the infection. Drugs can’t get through that slime.' : H.blocked(S) ? 'Their bladder couldn’t empty, so bacteria kept multiplying in the trapped urine.' : !S.drug ? 'The tube was dealt with, but no drug was given for the bacteria already in the kidneys.' : hit ? 'The treatment was right, but it came too late.' : 'The tube was dealt with, but the bacteria that were left never met a drug that works on them.';
+      if (!w) return S.tube === 'old' ? 'The old tube stayed in, and the slime on it kept feeding the infection. Drugs can’t get through that slime.' : H.blocked(S) ? 'Their bladder couldn’t empty, so bacteria kept multiplying in the trapped urine.' : !S.drug ? 'The tube was dealt with, but no drug was given for the bacteria already in the kidneys.' : hit ? late(S) : moved(S) ? left(S) : 'The tube was dealt with, but the bacteria that were left never met a drug that works on them.';
       const t = S.tube === 'out' ? 'The tube came out' : 'The new tube went in';
-      return hit ? `It was ${H.strain(S)}. ${t} and ${H.low(S.drug)} did the rest. The full course is about a week, or longer when the fever is slow to go.` : `It was ${H.strain(S)}. ${S.drug ? cap(H.low(S.drug)) + ' never worked on it. ' : ''}Once the old tube was gone, their own immune system slowly finished the job.`;
+      return hit ? `It was ${H.strain(S)}. ${t} and ${H.low(S.drug)} did the rest. The full course is about a week, or longer when the fever is slow to go.` : `It was ${H.strain(S)}. ${moved(S) ? `${cap(H.low(S.helped))} helped before you changed it. ` : never(S)}Once the old tube was gone, their own immune system slowly finished the job.`;
     },
     body(S) {
       const c = cl(S.b, 0, 1); return S.tube === 'out' ? '' : `<path d="M398 256Q424 262 426 292V318" stroke="#e8d9ae" stroke-width="5" fill="none"/><path d="M404 318H450V354Q450 362 442 362H412Q404 362 404 354Z" fill="#e6edfb" opacity=".3"/><path d="M404 332H450V354Q450 362 442 362H412Q404 362 404 354Z" fill="rgb(${220 - c * 40},${178 - c * 50},${78 - c * 20})"/>`;
@@ -100,5 +105,5 @@
       ${S.tube === 'out' ? '' : `<rect x="593" y="258" width="22" height="160" rx="10" fill="#f0e4c0"/><rect x="600" y="268" width="8" height="150" rx="4" fill="#c9983a"/><ellipse cx="604" cy="316" rx="25" ry="14" fill="#dfeaff" opacity=".6" stroke="#f4f8ff" stroke-width="2"/><g fill="#86b85c" stroke="#5f8d3b" stroke-width="1">${blobs.join('')}</g>`}<g fill="#ff8fb8" stroke="#8a2a55" stroke-width=".8">${rods.join('')}</g>`;
     }
   };
-  window.RogueScenes = { wound, tube, PIC, cap };
+  window.RogueScenes = { wound, tube, PIC, cap, seq };
 })();

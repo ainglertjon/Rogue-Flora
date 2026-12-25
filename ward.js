@@ -24,7 +24,7 @@
   ${S.wrong ? `<div class="said mid" style="margin:8px 0 0"><b>Look again</b>${V().scope.wrong[S.wrong]}</div>` : ''}<div class="pics">${Object.keys(PIC).map(k => `<button id="w-p-${k}" data-p="${k}" class="${S.wrong === k ? 'no' : ''}"><svg viewBox="0 0 80 48" aria-hidden="true">${PIC[k][1]}</svg>${PIC[k][0]}</button>`).join('')}</div>`;
   }
   function scope(){
-    const c=$('sc');if(!c)return;const x=c.getContext('2d');let r=77;const R=()=>(r=(r*16807)%2147483647)/2147483647;x.fillStyle='#f6dce6';x.fillRect(0,0,560,560);x.save();x.translate(off[0]-170,off[1]-170);
+    const c=$('sc');if(!c)return;const x=c.getContext('2d');const R=X.seq(77);x.fillStyle='#f6dce6';x.fillRect(0,0,560,560);x.save();x.translate(off[0]-170,off[1]-170);
     for(let i=0;i<60;i++){x.fillStyle=`rgba(226,140,172,${.1+R()*.14})`;x.beginPath();x.ellipse(R()*900,R()*900,30+R()*70,14+R()*30,R()*3,0,7);x.fill()}
     for(let i=0;i<11;i++){const X=60+R()*780,Y=60+R()*780;x.fillStyle='rgba(238,150,180,.6)';x.beginPath();x.arc(X,Y,48,0,7);x.fill();x.fillStyle='#c04a86';for(let j=0;j<3;j++){x.beginPath();x.ellipse(X-19+j*18,Y+Math.sin(j*2+i)*12,14,11,j,0,7);x.fill()}}
     V().scope.draw(x,R,S);
@@ -99,7 +99,7 @@
     else if (d.s) { spot = d.s; draw(); if (!e.detail) $('s-' + d.s).focus({ preventScroll: true }); return; }
     else if (d.d !== undefined) { S.read[d.d] = 1; S.lastD = +d.d; draw(); if (!e.detail) $('d-' + d.d).focus({ preventScroll: true }); return; }
     else if (b.id === 'w-now') { S.say = null; S.why = 'now'; S.view = 'decide'; }
-    else if (b.id === 'w-cut') H.cut(S, cl(1.12 - Math.hypot((aim[0] - PX) / 88, (aim[1] - PY) / 50) * .75, .05, 1)); else if (b.id === 'w-surg') H.cut(S, .8, 'The surgeon'); else if (b.id === 'w-take') H.urine(S, spot); else if (b.id === 'w-nurse') H.urine(S, 'new' , 1); else if (b.id === 'w-useit') S.view = 'verdict';
+    else if (b.id === 'w-cut') H.cut(S, cl(1.12 - Math.hypot((aim[0] - PX) / 88, (aim[1] - PY) / 50) * .75, .05, 1)); else if (b.id === 'w-surg') H.cut(S, .8, 'The surgeon'); else if (b.id === 'w-take') H.urine(S, spot); else if (b.id === 'w-nurse') H.urine(S, H.cleanest(S), 1); else if (b.id === 'w-useit') S.view = 'verdict';
     aim = spot = null; acted();
   });
   $('act').addEventListener('keydown', e => { const d = e.target.closest('[data-d],[data-s]'); if (d && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); d.dispatchEvent(new MouseEvent('click', { bubbles: true })); } });
