@@ -12,6 +12,17 @@ const run = (s, sec, each) => { for (let t = 0; t < sec && !s.over; t += DT) { s
 const inBlood = s => { const v = M.SEGS[Math.floor(M.SEGS.length / 2)]; s.sw.x = v.x1; s.sw.y = v.y1; s.sw.inV = true; s.sep = 0; };
 const base = (s, id, n) => (s.bases[id] = { id, n, home: false, sh: 0, shMax: 0, low: false, wall: 0, born: s.t, sleep: 0, ban: 0, hit: 0, tag: 0, emb: 1e9, said: 0 });
 // plays hospital case 2, the catheter. plan is what to choose, in order; then keep going. The usual doctor reads the history
+const LG = ['blac', 'pbp2a', 'erm', 'vanA', 'cfr', 'efflux', 'toxin', 'phase', 'nuclease', 'fh'];
+// the pneumonia case, played by someone who does what teams usually do unless o says otherwise
+function lung(genes, o = {}) {
+  const s = H.newCase('lung', genes); let n = 0; s.low = 99; const first = o.first || (/more likely/.test(H.clue(s)) ? 'trio' : 'duo');
+  while (!s.over && n++ < 20000) {
+    s.low = Math.min(s.low, s.hp);
+    if (s.view === 'run') H.step(s, .1); else if (s.view === 'xray') H.xray(s, 0, 0, true); else if (s.view === 'scope') H.stain(s, 'dip'); else if (s.view === 'plate') s.view = 'verdict'; else if (s.view === 'verdict') H.settle(s, o.final || H.best(s) || 'hold');
+    else { const l = H.options(s).map(x => x.id); H.choose(s, ['oxygen', 'culture'].concat(!s.drug && s.t >= (o.wait || 0) ? [first] : [], 'fluid', o.icu === false ? [] : ['icu'], s.t < 3 || s.temp > 38.2 ? ['film'] : [], 'keep', 'wait').find(x => l.includes(x))); }
+  }
+  return s;
+}
 function tube(genes, o = {}) {
   const s = H.newCase('tube', genes, o.org, o.need), P = (o.plan || []).slice(), usual = !o.plan;
   for (let n = 0; !s.over && n < 9000; n++) {
@@ -148,6 +159,17 @@ const tests = {
   'the nurse only takes urine from somewhere that exists'() {
     const s = H.newCase('tube', []); H.choose(s, 'ceftriaxone'); while (s.view === 'run') H.step(s, .1); H.choose(s, 'sample'); assert.strictEqual(H.cleanest(s), 'old');
     const q = H.newCase('tube', [], 'ecoli', true); H.choose(q, 'out'); assert(!H.spots(q).includes('new'));   // nobody who can't pass urine can fill a cup
+  },
+  'the usual choices save the pneumonia patient from any strain'() {
+    for (let m = 0; m < 1024; m += 7) { const s = lung(LG.filter((g, i) => m >> i & 1)); assert.strictEqual(s.over, 'well', s.traits.join('+')); }
+  },
+  'in sepsis, waiting for the lab report costs days and health, and kills without intensive care'() {
+    assert.strictEqual(lung([], { wait: 48, icu: false }).over, 'dead'); assert.strictEqual(lung([], { wait: 999, icu: false }).over, 'dead');
+    const soon = lung([]), late = lung([], { wait: 48 }); assert(soon.low > late.low + 10 && soon.t + 36 < late.t, `${soon.low} ${late.low} ${soon.t} ${late.t}`);
+  },
+  'a resistant pneumonia needs the right drug or intensive care'() {
+    assert.strictEqual(lung(['pbp2a', 'erm'], { first: 'duo', icu: false }).over, 'dead');
+    const right = lung(['pbp2a', 'erm']), wrong = lung(['pbp2a', 'erm'], { first: 'duo', final: 'ceftriaxone' }); assert(right.low > wrong.low + 20 && right.t * 1.5 < wrong.t, `${right.low} ${wrong.low} ${right.t} ${wrong.t}`);
   },
   'urine from the bag is rejected and costs a day'() {
     const a = tube([]), b = tube([], { spot: 'bag', plan: ['out', 'ceftriaxone', 'sample'] }); assert(b.log.some(l => /rejected/.test(l[1])) && b.over === 'well' && b.t > a.t + 20, `${a.t} ${b.t}`);

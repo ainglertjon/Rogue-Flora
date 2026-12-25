@@ -6,13 +6,14 @@
   const link = (u, t) => `<a target="_blank" rel="noopener" href="${u}">${t}</a>`, MINE = 'The bacteria are the strain you evolved, but nobody on this ward knows that yet. ';
   // the three pictures you match the Gram stain against
   const PIC={clu:['Purple balls in clusters','<g fill="#5b2a91">'+[[30,20],[38,17],[35,26],[44,24],[41,32],[50,30],[28,29],[48,16]].map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="5"/>`).join('')+'</g>'],cha:['Purple balls in chains','<g fill="#5b2a91">'+[0,1,2,3,4,5].map(i=>`<circle cx="${16+i*9.4}" cy="${26+Math.sin(i)*6}" r="5"/>`).join('')+'</g>'],rod:['Pink rods','<g fill="#d2447c">'+[[14,14,20],[40,12,-25],[28,30,60],[54,30,10]].map(p=>`<rect x="${p[0]}" y="${p[1]}" width="19" height="7" rx="3.5" transform="rotate(${p[2]} ${p[0]+9} ${p[1]+3})"/>`).join('')+'</g>']};
+  PIC.dip = ['Purple pairs with pointed ends', '<g fill="#5b2a91">' + [[18, 16, 20], [50, 13, -30], [34, 33, 65], [62, 33, 5]].map(p => `<g transform="translate(${p[0]} ${p[1]}) rotate(${p[2]})"><path d="M-.6 -4.4C-6 -5.4 -11 -2 -12.6 0C-11 2 -6 5.4 -.6 4.4Z"/><path d="M.6 -4.4C6 -5.4 11 -2 12.6 0C11 2 6 5.4 .6 4.4Z"/></g>`).join('') + '</g>'];
   // small steady "random" numbers, so a picture does not jump between frames
   const seq = r => () => (r = (r * 16807) % 2147483647) / 2147483647;
 
   // a drug that worked earlier still deserves the credit if you moved off it later
   const moved = S => S.helpedFor >= 12 && S.helped !== S.drug, never = S => S.drug && !moved(S) ? `${cap(H.low(S.drug))} never worked on it. ` : '';
-  const late = S => H.left(S, S.drug) < 1 ? `${cap(H.low(S.drug))} only partly works on this strain, and it wasn’t enough.` : 'The treatment was right, but it came too late.';
-  const left = S => S.drug ? `${cap(H.low(S.helped))} was working, but you changed to ${H.low(S.drug)}, which this strain resists.` : '';
+  const late = S => H.left(S, S.drug) < 1 ? `${cap(H.low(S.drug))} only partly ${H.isAre(S.drug) === 'are' ? 'work' : 'works'} on this strain, and it wasn’t enough.` : 'The treatment was right, but it came too late.';
+  const left = S => S.drug ? `${cap(H.low(S.helped))} ${H.isAre(S.helped) === 'are' ? 'were' : 'was'} working, but you changed to ${H.low(S.drug)}, which this strain resists.` : '';
 
   const wound = {
     title: 'Case 1: the wound that turned red', who: () => '81, diabetic, three days after surgery', alt: 'A patient in a hospital bed with an infected thigh wound',
@@ -23,7 +24,7 @@
       review: ['Next decision', 'What next?', !S.drained ? 'There is still pus under the stitches.' : S.stage >= 5 && !H.best(S) ? 'No drug on the lab report works, so it is down to surgery and time.' : !S.drug ? 'The pus is out, but the patient had a high fever. Many teams add an antibiotic when redness passes 5 cm or the fever passes 38.5 °C.' : 'You can change course, or give it more time.'],
       gram: ['Gram stain is back', 'Probably staph. Does it change your plan?', `${H.clue(S)} The drug report is still two days away.`]
     }),
-    sample: 'pus', idle: S => S.drained ? 'The wound is open and draining' : 'Watching the patient', where: S => S.drained ? 'Thigh wound, drained' : 'Thigh wound, full of pus', probably: 'Probably staph', named: () => 'S. aureus',
+    next: ['tube', 'the tube that stayed in'], sample: 'pus', idle: S => S.drained ? 'The wound is open and draining' : 'Watching the patient', where: S => S.drained ? 'Thigh wound, drained' : 'Thigh wound, full of pus', probably: 'Probably staph', named: () => 'S. aureus',
     drain(S, aim) {
     return `<p class="kk">Your turn: ultrasound</p><h2>Find the pus</h2><p class="lead">Fluid looks black on ultrasound. Tap the middle of the dark pocket to open it there.</p>
   <svg class="big" id="w-us" viewBox="0 0 420 260" role="img" aria-label="Ultrasound of the thigh with a dark pocket of pus"><defs><filter id="w-sp" x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise" baseFrequency=".09 .5" numOctaves="3" seed="4"/><feColorMatrix values="0 0 0 0 .8 0 0 0 0 .84 0 0 0 0 .9 1.5 0 0 0 -.5"/></filter><radialGradient id="w-pk"><stop offset=".62" stop-color="#020306"/><stop offset="1" stop-color="#020306" stop-opacity="0"/></radialGradient></defs>
@@ -63,7 +64,7 @@
       gram: ['Gram stain is back', 'Rods, but which kind? Does it change your plan?', `${H.clue(S)} The drug report is still two days away.`],
       blocked: ['Emergency', 'Their bladder can’t empty', 'They are in pain and haven’t passed urine for 8 hours. Trapped urine lets the bacteria multiply.']
     }),
-    sample: 'urine', idle: S => S.tube === 'old' ? 'Watching the patient' : H.blocked(S) ? 'The bladder can’t empty' : S.tube === 'new' ? 'The new tube is in' : 'The tube is out',
+    next: ['lung', 'the cough that turned into sepsis'], sample: 'urine', idle: S => S.tube === 'old' ? 'Watching the patient' : H.blocked(S) ? 'The bladder can’t empty' : S.tube === 'new' ? 'The new tube is in' : 'The tube is out',
     where: S => H.blocked(S) ? 'Bladder, blocked' : S.tube === 'old' ? 'Bladder, and the tube in it' : S.tube === 'new' ? 'Bladder, new tube in' : 'Bladder, tube out', probably: 'Gram-negative rods', named: H.rod,
     urine(S, spot) {
       const L = H.spots(S), on = k => spot === k ? '#ffd27a' : '#7f8fbd', port = L.includes('old') ? 'old' : L.includes('new') && !S.next ? 'new' : null, pack = S.next, slime = S.tube === 'old';
@@ -105,5 +106,54 @@
       ${S.tube === 'out' ? '' : `<rect x="593" y="258" width="22" height="160" rx="10" fill="#f0e4c0"/><rect x="600" y="268" width="8" height="150" rx="4" fill="#c9983a"/><ellipse cx="604" cy="316" rx="25" ry="14" fill="#dfeaff" opacity=".6" stroke="#f4f8ff" stroke-width="2"/><g fill="#86b85c" stroke="#5f8d3b" stroke-width="1">${blobs.join('')}</g>`}<g fill="#ff8fb8" stroke="#8a2a55" stroke-width=".8">${rods.join('')}</g>`;
     }
   };
-  window.RogueScenes = { wound, tube, PIC, cap, seq };
+  const lung = {
+    title: 'Case 3: the cough that turned into sepsis', who: S => `67, smoker, ill for ${3 + Math.floor((14 + S.t) / 24)} days`, alt: 'A patient in a hospital bed, breathing fast, with an infected lung', oxygen: true,
+    kinds: { plain: ['ordinary pneumococcus', 'spneumo', [], false], tough: ['resistant pneumococcus', 'spneumo', ['pbp2a', 'erm'], true] },
+    foot: `The choices follow the ${link('https://www.sccm.org/clinical-resources/guidelines/guidelines/surviving-sepsis-campaign-international-guidelines-for-management-of-sepsis-and-septic-shock-2026', '2026 sepsis guidelines')}, ${link('https://www.aafp.org/pubs/afp/issues/2020/0715/p121.html', 'US guidance on pneumonia')} and a ${link('https://www.ccjm.org/content/85/8/609', 'review of fluid around the lung')}.`,
+    ask: (S, mine) => ({
+      start: ['Emergency room', 'Coughing for three days, and now confused', `Temperature 39.4 °C (102.9 °F), pulse 128, blood pressure 98. Oxygen is 88%, and it should be above 94%. This is sepsis. The first lab answer is about 13 hours away. ${mine ? MINE : ''}What do you do first?`],
+      hour: [`${cap(H.mins(S))} since sepsis was spotted`, 'What next?', S.drug ? 'The first dose is in. What else do they need?' : 'No antibiotic has gone in yet.'],
+      review: ['Next decision', 'What next?', S.stage >= 5 && !H.best(S) ? 'No drug on the lab report works. Their own antibodies arrive about a week after the first symptoms.' : !S.drug ? 'They are septic, and nothing is treating the infection.' : S.sent === null ? 'The lab has no sample, so you are still guessing.' : 'You can change course, or give it more time.'],
+      gram: ['Gram stain is back', 'Probably pneumococcus. Does it change your plan?', `${H.clue(S)} The drug report is still a day and a half away.`],
+      shock: ['Emergency', 'Septic shock', `Blood pressure has fallen to ${Math.round(S.bp)}. ${S.sup > S.t ? 'Fluids aren’t holding it up any more.' : 'Too little blood is reaching the organs.'}`]
+    }),
+    sample: 'blood', brew: 'The blood is in warm bottles. The bacteria have to multiply before anyone can see them.', none: 'It comes down to intensive care and their own antibodies.',
+    idle: S => S.ecmo ? 'The heart-lung machine is holding on' : S.icu ? 'Intensive care is holding on' : 'Nothing is treating the infection', where: S => !S.placed ? 'Lungs, probably' : `${S.need ? 'Left' : 'Right'} lower lung${S.drained ? ', fluid drained' : ''}`, probably: 'Probably pneumococcus', named: () => 'S. pneumoniae',
+    xray(S, aim) {
+      const F = H.film(S), first = !S.placed, wet = H.sealed(S), R = seq(41), W = { heart: 'That’s the heart. It’s white on every X-ray.', clear: 'That’s not where the pneumonia is. Look inside the lungs for a cloudy white patch.', low: 'Something is wrong there too, but find the cloudy patch higher up first.', none: 'That isn’t fluid. Fluid sinks to the bottom of the lung, turns it solid white and has a curved top.' };
+      const lungs = 'M150 26C112 26 84 74 74 140C68 184 66 214 70 240Q118 214 164 236C170 190 168 70 150 26ZM270 26C308 26 336 74 346 140C352 184 354 214 350 240Q302 214 262 236C254 190 252 70 270 26Z';
+      const rib = [0, 1, 2, 3, 4, 5, 6].map(i => { const y = 40 + i * 28, w = 42 + i * 14 - (i > 3 ? (i - 3) * 9 : 0); return `<path d="M200 ${y}C${180 - w} ${y - 22} ${158 - w} ${y + 8} ${150 - w * .9} ${y + 40}M220 ${y}C${240 + w} ${y - 22} ${262 + w} ${y + 8} ${270 + w * .9} ${y + 40}"/>`; }).join('');
+      const patch = Array.from({ length: 24 }, () => { const a = R() * 6.3, q = Math.sqrt(R()); return `<circle cx="${(F.x + Math.cos(a) * q * 34).toFixed(0)}" cy="${(F.patch + Math.sin(a) * q * 26).toFixed(0)}" r="${(9 + R() * 11).toFixed(0)}"/>`; }).join('');
+      return `<p class="kk">Your turn: chest X-ray</p><h2>${first ? 'Where is the pneumonia?' : 'Is there fluid around the lung?'}</h2><p class="lead">${first ? 'Air looks black. Infected lung fills with fluid and looks cloudy white. Tap the middle of the cloudy patch.' : 'Fluid sinks to the very bottom and hides the sharp corner of the lung. If you see it, tap it to put a drain there.'}</p>${S.wrong ? `<div class="said mid"><b>Look again</b>${W[S.wrong]}</div>` : ''}
+  <svg class="big" id="w-us" viewBox="0 0 420 260" role="img" aria-label="Chest X-ray"><defs><filter id="w-bl" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="7"/></filter><filter id="w-b2" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.4"/></filter><clipPath id="w-lc"><path d="${lungs}"/></clipPath><linearGradient id="w-xb" x1="0" x2="1"><stop stop-color="#1d222a"/><stop offset=".2" stop-color="#7d848e"/><stop offset=".5" stop-color="#b9bfc7"/><stop offset=".8" stop-color="#7d848e"/><stop offset="1" stop-color="#1d222a"/></linearGradient></defs>
+  <rect width="420" height="260" fill="#0a0c10"/><path d="M30 260C34 150 40 60 112 22Q210 -6 308 22C380 60 386 150 390 260Z" fill="url(#w-xb)" filter="url(#w-b2)"/><path d="${lungs}" fill="#12151b" filter="url(#w-b2)"/>
+  <g clip-path="url(#w-lc)"><g stroke="#4c535e" stroke-width="2" fill="none" opacity=".7" filter="url(#w-b2)"><path d="M168 130Q130 128 104 100M168 138Q128 156 106 196M166 144Q142 176 138 214M250 130Q290 128 316 100M250 138Q292 156 314 196M252 144Q278 176 282 214"/></g><g fill="#dfe4ea" opacity=".62" filter="url(#w-bl)">${patch}</g>${wet ? `<path d="M${F.x - 74} 190Q${F.x} 224 ${F.x + 74} 190V262H${F.x - 74}Z" fill="#e4e8ed" opacity=".95" filter="url(#w-b2)"/>` : ''}</g>
+  <path d="M196 74C172 96 170 150 178 196Q214 240 262 214C284 190 262 134 232 92Q220 72 196 74Z" fill="#d5dae1" filter="url(#w-b2)"/><rect x="200" y="0" width="20" height="260" fill="#e6eaef" opacity=".45"/><g stroke="#dfe4ea" stroke-width="6" fill="none" opacity=".24">${rib}</g><path d="M198 30Q140 12 84 34M222 30Q280 12 336 34" stroke="#e6eaef" stroke-width="7" fill="none" opacity=".5"/><text x="26" y="34" font-size="22" font-weight="700" fill="#e6eaef" font-family="Inter">R</text>
+  ${aim ? `<g stroke="#ffd27a" stroke-width="3" fill="none"><circle cx="${aim[0]}" cy="${aim[1]}" r="13"/><path d="M${aim[0]} ${aim[1] - 24}v48M${aim[0] - 24} ${aim[1]}h48"/></g>` : ''}</svg>
+  <p class="wn" style="margin-top:6px">R marks the patient’s right side. You see them face to face.</p>
+  <div class="acts"><button class="gob" id="w-mark" ${aim ? '' : 'disabled'}>${first ? 'It’s here' : 'Put a drain here'}</button>${first ? '' : '<button class="gh" id="w-dry">No fluid, leave it</button>'}<button class="gh" id="w-rad">Ask the radiologist</button></div>`;
+    },
+    scope: { alt: 'Microscope view: purple oval pairs with pointed ends and a pale halo, among pink blood cells', pics: ['clu', 'cha', 'dip', 'rod'], wrong: { clu: 'Clusters bunch together like grapes. Count how many are stuck to each other here.', cha: 'Close. A chain is a long line of round balls. Look at how many are joined, and at the shape of their ends.', rod: 'Rods are pink and longer than they are wide. These are purple.' },
+      draw(x, R) {
+        for (let i = 0; i < 60; i++) { const n = R() < .2 ? 2 : 1, a = R() * 6.3; let X = 40 + R() * 820, Y = 40 + R() * 820; for (let j = 0; j < n; j++) { x.save(); x.translate(X, Y); x.rotate(a); x.fillStyle = 'rgba(253,240,246,.95)'; x.beginPath(); x.ellipse(0, 0, 27, 15, 0, 0, 7); x.fill(); for (const d of [-1, 1]) { x.fillStyle = '#4d2183'; x.beginPath(); x.moveTo(d, -7.5); x.bezierCurveTo(d * 9, -9, d * 17, -4, d * 20, 0); x.bezierCurveTo(d * 17, 4, d * 9, 9, d, 7.5); x.fill(); x.fillStyle = 'rgba(190,150,240,.6)'; x.beginPath(); x.arc(d * 8, -3, 2.3, 0, 7); x.fill(); } x.restore(); X += Math.cos(a) * 44; Y += Math.sin(a) * 44; } }
+      } },
+    plateNote: S => H.left(S, 'linezolid') ? '' : '<p class="wn">The lab tested linezolid too. It doesn’t work on this strain.</p>',
+    ending(S, w, hit) {
+      if (!w) return !S.drug ? 'No antibiotic was ever given. Sepsis can kill long before the lab has an answer.' : H.sealed(S) ? `Infected fluid was trapped around the lung, where drugs barely reach.${hit || moved(S) ? '' : ' And the drug they were on doesn’t work on this strain.'}` : hit ? late(S) : moved(S) ? left(S) : !H.best(S) ? 'No drug here works on this strain, and their own antibodies didn’t arrive in time.' : `${cap(H.low(S.drug))} never worked on this strain, and the infection won before that changed.`;
+      const at = S.firstAt, quick = at === null ? '' : at <= 1 ? ' The first dose went in within the hour, and that mattered as much as which drug it was.' : at > 3 ? ` The first dose took ${Math.round(at)} hours, and they got much sicker in that time.${S.icu ? ' Intensive care is what kept them alive.' : ''}` : '', drain = S.drained ? ' Draining the fluid around the lung let the drug in.' : '';
+      return hit ? `It was ${H.strain(S)}, treated with ${H.low(S.drug)}.${S.first === S.drug || H.left(S, S.first) ? quick : ' Your first drug didn’t work on it, and the blood you sent is how you found out.'}${drain}` : `It was ${H.strain(S)}. ${moved(S) ? `${cap(H.low(S.helped))} helped before you changed it. ` : never(S)}Their own antibodies finished it, by sticking to the capsule so white cells could grip it.`;
+    },
+    body(S) {
+      return `<path d="M340 226Q392 208 440 228L486 248V264H330Z" fill="#5f8fc4"/><path d="M330 254Q400 238 486 254V264H330Z" fill="#4775ab"/>${S.oxygen ? '<path d="M209 224Q226 218 244 224L241 246Q227 256 212 246Z" fill="#c9f0ff" opacity=".72" stroke="#eafaff" stroke-width="2"/><path d="M200 226L210 229M243 229L253 222" stroke="#eafaff" stroke-width="2"/><path d="M226 252Q214 300 172 316" stroke="#a6dff5" stroke-width="4" fill="none"/>' : ''}${S.drained ? '<path d="M322 254Q344 300 356 326" stroke="#e8d9ae" stroke-width="5" fill="none"/><rect x="338" y="324" width="40" height="38" rx="5" fill="#e6edfb" opacity=".35"/><rect x="338" y="342" width="40" height="20" rx="4" fill="#d8b95a"/>' : ''}`;
+    },
+    line: 'M318 240L500 226M312 252L520 372', label: S => `Oxygen: ${H.oxy(S)}%`,
+    zoom(S, dead) {
+      const c = cl(S.b, 0, 1), R = seq(57), sacs = [], bugs = [], n = Math.round(c * 15);
+      // air sacs: they fill with fluid as the infection grows, and empty as it clears
+      const at = [[534, 214], [588, 204], [644, 212], [694, 246], [516, 268], [570, 260], [626, 266], [680, 306], [526, 324], [582, 318], [636, 326], [690, 364], [548, 376], [604, 380], [656, 384]];
+      at.forEach((p, i) => { const full = i < n, r = 27 + R() * 4; sacs.push(`<circle cx="${p[0]}" cy="${p[1]}" r="${r.toFixed(0)}" fill="${full ? '#e8c9a0' : dead ? '#6d6573' : '#3a1c33'}" stroke="${dead ? '#94899b' : '#ef9aa8'}" stroke-width="6"/>`); for (let j = 0; j < 7; j++) { const a = R() * 6.3, q = Math.sqrt(R()) * (r - 10), d = R() * 180; if (full) bugs.push(`<g transform="translate(${(p[0] + Math.cos(a) * q).toFixed(1)} ${(p[1] + Math.sin(a) * q).toFixed(1)}) rotate(${d.toFixed(0)})"><ellipse rx="9.5" ry="5.6" fill="#fff" opacity=".45"/><ellipse cx="-3.2" rx="3.6" ry="2.9"/><ellipse cx="3.2" rx="3.6" ry="2.9"/></g>`); } });
+      return `<rect x="484" y="172" width="240" height="240" fill="${dead ? '#5d5563' : '#b5566c'}"/><path d="M484 240Q560 226 604 292T724 330" stroke="${dead ? '#7d7282' : '#d8465c'}" stroke-width="7" fill="none" opacity=".6"/>${sacs.join('')}<g fill="#8a4fe0">${bugs.join('')}</g>`;
+    }
+  };
+  window.RogueScenes = { wound, tube, lung, PIC, cap, seq };
 })();

@@ -5,13 +5,13 @@
   'use strict';
   const B = G.RogueBio, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const MARK = { drug: '#c98bff', do: '#6bb8ff', bad: '#ff7088' };
-  const PAIR = { name: 'Aztreonam with ceftazidime–avibactam', short: 'Drug pair' }, SHORT = { cza: 'Caz–avi' };
+  // drugs given together have names of their own, and the chart needs short ones
+  const MIX = { pair: 'Aztreonam with ceftazidime–avibactam', duo: 'Ceftriaxone and azithromycin', trio: 'Ceftriaxone, azithromycin and vancomycin' }, SHORT = { cza: 'Caz–avi', pair: 'Drug pair', duo: 'Two drugs', trio: 'Three drugs' };
   const K = s => CASES[s.c], has = (s, id) => s.traits.includes(id);
   // genes that are not about drugs still change the case
   const mod = (s, k) => Object.keys(K(s).genes).reduce((a, id) => has(s, id) && K(s).genes[id][k] ? a * K(s).genes[id][k] : a, 1);
-  // how much of a drug's effect is left on this strain, 0 to 1. Avibactam shields aztreonam from the
-  // enzymes that destroy it, so the pair beats every gene in the game, but it is weaker on Pseudomonas
-  const left = (s, d) => d === 'pair' ? (s.org === 'paer' ? .8 : 1) : B.efficacy({ org: s.org, traits: s.traits }, d).e;
+  // how much of a drug's effect is left on this strain, 0 to 1. A case says how its combinations work
+  const one = (s, d) => B.efficacy({ org: s.org, traits: s.traits }, d).e, left = (s, d) => K(s).mix && K(s).mix[d] ? K(s).mix[d](s) : one(s, d);
   const works = (s, d) => d ? K(s).power[d] * left(s, d) : 0;
   // drugs worth using, best first: fully working ones if there are any, and the last resort only if alone
   function working(s) {
@@ -20,32 +20,38 @@
     return full.length > 1 ? full.filter(d => d !== K(s).last) : full;
   }
   const best = s => working(s)[0] || null;
-  const nm = d => d === 'pair' ? PAIR.name : B.DRUGS[d].name, low = d => nm(d).toLowerCase();
+  const nm = d => MIX[d] || B.DRUGS[d].name, low = d => nm(d).toLowerCase();
+  const isAre = d => / and /.test(nm(d)) ? 'are' : 'is';
   const strain = s => K(s).strain(s), clue = s => K(s).clue(s), helpers = s => Object.keys(K(s).genes).filter(g => has(s, g) && (!K(s).genes[g].drug || s.drug) && (!K(s).genes[g].when || K(s).genes[g].when(s))).map(g => K(s).genes[g].say);
 
-  // c is the case, traits the strain's genes. The tube case also takes the species and whether the patient still needs the tube
+  // c is the case, traits the strain's genes. need is what varies between patients: whether the tube is still needed, or which lung is infected
   function newCase(c, traits, org, need) {
     org = org || CASES[c].org; const start = B.ORGS[org].start;
     const s = { v: 2, c, org, traits: start.concat((traits || []).filter(id => !start.includes(id))), t: 0, b: .55, temp: 38.6, hr: 112, bp: 126, red: 6, hp: 78,
       drained: false, cleaned: -99, tube: null, slime: 0, need: !!need, moved: 0, full: false, spoilt: false, next: null,
+      oxygen: false, icu: false, ecmo: false, soak: 0, pus: false, placed: false, filmed: -99,
       drug: null, first: null, helped: null, helpedFor: 0, sent: null, delay: 0, stage: 0, sup: 0, sep: false, beat: false, pts: [[0, 38.6]], marks: [], log: [], did: [],
-      view: 'decide', why: 'start', say: null, check: null, wrong: 0, focus: 12, read: {}, lastD: null, over: null };
+      view: 'decide', why: 'start', hint: false, say: null, check: null, wrong: 0, focus: 12, read: {}, lastD: null, lastDrug: 0, firstAt: null, over: null };
     CASES[c].begin(s); return s;
   }
-  const when = s => { const h = 8 + s.t; return `Day ${K(s).day + Math.floor(h / 24)}, ${String(Math.floor(h % 24)).padStart(2, '0')}:00`; };
+  const when = s => { const m = Math.round((K(s).hour + s.t) * 60), h = Math.floor(m / 60); return `Day ${K(s).day + Math.floor(h / 24)}, ${String(h % 24).padStart(2, '0')}:${K(s).urgent ? String(m % 60).padStart(2, '0') : '00'}`; };
   const log = (s, x, c) => s.log.unshift([when(s), x, c || '']);
   const did = (s, what, usual, mark, res) => s.did.push([when(s), what, usual, mark, res]);
   const mark = (s, l, c) => s.marks.push([s.t, l, c]);
-  const ask = (s, w) => { s.view = 'decide'; s.why = w; };
-  const later = (s, k, h) => { s.check = { k, at: s.t + h, temp: s.temp, red: s.red, hr: s.hr }; s.view = 'run'; };
+  const ask = (s, w) => { s.view = 'decide'; s.why = w; s.hint = false; };
+  const later = (s, k, h) => { s.check = { k, at: s.t + h, temp: s.temp, red: s.red, hr: s.hr, o2: oxy(s) }; s.view = 'run'; };
+  // oxygen in the blood, %. Only the lung case shows it
+  const oxy = s => Math.round(clamp(99 - 12 * s.b + (s.oxygen ? 5.5 : 0) + (s.ecmo ? 9 : s.icu ? 2 : 0), 70, 99));
+  // something that takes minutes: the clock moves on, and you decide again at once
+  function quick(s, h, say) { s.view = 'run'; for (let n = Math.ceil(h / .05), i = 0; i < n && s.view === 'run'; i++) step(s, h / n); if (s.view === 'run') { s.say = say(); ask(s, s.t < 3 ? 'hour' : 'review'); } }
 
   // ---- the patient: one infection, a frail immune system, a drug that may or may not work
   function step(s, h) {
     s.t += h; const r = K(s).rates(s, h); if (works(s, s.drug) > 0) { if (s.helped !== s.drug) s.helpedFor = 0; s.helped = s.drug; s.helpedFor += h; }
     s.b = Math.max(.02, s.b + (s.b * (s.beat ? -.03 : .045 * (1 - s.b / 2) - r.imm * mod(s, 'imm') - r.kill * works(s, s.drug) * mod(s, 'drug')) + (s.beat ? 0 : r.seed || 0)) * h);
     const f = Math.pow(s.b, .8), to = (k, v, lag) => { s[k] += (v - s[k]) * Math.min(1, h / lag); };
-    to('temp', 36.8 + 2.9 * f, 6); to('hr', 76 + 58 * f, 6); to('bp', 128 - Math.max(0, s.b - .5) * 78, 5); to('red', s.b * 10.9, 14);
-    s.hp = clamp(s.hp + ((s.b < .13 ? .7 : s.b < .3 ? -.12 : -1.6 * (r.harm || 1) * (s.b - .3) * mod(s, 'harm') + (s.t < s.sup ? .75 : 0)) - (r.tox || 0)) * h, 0, 100);
+    to('temp', 36.8 + 2.9 * f, 6); to('hr', 76 + 58 * f, 6); to('bp', 128 - Math.max(0, s.b - .5) * 78 + (r.bp || 0), 5); to('red', s.b * 10.9, 14);
+    s.hp = clamp(s.hp + ((s.b < .13 ? .7 : s.b < .3 ? -.12 : -1.6 * (r.harm || 1) * (s.b - .3) * mod(s, 'harm') + (s.t < s.sup ? r.hold || .75 : 0)) - (r.tox || 0)) * h, 0, 100);
     if (s.t - s.pts[s.pts.length - 1][0] >= 2) s.pts.push([s.t, s.temp]);
     events(s);
   }
@@ -75,20 +81,21 @@
     const w = c.k === 'sup' ? 'Fluids hold the blood pressure up. They don’t touch the bacteria.' : K(s).explain(s, c.k, dn, up);
     s.say = [dn ? 'good' : up ? 'bad' : 'mid', dn ? 'Better' : up ? 'Worse' : 'No real change', `Temperature ${c.temp.toFixed(1)} → ${s.temp.toFixed(1)} °C. ${K(s).gauge(c, s)} ${w}`];
     log(s, `Reviewed: ${dn ? 'better' : up ? 'worse' : 'no change'}. Temp ${s.temp.toFixed(1)}, pulse ${Math.round(s.hr)}.`, up ? 'bad' : '');
-    if (!K(s).source(s) || !s.drug || s.sent === null || c.k === 'keep' || c.k === 'clean' || s.stage >= 5) { ask(s, 'review'); if (options(s).length === 1) later(s, 'keep', 13); }   // nothing to decide yet: look again soon
+    if (K(s).urgent || !K(s).source(s) || !s.drug || s.sent === null || c.k === 'keep' || c.k === 'clean' || s.stage >= 5) { ask(s, 'review'); if (options(s).length === 1) later(s, 'keep', 13); }   // nothing to decide yet: look again soon
   }
 
   // ---- decisions every case shares. Each has: title, what it does, when teams usually pick it, and its effect
   const known = (s, d) => s.stage >= 5 ? (d === best(s) ? ['use', 'Best choice on the lab report'] : ['', left(s, d) < 1 ? 'The lab report says it partly works' : 'The lab report says it works']) : null;
   const SHARED = {
     fluid: { t: 'Fluids and closer monitoring', d: () => 'Buys about two days. It doesn’t treat the infection.', u: () => ['use', 'Always part of treating sepsis'], go(s) { s.sup = s.t + 48; mark(s, 'Fluids', MARK.do); log(s, 'Fluids started. Moved to a monitored bed.'); did(s, 'Fluids and close monitoring', 'Always part of treating sepsis', 'y', 'It bought time to fix the cause.'); later(s, 'sup', 5); } },
-    keep: { t: 'Keep going as you are', d: s => s.drug ? `Stay on ${low(s.drug)} and look again later.` : 'No antibiotic. Look again later.', u: () => ['', 'Fair if the patient is improving'], go(s) { s.say = null; later(s, 'keep', 30); } },
+    keep: { t: 'Keep going as you are', d: s => s.drug ? `Stay on ${low(s.drug)} and look again later.` : 'No antibiotic. Look again later.', u: () => ['', 'Fair if the patient is improving'], go(s) { s.say = null; later(s, 'keep', K(s).pause ? K(s).pause(s) : 30); } },
     wait: { t: 'Wait a day', d: () => 'See if it settles by itself.', u: s => ['rare', K(s).waitU], go(s) { mark(s, 'Wait', MARK.bad); log(s, 'Decided to wait and watch.'); did(s, 'Waited a day', K(s).waitD, 'n', 'The infection grew while you waited.'); s.say = null; later(s, 'wait', 22); } }
   };
-  function swap(s, d, tail) { log(s, `${s.drug ? `Changed ${low(s.drug)} to` : 'Started'} ${low(d)}${tail}`, 'med'); s.drug = d; mark(s, d === 'pair' ? PAIR.short : SHORT[d] || nm(d), MARK.drug); }
+  function swap(s, d, tail) { log(s, `${s.drug ? `Changed ${low(s.drug)} to` : 'Started'} ${low(d)}${tail}`, 'med'); s.drug = d; s.lastDrug = s.t; if (s.firstAt === null) s.firstAt = s.t; mark(s, SHORT[d] || nm(d), MARK.drug); }
   function give(s, d) {
     const was = s.drug, e = left(s, d); s.first = s.first || d; swap(s, d, ', first dose given.');
     did(s, `${was ? 'Changed to' : 'Started'} ${low(d)}`, K(s).drugs[d].when, e === 1 ? 'y' : e ? 'm' : 'n', s.stage >= 5 ? (e < 1 ? 'The lab report says it partly works.' : 'The lab report says it works.') : e === 1 ? 'It does work on this strain.' : e ? 'It only partly works on this strain.' : 'This strain resists it.');
+    if (K(s).dose && K(s).dose(s, was)) return;
     s.say = null; later(s, 'drug', K(s).source(s) ? 16 : 9);
   }
   // the choices open right now
@@ -96,7 +103,7 @@
     const a = K(s).acts(s), P = K(s).power, O = Object.assign({}, SHARED, K(s).actions);
     if (s.sep && s.t >= s.sup && (s.why === 'sepsis' || s.bp < 115)) a.unshift('fluid');
     for (const d of s.stage >= 5 ? working(s) : K(s).guesses(s)) if (d !== s.drug) a.push(d);
-    a.push(K(s).source(s) || s.drug ? 'keep' : 'wait');
+    a.push(s.drug || (K(s).urgent ? s.stage >= 5 : K(s).source(s)) ? 'keep' : 'wait');
     return a.map(id => { const o = P[id] ? { t: `${s.drug ? 'Change to' : 'Start'} ${low(id)}`, d: () => K(s).drugs[id].d, u: () => known(s, id) || K(s).drugs[id].u(s) } : O[id]; return { id, t: typeof o.t === 'function' ? o.t(s) : o.t, d: o.d(s), u: o.u(s) }; });
   }
   function choose(s, id) { if (s.view !== 'decide' || !options(s).some(o => o.id === id)) return; if (K(s).power[id]) give(s, id); else (K(s).actions[id] || SHARED[id]).go(s); }
@@ -118,9 +125,9 @@
   function verdict(s) {
     const g = s.first, e = g ? left(s, g) : 0, top = best(s), D = K(s).drugs, r = K(s).resist, why = Object.keys(r).filter(id => id.split('+').every(x => has(s, x))).map(id => r[id]);
     const a = K(s).panel(s).filter(d => d !== K(s).last || top === d).map(d => ({ id: d, t: `${s.drug === d ? 'Stay on' : s.drug ? 'Change to' : 'Start'} ${low(d)}`, d: D[d].v, u: !left(s, d) ? ['rare', 'The report shows it won’t work'] : d === top ? ['use', D[d].top] : ['', left(s, d) < 1 ? 'Only partly works' : D[d].alt || 'Works too'] }));
-    a.sort((x, y) => (left(s, y.id) > 0) - (left(s, x.id) > 0));   // drugs that work first
+    if (!K(s).quiet) a.sort((x, y) => (left(s, y.id) > 0) - (left(s, x.id) > 0));   // drugs that work first
     if (!top) a.unshift(K(s).rescue(s));
-    return { cls: !g || (e && e < 1) ? 'mid' : e ? 'good' : 'bad', head: !g ? 'Now you know what it is' : e === 1 ? `Your first guess was right: ${low(g)} works` : e ? `Your first guess only partly works: ${low(g)}` : `Your first drug never worked: ${low(g)}`, text: [`This is ${strain(s)}.`].concat(why.length ? why : [K(s).plain(s)]), opts: a };
+    return { cls: !g || (e && e < 1) ? 'mid' : e ? 'good' : 'bad', head: !g ? 'Now you know what it is' : e === 1 ? `Your first guess was right: ${low(g)} ${isAre(g) === 'are' ? 'work' : 'works'}` : e ? `Your first guess only partly works: ${low(g)}` : `Your first drug never worked: ${low(g)}`, text: [`This is ${strain(s)}.`].concat(why.length ? why : [K(s).plain(s)]), opts: a };
   }
   function settle(s, d) {
     if (s.view !== 'verdict') return; s.stage = 5; s.say = null;
@@ -160,12 +167,37 @@
     did(s, out ? 'Took the tube out' : again ? 'Put in a new tube' : 'Swapped the tube', s.need ? 'A new tube is usual when the patient still needs one' : 'Taking it out is usual once nobody needs it', good ? 'y' : 'm', again ? 'The bladder could empty again.' : out ? (s.need ? 'It cleared the slime, but this patient can’t empty their bladder without one.' : 'It took the slime with it, and nothing can grow on a tube that isn’t there.') : s.need ? 'It got rid of the slime and the bladder could still empty.' : 'It got rid of the slime, but they no longer needed a tube at all.');
     later(s, again ? 'back' : 'tube', 7);
   }
+  // ================================================================ case 3: pneumonia with sepsis
+  // where things are on the chest X-ray. The picture is a mirror: the patient's right lung is on your left
+  const film = s => ({ x: s.need ? 292 : 128, patch: 160, pus: 232 }), sealed = s => s.pus && !s.drained;
+  // reading an X-ray. The first one asks where the pneumonia is, later ones whether there is fluid
+  function xray(s, x, y, who) {
+    const F = film(s), L = Math.abs(x - F.x), side = s.need ? 'left' : 'right';
+    if (!s.placed) {
+      if (!who && Math.hypot(L / 56, (y - F.patch) / 46) > 1) { s.wrong = x > 168 && x < 262 ? 'heart' : sealed(s) && L < 64 && y > 200 ? 'low' : 'clear'; return; }
+      did(s, 'Read the chest X-ray', 'Usual with a cough, fever and low oxygen', s.wrong ? 'm' : 'y', who ? `The radiologist found it in the ${side} lung.` : s.wrong ? 'You found it on a second look.' : 'You found it first time.');
+      s.wrong = 0; s.placed = true; s.filmed = s.t; log(s, `X-ray: pneumonia, ${side} lower lung.`, 'lab'); if (sealed(s)) return;   // there is fluid on this one too, so keep looking
+      return quick(s, .02, () => ['good', `Pneumonia in the ${side} lower lung`, 'Air looks black on an X-ray. That part is white because the air sacs are full of fluid and white cells.']);
+    }
+    s.filmed = s.t;
+    if (!sealed(s)) { if (!who) { s.wrong = 'none'; return; } return dry(s); }
+    s.wrong = 0; const q = who ? .8 : clamp(1.12 - Math.hypot(L / 58, (y - F.pus) / 24) * .75, .05, 1); s.b *= 1 - .5 * q; s.drained = q > .45;
+    mark(s, 'Drain in', MARK.do); log(s, `Chest drain put in, ${s.drained ? 'cloudy fluid out' : 'almost nothing out'}.`); did(s, 'Drained the fluid around the lung', 'Usual when infected fluid collects', s.drained ? 'y' : 'm', s.drained ? 'Drugs barely reach fluid like that, so it had to come out.' : 'The drain missed most of it, so it needed doing again.');
+    if (s.sent === null) send(s, 'Chest fluid'); if (!s.drained) s.filmed = -99; s.say = null; later(s, 'chest', 7);
+  }
+  // calling the X-ray clear
+  function dry(s) {
+    s.wrong = 0; const missed = sealed(s); s.filmed = s.t; log(s, 'X-ray: no fluid seen around the lung.', 'lab');
+    did(s, 'Called the second X-ray clear', 'Worth checking when a fever won’t settle', missed ? 'n' : 'y', missed ? 'There was fluid at the bottom of the lung, and it was missed.' : 'There was no fluid, so nothing needed draining.');
+    quick(s, .02, () => ['mid', 'No fluid seen', s.drug ? 'So the drug is wrong for these bacteria, or it needs more time.' : 'The infection is in the lung itself.']);
+  }
+  const mins = s => s.t < 1.5 ? `${Math.round(s.t * 60)} minutes` : `${Math.round(s.t)} hours`;
   const drug = (d, u, when, v, top, alt) => ({ d, u, when, v: v || d, top, alt });
   const rod = s => s.org === 'paer' ? 'Pseudomonas' : 'E. coli', cre = s => has(s, 'kpc') || has(s, 'ndm');
 
   const CASES = {
     wound: {
-      org: 'saureus', day: 4, last: 'cipro',
+      org: 'saureus', day: 4, hour: 8, last: 'cipro',
       power: { cefazolin: 1, vanc: .75, linezolid: .7, cipro: .6 },   // how hard each drug hits when nothing resists it
       panel: () => ['cefazolin', 'vanc', 'linezolid', 'cipro'],
       guesses: s => ['cefazolin', 'vanc'].concat(s.drug || s.why === 'gram' || s.stage >= 2 ? ['linezolid'] : []),
@@ -212,8 +244,9 @@
       noDrug: s => { if (s.drained) clean(s); else s.view = 'drain'; }
     },
     tube: {
-      org: 'ecoli', day: 18, last: 'colistin',
+      org: 'ecoli', day: 18, hour: 8, last: 'colistin',
       power: { ceftriaxone: 1, cipro: 1, mero: 1, cza: 1, pair: .9, gent: .9, colistin: .8 },
+      mix: { pair: s => s.org === 'paer' ? .8 : 1 },   // avibactam shields aztreonam from the enzymes that destroy it, so this beats every gene in the game, but it is weaker on Pseudomonas
       // the last-line drugs are only tested once meropenem fails
       panel: s => ['ceftriaxone', 'cipro', 'mero'].concat(left(s, 'mero') ? [] : ['cza', 'pair'], ['gent', 'colistin']).filter(d => d !== 'colistin' || !left(s, 'mero')),
       guesses: s => ['ceftriaxone', 'mero'].concat(s.drug || s.why !== 'start' ? ['cipro'] : []),
@@ -280,9 +313,88 @@
         swap: { t: s => s.tube === 'out' ? 'Put in a new tube' : 'Swap it for a new tube', d: s => s.sent === null ? 'Send urine to the lab at the same time.' : s.tube === 'out' ? 'Lets the bladder empty.' : 'The slime on it goes too.', u: () => ['use', 'Usual if they still need one'], go: s => tubeTo(s, 'swap') },
         sample: { t: 'Send urine to the lab', d: () => 'Without it you won’t learn which drugs work.', u: () => ['use', 'Usual before the first dose'], go: s => tubeTo(s, null) }
       }
+    },
+    lung: {
+      org: 'spneumo', day: 1, hour: 14, urgent: true, quiet: true, last: null,
+      power: { duo: 1, trio: 1, amox: 1, ceftriaxone: 1, vanc: .85, linezolid: .85 },
+      // azithromycin alone is weak against pneumonia this bad, so it only half covers for ceftriaxone
+      mix: { duo: s => one(s, 'ceftriaxone') || one(s, 'azithro') / 2, trio: s => one(s, 'ceftriaxone') || one(s, 'vanc') || one(s, 'azithro') / 2 },
+      panel: () => ['amox', 'ceftriaxone', 'vanc', 'linezolid'],
+      guesses: s => ['duo', 'trio'].concat(s.stage >= 2 ? ['amox'] : []),
+      drugs: {
+        duo: drug('Covers the usual causes of pneumonia, including the ones that don’t grow on a plate.', s => tough(s) ? ['', 'Usual, but teams add vancomycin after recent IV antibiotics'] : ['use', 'Usual first choice for severe pneumonia'], 'Usual first choice for severe pneumonia'),
+        trio: drug('Also covers MRSA and very resistant pneumococcus. Harder on the kidneys.', s => tough(s) ? ['use', 'Common after a hospital stay with IV antibiotics'] : ['', 'Usually kept for patients at risk of MRSA'], 'Common after a hospital stay with IV antibiotics'),
+        amox: drug('A narrow drug. Kills pneumococcus if it isn’t resistant.', () => ['', 'Too narrow until the lab has a name'], 'Common once the lab says it works', 'The narrowest choice, so it spares the most helpful bacteria.', 'Usual once the lab says it works'),
+        ceftriaxone: drug('One dose a day.', () => ['', 'Usually given with azithromycin at first'], 'Usually given with azithromycin at first', 'One dose a day. Broader than amoxicillin.', 'Usual when amoxicillin fails', 'Works, but it’s broader than it needs to be'),
+        vanc: drug('Harder on the kidneys.', () => ['', 'Kept for resistant strains'], 'Kept for resistant strains', null, 'Usual when ceftriaxone fails', 'Works, but it’s usually saved for resistant strains'),
+        linezolid: drug('Usually kept in reserve.', () => ['', 'Kept for resistant strains'], 'Kept for resistant strains', null, 'Usual when vancomycin fails too', 'Works, but it’s usually kept in reserve')
+      },
+      genes: {
+        capsule: { say: 'Its capsule hid it from white cells until antibodies arrived.' },
+        toxin: { harm: 1.15, soak: 1.3, say: 'Its toxin punched holes in the lung, so fluid built up faster.' },
+        phase: { ab: .75, say: 'It kept changing its surface, so antibodies gripped it less well.' },
+        nuclease: { imm: .92, say: 'Its nuclease cut through the DNA nets that white cells throw.' },
+        fh: { imm: .92, say: 'It wore a human protein, factor H, that tells complement to leave it alone.' }
+      },
+      resist: {
+        blac: 'It makes an enzyme that breaks amoxicillin.',
+        pbp2a: 'It has patchwork wall-building proteins, pieced together from other bacteria’s DNA. Amoxicillin and ceftriaxone can’t grip them.',
+        erm: 'It carries erm, which changes the ribosome so azithromycin can’t hold on.',
+        vanA: 'It carries vanA, which changes the piece of cell wall that vancomycin grips.',
+        cfr: 'It carries cfr, which alters the ribosome so linezolid can’t hold on.'
+      },
+      plain: () => 'Nothing here would stop the usual drugs, so you can move to a narrower one.',
+      strain: s => has(s, 'pbp2a') || has(s, 'vanA') ? 'resistant pneumococcus' : 'ordinary pneumococcus',
+      clue: s => tough(s) ? 'They were in hospital on IV antibiotics two months ago, so a resistant strain is more likely.' : 'They have had no antibiotics or hospital stays this year, so a resistant strain is less likely.',
+      begin(s) {
+        s.b = .88; s.temp = 39.4; s.hr = 128; s.bp = 98; s.hp = 72; s.sep = true; s.pts = [[0, 39.4]]; s.focus = 6;
+        log(s, tough(s) ? 'In hospital on IV antibiotics two months ago.' : 'No antibiotics or hospital stays this year.'); log(s, 'Smoker. Never had a pneumonia vaccine.'); log(s, 'Temp 39.4, pulse 128, pressure 98, oxygen 88%. Confused. Sepsis.', 'bad');
+      },
+      source: s => !sealed(s),
+      rates(s, h) {
+        // pus collects around a lung that stays heavily infected
+        if (s.b > .55 && !s.pus) { s.soak += h * mod(s, 'soak'); if (s.soak > 21 && s.t > 30) s.pus = true; }
+        // antibodies that fit the capsule arrive during the third day here, about a week into the illness
+        const ab = .062 * clamp((s.t - 60) / 24, 0, 1) * mod(s, 'ab'), shut = sealed(s);
+        return { imm: (shut ? .006 : .014) + ab, kill: .054 * (shut ? .35 : 1), harm: 2.3 * (s.oxygen ? 1 : 1.35) * (s.ecmo ? .1 : s.icu ? .3 : 1), hold: .35, bp: (s.t < s.sup ? 6 : 0) + (s.icu ? 14 : 0) };
+      },
+      event(s) {
+        if (s.bp < 90 && !s.icu && !s.full && s.t > 1.5) { s.full = true; s.say = null; s.check = null; log(s, 'Pressure still falling. Septic shock.', 'bad'); ask(s, 'shock'); return true; }
+        return false;
+      },
+      // the first dose goes in within minutes, and the clock that matters is how long it took
+      dose(s, was) {
+        if (!was) did(s, `First dose after ${mins(s)}`, 'Within an hour of spotting sepsis', s.t <= 1 ? 'y' : s.t <= 3 ? 'm' : 'n', s.t <= 1 ? 'Early treatment is what saves most lives in sepsis.' : 'Every hour of delay gave the bacteria more time.');
+        if (s.t > 2) return false; quick(s, .15, () => ['mid', `${nm(s.drug)} ${isAre(s.drug)} going in`, 'You won’t see a difference for a day or so, and the lab can’t confirm it yet.']); return true;
+      },
+      lab: { gram: 13, id: 29, ast: 48, about: { spneumo: 'Many people carry it in the nose without harm. It is the most common bacterial cause of pneumonia.' } },
+      stain: { pic: 'dip', name: 'Gram-positive cocci in pairs', usual: 'Purple pairs with pointed ends suggest pneumococcus', why: 'They kept the purple dye because their wall is thick. Pointed pairs usually mean pneumococcus. The pale halo around them is the capsule.' },
+      discs: [['Oxacillin', 'amox', 'It stands in for amoxicillin.'], ['Ceftriaxone', 'ceftriaxone'], ['Erythromycin', 'azithro', 'It stands in for azithromycin.'], ['Vancomycin', 'vanc']],
+      gauge: (c, s) => `Oxygen ${c.o2} → ${oxy(s)}%.`,
+      explain(s, k, dn, up) {
+        const e = s.drug ? left(s, s.drug) : 0, body = s.t > 84;
+        if (k === 'chest') return s.drained ? 'The infected fluid was shielding the bacteria, and now it’s draining.' : 'The drain missed most of the fluid, so it is still shielding the bacteria.';
+        if (!s.drug) return dn && body ? 'Their own antibodies have arrived, but no drug is helping them.' : 'No antibiotic is running, so the bacteria keep multiplying in the lung.';
+        if (dn) return s.stage < 5 ? 'That fits with the drug working, but the lab hasn’t confirmed it.' : e ? 'The drug is winning.' : body ? 'Their own antibodies have arrived, so white cells can finally grip the capsule.' : 'The body is doing this, not the drug.';
+        if (s.stage >= 5) return !e ? 'The report said this drug wouldn’t work, and it isn’t.' : s.t - s.lastDrug > 24 ? 'The report says this drug works, so why isn’t the fever settling? Something may be shielding the bacteria.' : 'The drug works on this strain, but it needs a day or two.';
+        return s.t < 36 ? 'Fever often takes two or three days to settle, even on the right drug.' : 'Either this drug doesn’t work on these bacteria, or something is shielding them from it.';
+      },
+      pause: s => s.t < 12 ? 6 : s.t < 24 ? 10 : 22, rest: 'Lungs take weeks to recover fully.', waitU: 'Sepsis is treated before the lab answers', waitD: 'Sepsis is treated before the lab answers',
+      acts: s => [!s.oxygen && 'oxygen', s.sent === null && 'culture', !s.icu && (s.why === 'shock' || (s.sup && s.t > 4 && (s.bp < 104 || s.hp < 45))) && 'icu', (!s.placed || (s.t > 20 && s.t - s.filmed >= 12 && !s.drained)) && 'film'].filter(Boolean),
+      actions: {
+        oxygen: { t: 'Give oxygen', d: () => 'Takes 3 minutes.', u: () => ['use', 'Usual at once when oxygen is this low'], go(s) { s.oxygen = true; mark(s, 'Oxygen', MARK.do); log(s, 'Oxygen mask on.'); did(s, 'Gave oxygen', 'Usual at once when it is below about 90%', s.t < 1 ? 'y' : 'm', s.t < 1 ? 'Their organs stopped running short.' : 'They ran short for longer than they needed to.'); quick(s, .05, () => ['good', `Oxygen is up to ${oxy(s)}%`, 'It buys time. It doesn’t touch the infection.']); } },
+        culture: { t: 'Take blood for the lab', d: s => s.t < 3 ? 'Takes 8 minutes.' : 'Shows what it is and which drugs work.', u: s => ['use', s.drug ? 'Better late than never' : 'Usual just before the first antibiotic'], go(s) { mark(s, 'Blood test', MARK.do); if (!s.drug) did(s, 'Took blood before the antibiotic', 'Usual, if it doesn’t hold up treatment', 'y', 'The bacteria grew at full speed in the bottle.'); send(s, 'Blood'); quick(s, .13, () => ['mid', 'Blood is on its way to the lab', 'The first answer takes about half a day. The drug report takes two.']); } },
+        fluid: { t: s => s.sup ? 'Give more fluids' : 'Give fluids into a vein', d: () => 'Takes 10 minutes to start. Lifts the blood pressure for about a day.', u: () => ['use', 'Usual when sepsis lowers the pressure'], go(s) { const again = !!s.sup; s.sup = s.t + 30; mark(s, 'Fluids', MARK.do); log(s, again ? 'More fluids given.' : 'Fluids running fast into a vein.'); did(s, again ? 'Gave more fluids' : 'Gave fluids', 'Usual when sepsis lowers the pressure', 'y', 'It kept blood reaching the organs.'); quick(s, .17, () => ['mid', 'Fluids are running', `Pressure is ${Math.round(s.bp)}. Fluids hold it up for a while. They don’t touch the bacteria.`]); } },
+        icu: { t: 'Move to intensive care', d: () => 'Machines help the breathing, and stronger drugs hold up the blood pressure.', u: () => ['use', 'Usual when fluids aren’t enough'], go(s) { s.icu = true; s.oxygen = true; mark(s, 'Intensive care', MARK.do); log(s, 'Moved to intensive care.'); did(s, 'Moved to intensive care', 'Usual when fluids aren’t enough', 'y', 'It kept them alive while the treatment, or their antibodies, caught up.'); quick(s, .5, () => ['mid', 'Intensive care has taken over', 'This holds the body up. The infection still has to be beaten.']); } },
+        film: { t: s => s.placed ? 'X-ray the chest again' : 'X-ray the chest', d: s => s.placed ? 'Looks for fluid collecting around the lung.' : s.t < 3 ? 'Takes 20 minutes.' : 'Shows where the infection is.', u: s => s.placed ? (s.temp > 38.2 ? ['use', 'Common when the fever isn’t settling'] : ['', 'Not usually needed if they are improving']) : s.drug ? ['use', 'Usual once treatment has started'] : ['', 'Usual, but not before the first dose if they are septic'], go(s) { if (!s.placed && !s.drug) did(s, 'X-rayed before treating', 'Septic patients usually get the drug first', 'm', 'It cost 20 minutes before the first dose.'); s.say = null; s.view = 'run'; for (let i = 0; i < 7 && s.view === 'run'; i++) step(s, .05); if (s.view === 'run') s.view = 'xray'; } },
+        wait: { t: s => s.sent === null ? 'Wait and watch' : 'Wait for the lab', d: s => s.sent === null ? 'See how they do without treatment.' : 'See what grows before choosing a drug.', u: () => ['rare', 'Sepsis is treated before the lab answers'], go(s) { mark(s, 'Wait', MARK.bad); log(s, 'Decided to wait before treating.'); did(s, 'Waited before treating', 'Sepsis is treated before the lab answers', 'n', 'They got sicker while nothing was treating the infection.'); s.say = null; later(s, 'wait', 6); } }
+      },
+      rescue: () => ({ id: 'hold', t: 'Put them on a heart-lung machine and wait for antibodies', d: 'No drug here works. The machine adds oxygen to their blood while their own antibodies build up.', u: ['use', 'A last resort, when nothing else is left'] }),
+      noDrug(s) { s.icu = s.oxygen = s.ecmo = true; mark(s, 'Heart-lung machine', MARK.do); log(s, 'No drug works. Heart-lung machine started.'); did(s, 'Used a heart-lung machine', 'A last resort, when no drug works', 'y', 'It kept them alive until their antibodies let white cells grip the capsule.'); later(s, 'keep', 14); }
     }
   };
   const blocked = s => s.need && s.tube === 'out' && s.t - s.moved >= 8;
+  const tough = s => ['pbp2a', 'vanA', 'cfr'].some(id => has(s, id));   // the same, for pneumonia
   const rare = s => ['esbl', 'kpc', 'ndm'].some(id => has(s, id)) || s.org === 'paer';   // a history that points to resistance
   function tubeTo(s, to) { s.next = to; if (s.sent !== null) urine(s, null); else if (s.tube === 'out') urine(s, 'new'); else { s.say = null; s.view = 'urine'; } }
   // the places urine can come from right now
@@ -290,5 +402,5 @@
   const spots = s => s.tube === 'new' ? ['bag', 'new'] : ['bag', 'old'].concat(s.next === 'swap' || (s.next === 'out' && !s.need) ? ['new'] : []);
   const cleanest = s => spots(s).pop();   // where a nurse would take it
 
-  G.RogueHospital = { CASES, newCase, step, options, choose, cut, urine, spots, cleanest, rod, blocked, stain, discs, verdict, settle, works, left, working, best, strain, clue, helpers, when, nm, low };
+  G.RogueHospital = { CASES, newCase, step, options, choose, cut, urine, spots, cleanest, rod, blocked, xray, dry, film, sealed, oxy, mins, isAre, stain, discs, verdict, settle, works, left, working, best, strain, clue, helpers, when, nm, low };
 })(typeof window !== 'undefined' ? window : globalThis);

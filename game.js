@@ -133,12 +133,13 @@
     const one = (c, n, h, p, done, mine, mineT, first, plain, none) => `<div class="case"><div class="k">Case ${n}${done ? ' · ✓ Treated' : ''}</div><h2>${h}</h2><p>${p}</p>
       <div class="st1">${mine ? `<button data-case="${c}" data-strain="mine"><b>Treat the strain you evolved</b><span>${mineT} You know which genes it picked up, but the ward doesn’t.</span></button>` : ''}<button data-case="${c}" data-strain="${first}"><b>Treat an ordinary strain</b><span>${mine ? plain : none}</span></button></div></div>`;
     if (w) $('cases').innerHTML = one('wound', 1, 'The wound that turned red', 'Three days after an operation, an 81-year-old has a fever and a wound leaking pus. You choose when to operate, which drug to give and what to send to the lab.', prog.treated, prog.strain, 'Your last S. aureus.', 'mssa', 'The kind most people carry.', 'Finish a game as S. aureus and you can treat the strain you evolved instead.')
-      + one('tube', 2, 'The tube that stayed in', 'After 18 days with a urinary tube, a 74-year-old wakes up feverish and confused. Slime on the tube shields the bacteria, so the drug is only half the answer.', prog.treated2, prog.strain2, prog.strain2 ? `Your last ${B.ORGS[prog.strain2.org].short}.` : '', 'ecoli', 'The kind that lives in most people’s gut.', 'Finish a game as E. coli or P. aeruginosa and you can treat the strain you evolved instead.');
+      + one('tube', 2, 'The tube that stayed in', 'After 18 days with a urinary tube, a 74-year-old wakes up feverish and confused. Slime on the tube shields the bacteria, so the drug is only half the answer.', prog.treated2, prog.strain2, prog.strain2 ? `Your last ${B.ORGS[prog.strain2.org].short}.` : '', 'ecoli', 'The kind that lives in most people’s gut.', 'Finish a game as E. coli or P. aeruginosa and you can treat the strain you evolved instead.')
+      + one('lung', 3, 'The cough that turned into sepsis', 'A 67-year-old smoker arrives confused and short of breath. The lab needs two days to say which drugs work, and they don’t have two days. You have to treat first and find out later.', prog.treated3, prog.strain3, 'Your last S. pneumoniae.', 'plain', 'The kind many healthy people carry in the nose.', 'Finish a game as S. pneumoniae and you can treat the strain you evolved instead.');
   }
   $('sides').addEventListener('click', e => { const b = e.target.closest('[data-side]'); if (b) { side = b.dataset.side; renderLevels(); } });
   $('cases').addEventListener('click', e => { const b = e.target.closest('[data-strain]'); if (b) Ward.start(b.dataset.case, b.dataset.strain); });
   $('swap').addEventListener('click', () => { side = 'ward'; openStart(); });
-  Ward.init({ strain: c => c === 'tube' ? prog.strain2 : prog.strain && { org: 'saureus', traits: prog.strain }, leave() { side = 'ward'; openStart(); }, well(c) { const k = c === 'tube' ? 'treated2' : 'treated'; if (!prog[k]) { prog[k] = 1; saveProg(); } } });
+  Ward.init({ strain: c => c === 'tube' ? prog.strain2 : c === 'lung' ? prog.strain3 : prog.strain && { org: 'saureus', traits: prog.strain }, leave() { side = 'ward'; openStart(); }, well(c) { const k = { wound: 'treated', tube: 'treated2', lung: 'treated3' }[c]; if (!prog[k]) { prog[k] = 1; saveProg(); } } });
   function renderLevels() {
     renderSides();
     $('levels').innerHTML = M.LEVELS.map((l, i) => {
@@ -560,7 +561,7 @@
     $('endstats').innerHTML = [[mins, 'played'], [S.stat.founded, 'bases planted'], [S.stat.lost, 'bases lost'], [S.stat.killed, 'immune cells killed'], [S.stat.burst, 'patches of tissue destroyed'], [S.stat.healed, 'patches repaired']].map(a => `<div><b>${a[0]}</b><span>${a[1]}</span></div>`).join('');
     const nx = S.level + 1 < M.LEVELS.length; $('next').hidden = !win; $('next').textContent = nx ? 'Next patient' : 'Finish'; $('again').className = win ? 'ghost' : 'prime';
     $('keepw').innerHTML = ''; $('swap').hidden = !(win && S.level === 3);
-    if (S.org === 'saureus') prog.strain = S.traits.slice(); else if (ORG.gram === '-') prog.strain2 = { org: S.org, traits: S.traits.slice() };
+    if (S.org === 'saureus') prog.strain = S.traits.slice(); else if (S.org === 'spneumo') prog.strain3 = { org: S.org, traits: S.traits.slice() }; else if (ORG.gram === '-') prog.strain2 = { org: S.org, traits: S.traits.slice() };
     saveProg();
     if (win) {
       prog.won[S.level] = 1; prog.open = Math.max(prog.open, Math.min(M.LEVELS.length, S.level + 2)); saveProg();
