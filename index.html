@@ -120,6 +120,7 @@
   #sides{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:640px;margin:0 auto 18px} #sides button{padding:11px 14px;border-radius:12px;border:1px solid var(--line);background:rgba(10,14,30,.88);text-align:center;min-height:44px}
   #sides b{display:block;font:700 16px/1.3 Sora,sans-serif} #sides span{display:block;font-size:13px;line-height:1.35;color:#b9c4e2} #sides [aria-pressed=true]{border-color:var(--bug);box-shadow:0 0 0 1px var(--bug)} #sides [data-side=ward][aria-pressed=true]{border-color:#ffd27a;box-shadow:0 0 0 1px #ffd27a} #sides button:disabled b{color:var(--mut)}
   #cases .case{max-width:640px;margin:0 auto;padding:20px 22px;border-radius:16px;border:1px solid #35406a;background:rgba(12,17,36,.94)} #cases h2{font:700 21px/1.2 Sora,sans-serif;margin:3px 0 8px} #cases .k{font-weight:600;font-size:14px;color:#ffd27a} #cases p{color:#c3cce6} #cases .st1{display:grid;gap:9px;margin-top:15px}
+  #cases .case+.case{margin-top:12px}
   #cases .st1 button{padding:12px 15px;border-radius:12px;border:1px solid #35406a;background:#171e38;text-align:left} #cases .st1 button:hover{border-color:#ffd27a;background:#1d2547} #cases .st1 b{display:block;font:700 16px/1.35 Sora,sans-serif} #cases .st1 span{display:block;font-size:14px;color:#b9c4e2}
   .box{width:min(1000px,100%);max-height:calc(100dvh - 40px);overflow:auto}
   h1{font:800 clamp(26px,5vw,44px)/1.05 Sora,sans-serif;letter-spacing:.03em;text-align:center}
@@ -291,6 +292,7 @@
   #hosp .wells{display:flex;gap:8px;justify-content:center;margin-top:10px;font-size:13px;text-align:center;color:var(--mut)}#hosp .wells i{display:block;width:38px;height:38px;border-radius:50%;margin:0 auto 3px;border:2px solid #45507a}
   #hosp table{width:100%;border-collapse:collapse;font-size:14.5px}#hosp td{padding:9px 8px 9px 0;border-top:1px solid var(--line);vertical-align:top}#hosp td:first-child{white-space:nowrap;color:var(--mut)}#hosp td b{display:block}
   #hosp .y{color:var(--good)}#hosp .n{color:var(--bad)}#hosp .m{color:var(--lamp)}
+  #hosp .last{max-width:330px;margin:6px auto 0}#hosp .last td:first-child{white-space:normal;color:inherit;width:64%}#hosp .last td{padding:7px 8px 7px 0} #hosp [data-s]:focus-visible{outline:none}#hosp [data-s]:focus-visible .hit{stroke:#fff;stroke-width:4}
   #hosp .foot{font-size:14px;color:var(--mut);margin-top:14px}#hosp .foot a{color:var(--lab)}
   #hosp .vit{display:none}
   @media(max-width:1000px){#hosp header h1{width:100%}#hosp .vit{display:flex;justify-content:space-between;padding:9px 16px 11px;font-size:14px;color:var(--mut)}#hosp .vit b{display:block;font:700 19px/1.2 var(--mono)}#hosp main{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#hosp .know{grid-template-columns:minmax(0,1fr)}#hosp .know div{display:flex;justify-content:space-between;gap:12px;padding-top:7px}#hosp .know b{text-align:right}#hosp #w-kn .hd{display:block}}
@@ -345,15 +347,15 @@
   <div class="row"><button class="prime" id="next">Next patient</button><button class="ghost" id="again">Play this level again</button><button class="ghost" id="endlab">Read the chart</button><button class="ghost" id="swap" hidden>Switch sides: play the hospital</button><button class="ghost" id="tolev">Levels</button></div></div></div>
 
 <div id="hosp"><div class="wrap">
-<header><h1>Case 1: the wound that turned red</h1><span id="w-clock"></span><button class="top" id="w-fast">Speed ×1</button><button class="top" id="w-again">Start over</button><button class="top" id="w-leave">Levels</button></header>
+<header><h1></h1><span id="w-clock"></span><button class="top" id="w-fast">Speed ×1</button><button class="top" id="w-again">Start over</button><button class="top" id="w-leave">Levels</button></header>
 <main><div class="col"><div id="w-ward"></div>
-<section class="pan" id="w-kn"><div class="hd"><h3>What you know</h3><span>81, diabetic, three days after surgery</span></div><div class="know" id="w-know"></div></section>
+<section class="pan" id="w-kn"><div class="hd"><h3>What you know</h3><span id="w-who"></span></div><div class="know" id="w-know"></div></section>
 <section class="pan" id="w-ch"><div class="hd"><h3>Temperature, °C</h3><span>Marks show what you did</span></div><svg id="w-chart" role="img" aria-label="Temperature over time"></svg></section></div>
 <div class="col"><section class="pan" id="w-act" tabindex="-1" aria-live="polite"></section>
 <section class="pan" id="w-rec"><div class="hd"><h3>Patient chart</h3></div><ul id="w-log"></ul></section></div></main>
-<p class="foot">The patient and all numbers are made up, and it isn’t medical advice. The choices follow <a target="_blank" rel="noopener" href="https://academic.oup.com/cid/article/59/2/e10/2895845">US guidance on skin and wound infections</a>, a <a target="_blank" rel="noopener" href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3206863">study comparing drugs for ordinary staph</a> and <a target="_blank" rel="noopener" href="https://www.cdc.gov/mrsa/php/laboratories">CDC notes on MRSA testing</a>.</p>
+<p class="foot">The patient and all numbers are made up, and it isn’t medical advice. <span id="w-src"></span></p>
 </div></div>
 
-<script src="biology.js"></script><script src="body.js"></script><script src="boss.js"></script><script src="engine.js"></script><script src="render.js"></script><script src="hospital.js"></script><script src="ward.js"></script><script src="game.js"></script>
+<script src="biology.js"></script><script src="body.js"></script><script src="boss.js"></script><script src="engine.js"></script><script src="render.js"></script><script src="hospital.js"></script><script src="scenes.js"></script><script src="ward.js"></script><script src="game.js"></script>
 </body>
 </html>

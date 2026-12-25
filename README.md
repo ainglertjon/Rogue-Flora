@@ -35,9 +35,11 @@ A level takes about 8 to 23 minutes, and the patient goes home after 30.
 
 Win level 4, or open every level, and you can switch sides. You run the hospital: one patient, and decisions about when to operate, which drug to give and what to send to the lab. The game pauses for each one, says when teams usually choose it, and shows you twice how it went: first in the patient, then in the lab report.
 
-Case 1 is an infected surgical wound. You find the pus on an ultrasound, focus a microscope to read the Gram stain, and read which drugs work on a culture plate. **The strain can be the last *S. aureus* you evolved.** If you gave it mecA, cefazolin does nothing. If you gave it everything, no drug works, and the wound has to be cleaned out by hand.
+**Case 1** is an infected surgical wound. You find the pus on an ultrasound, focus a microscope to read the Gram stain, and read which drugs work on a culture plate. **The strain can be the last *S. aureus* you evolved.** If you gave it mecA, cefazolin does nothing. If you gave it everything, no drug works, and the wound has to be cleaned out by hand.
 
-The patient and numbers are made up, and it is not medical advice. The choices follow [US guidance on skin and wound infections](https://academic.oup.com/cid/article/59/2/e10/2895845), a [study comparing drugs for ordinary staph](https://pmc.ncbi.nlm.nih.gov/articles/PMC3206863) and [CDC notes on MRSA testing](https://www.cdc.gov/mrsa/php/laboratories).
+**Case 2** is a urinary catheter that stayed in for 18 days. The slime (biofilm) on the tube keeps feeding the infection, so the right drug on its own still loses. You decide whether the tube comes out or is swapped, which depends on whether this patient can manage without one, and where to take the urine sample. Here the strain can be the last *E. coli* or *P. aeruginosa* you evolved.
+
+The patients and numbers are made up, and it is not medical advice. Case 1 follows [US guidance on skin and wound infections](https://academic.oup.com/cid/article/59/2/e10/2895845), a [study comparing drugs for ordinary staph](https://pmc.ncbi.nlm.nih.gov/articles/PMC3206863) and [CDC notes on MRSA testing](https://www.cdc.gov/mrsa/php/laboratories). Case 2 follows US guidance on [catheter infections](https://academic.oup.com/cid/article-lookup/doi/10.1086/650482) and [resistant bacteria](https://www.aafp.org/afp/2024/0800/practice-guidelines-resistant-bacterial-infections), and [CDC advice on catheters](https://www.cdc.gov/infection-control/hcp/cauti/summary-of-recommendations.html).
 
 ## The bosses
 
@@ -102,7 +104,8 @@ Plain HTML, CSS and JavaScript, with no libraries and no build step. Open `index
 | `render.js` | WebGL 2: tissue in one fragment shader, everything that moves as lit sprites, then a glow pass. The heart beats, the vessels carry its pulse, and both race as the patient sickens. Sepsis leaks colour out of the vessels and mottles the tissue. Falls back to a flat 2D picture |
 | `game.js` | Controls, map, chart, genes, levels, sound |
 | `hospital.js` | The hospital side's rules, with no page attached. Which drugs work comes from `biology.js` |
-| `ward.js` | The hospital side on screen: ward, chart, decisions and the three hands-on tests |
+| `scenes.js` | What each hospital case looks like and says |
+| `ward.js` | The hospital side on screen: ward, chart, decisions and the hands-on tests |
 | `test/play.js` | Scripted players that run whole games in Node |
 
 ```bash

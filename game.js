@@ -123,20 +123,22 @@
 
   // ---------------------------------------------------------------- levels
   let selLv = 0, side = 'bug';
-  // the hospital side: it opens once you have beaten level 4, and you treat the last S. aureus you evolved
+  // the hospital side: it opens once you have beaten level 4, and you can treat the strains you evolved
   const Ward = window.RogueWard, wardOpen = () => prog.open > 4;
   function renderSides() {
     const w = side === 'ward'; for (const b of $('sides').children) { b.setAttribute('aria-pressed', b.dataset.side === side); b.disabled = b.dataset.side === 'ward' && !wardOpen(); }
     $('wlock').textContent = wardOpen() ? 'Find the cause, choose the treatment' : 'Opens when you win level 4';
     $('ssub').textContent = w ? 'You are the hospital. Work out what is making the patient ill, and treat them before it wins.' : 'You are the infection. Plant bases, move on before the response arrives, and reach the next patient.';
     for (const i of ['levels', 'pick', 'how', 'helps']) $(i).hidden = w; $('cases').hidden = !w;
-    if (w) $('cases').innerHTML = `<div class="case"><div class="k">Case 1${prog.treated ? ' · ✓ Treated' : ''}</div><h2>The wound that turned red</h2><p>Three days after an operation, an 81-year-old has a fever and a wound leaking pus. You choose when to operate, which drug to give and what to send to the lab.</p>
-      <div class="st1">${prog.strain ? '<button data-strain="mine"><b>Treat the strain you evolved</b><span>Your last S. aureus. You know which genes it picked up, but the ward doesn’t.</span></button>' : ''}<button data-strain="mssa"><b>Treat an ordinary strain</b><span>${prog.strain ? 'The kind most people carry.' : 'Finish a game as S. aureus and you can treat the strain you evolved instead.'}</span></button></div></div>`;
+    const one = (c, n, h, p, done, mine, mineT, first, plain, none) => `<div class="case"><div class="k">Case ${n}${done ? ' · ✓ Treated' : ''}</div><h2>${h}</h2><p>${p}</p>
+      <div class="st1">${mine ? `<button data-case="${c}" data-strain="mine"><b>Treat the strain you evolved</b><span>${mineT} You know which genes it picked up, but the ward doesn’t.</span></button>` : ''}<button data-case="${c}" data-strain="${first}"><b>Treat an ordinary strain</b><span>${mine ? plain : none}</span></button></div></div>`;
+    if (w) $('cases').innerHTML = one('wound', 1, 'The wound that turned red', 'Three days after an operation, an 81-year-old has a fever and a wound leaking pus. You choose when to operate, which drug to give and what to send to the lab.', prog.treated, prog.strain, 'Your last S. aureus.', 'mssa', 'The kind most people carry.', 'Finish a game as S. aureus and you can treat the strain you evolved instead.')
+      + one('tube', 2, 'The tube that stayed in', 'After 18 days with a urinary tube, a 74-year-old wakes up feverish and confused. Slime on the tube shields the bacteria, so the drug is only half the answer.', prog.treated2, prog.strain2, prog.strain2 ? `Your last ${B.ORGS[prog.strain2.org].short}.` : '', 'ecoli', 'The kind that lives in most people’s gut.', 'Finish a game as E. coli or P. aeruginosa and you can treat the strain you evolved instead.');
   }
   $('sides').addEventListener('click', e => { const b = e.target.closest('[data-side]'); if (b) { side = b.dataset.side; renderLevels(); } });
-  $('cases').addEventListener('click', e => { const b = e.target.closest('[data-strain]'); if (b) Ward.start(b.dataset.strain); });
+  $('cases').addEventListener('click', e => { const b = e.target.closest('[data-strain]'); if (b) Ward.start(b.dataset.case, b.dataset.strain); });
   $('swap').addEventListener('click', () => { side = 'ward'; openStart(); });
-  Ward.init({ strain: () => prog.strain, leave() { side = 'ward'; openStart(); }, well() { if (!prog.treated) { prog.treated = 1; saveProg(); } } });
+  Ward.init({ strain: c => c === 'tube' ? prog.strain2 : prog.strain && { org: 'saureus', traits: prog.strain }, leave() { side = 'ward'; openStart(); }, well(c) { const k = c === 'tube' ? 'treated2' : 'treated'; if (!prog[k]) { prog[k] = 1; saveProg(); } } });
   function renderLevels() {
     renderSides();
     $('levels').innerHTML = M.LEVELS.map((l, i) => {
@@ -558,7 +560,8 @@
     $('endstats').innerHTML = [[mins, 'played'], [S.stat.founded, 'bases planted'], [S.stat.lost, 'bases lost'], [S.stat.killed, 'immune cells killed'], [S.stat.burst, 'patches of tissue destroyed'], [S.stat.healed, 'patches repaired']].map(a => `<div><b>${a[0]}</b><span>${a[1]}</span></div>`).join('');
     const nx = S.level + 1 < M.LEVELS.length; $('next').hidden = !win; $('next').textContent = nx ? 'Next patient' : 'Finish'; $('again').className = win ? 'ghost' : 'prime';
     $('keepw').innerHTML = ''; $('swap').hidden = !(win && S.level === 3);
-    if (S.org === 'saureus') { prog.strain = S.traits.slice(); saveProg(); }
+    if (S.org === 'saureus') prog.strain = S.traits.slice(); else if (ORG.gram === '-') prog.strain2 = { org: S.org, traits: S.traits.slice() };
+    saveProg();
     if (win) {
       prog.won[S.level] = 1; prog.open = Math.max(prog.open, Math.min(M.LEVELS.length, S.level + 2)); saveProg();
       const g = S.traits.filter(id => !ORG.start.includes(id)); keepSel = null;

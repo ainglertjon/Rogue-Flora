@@ -11,9 +11,20 @@ function lab(org, level, traits) {
 const run = (s, sec, each) => { for (let t = 0; t < sec && !s.over; t += DT) { s.health = 100; s.draft = null; s.cells = []; each && each(s, t); C.tick(s, DT, still); s.ev.length = 0; } return s; };
 const inBlood = s => { const v = M.SEGS[Math.floor(M.SEGS.length / 2)]; s.sw.x = v.x1; s.sw.y = v.y1; s.sw.inV = true; s.sep = 0; };
 const base = (s, id, n) => (s.bases[id] = { id, n, home: false, sh: 0, shMax: 0, low: false, wall: 0, born: s.t, sleep: 0, ban: 0, hit: 0, tag: 0, emb: 1e9, said: 0 });
+// plays hospital case 2, the catheter. plan is what to choose, in order; then keep going. The usual doctor reads the history
+function tube(genes, o = {}) {
+  const s = H.newCase('tube', genes, o.org, o.need), P = (o.plan || []).slice(), usual = !o.plan;
+  for (let n = 0; !s.over && n < 9000; n++) {
+    if (s.view === 'run') { H.step(s, .1); continue; }
+    if (s.view === 'urine') H.urine(s, H.spots(s).includes(o.spot) ? o.spot : 'new'); else if (s.view === 'scope') H.stain(s, 'rod'); else if (s.view === 'plate') s.view = 'verdict';
+    else if (s.view === 'verdict') H.settle(s, o.final || H.verdict(s).opts.find(x => x.u[0] === 'use').id);
+    else { const open = H.options(s).map(x => x.id), want = usual ? ['fluid', s.need ? 'swap' : 'out'].concat(s.drug ? [] : [/no antibiotics/.test(H.clue(s)) ? 'ceftriaxone' : 'mero']) : [P.shift()]; H.choose(s, want.concat('keep', 'wait').find(id => open.includes(id))); }
+  }
+  return s;
+}
 // plays hospital case 1 to the end with one way of choosing
 function treat(genes, how) {
-  const s = H.newCase(genes), guess = genes.includes('pbp2a') || genes.includes('vanA') ? 'vanc' : 'cefazolin';
+  const s = H.newCase('wound', genes), guess = genes.includes('pbp2a') || genes.includes('vanA') ? 'vanc' : 'cefazolin';
   for (let n = 0; !s.over && n < 200;) {
     if (s.view === 'run') { H.step(s, .1); continue; } n++;
     if (s.view === 'scope') H.stain(s, 'clu'); else if (s.view === 'plate') s.view = 'verdict'; else if (s.view === 'drain') H.cut(s, .9);
@@ -101,7 +112,7 @@ const tests = {
   },
   // the hospital side: a doctor who makes the usual choices, and four who do not
   'the genes you evolved decide which drugs the hospital can use'() {
-    const w = t => H.working(H.newCase(t)).join(' ');
+    const w = t => H.working(H.newCase('wound', t)).join(' ');
     assert.strictEqual(w([]), 'cefazolin vanc linezolid'); assert.strictEqual(w(['pbp2a']), 'vanc linezolid'); assert.strictEqual(w(['pbp2a', 'vanA', 'cfr']), 'cipro'); assert.strictEqual(w(['pbp2a', 'vanA', 'cfr', 'gyrA', 'parC']), '');
   },
   'usual choices save the patient from every strain, within twelve days'() {
@@ -113,9 +124,25 @@ const tests = {
     for (const tr of [['pbp2a'], ['pbp2a', 'vanA']]) assert.strictEqual(treat(tr, 'stubborn').over, 'dead', `${tr}`);
     assert.strictEqual(treat([], 'late').over, 'well');   // one lost day can still be turned around
   },
+'the usual choices save the catheter patient from any strain'() {
+    const R = ['esbl', 'kpc', 'ndm', 'gyrA', 'parC', 'ame', 'mcr'], O = ['toxin', 'capsule', 'biofilm', 'oag', 'adhesin'];
+    for (const org of ['ecoli', 'paer']) for (let m = 0; m < 128; m++) for (const extra of [[], O]) { const need = !!(m & 1) !== !!extra.length, tr = R.filter((x, i) => m >> i & 1).concat(extra), s = tube(tr, { org, need }); assert(s.over === 'well' && s.t < 288, `${org} ${tr.join('+')}: ${s.over} after ${Math.round(s.t)} h`); }
+  },
+  'a drug alone cannot clear the catheter case while the old tube stays in'() {
+    const fine = tube([]), stuck = tube([], { plan: ['ceftriaxone', 'sample'] }), late = tube([], { plan: ['wait', 'out', 'ceftriaxone'] });
+    assert(fine.over === 'well' && fine.t < 72, `${fine.over} ${fine.t}`); assert(stuck.over === 'dead' && stuck.tube === 'old' && H.works(stuck, stuck.drug) > 0); assert.strictEqual(late.over, 'well'); assert.strictEqual(tube([], { plan: Array(9).fill('wait') }).over, 'dead');
+  },
+  'a patient who still needs the tube cannot go without one'() {
+    const E = ['esbl', 'gyrA', 'parC']; assert.strictEqual(tube(E, { need: true, plan: ['out', 'mero'] }).over, 'dead');
+    const s = tube(E, { need: true, plan: ['out', 'mero', 'swap'] }); assert(s.over === 'well' && s.log.some(l => /can’t empty/.test(l[1])));
+    assert.strictEqual(tube(E, { need: true, plan: ['swap', 'ceftriaxone'], final: 'ceftriaxone' }).over, 'dead');
+  },
+  'urine from the bag is rejected and costs a day'() {
+    const a = tube([]), b = tube([], { spot: 'bag', plan: ['out', 'ceftriaxone', 'sample'] }); assert(b.log.some(l => /rejected/.test(l[1])) && b.over === 'well' && b.t > a.t + 20, `${a.t} ${b.t}`);
+  },
   'feedback does not praise a missed drain, or blame a drug that was never given'() {
-    const s = H.newCase([]); H.choose(s, 'drain'); H.cut(s, .43); while (s.view === 'run') H.step(s, .1); assert(/missed/.test(s.say[2]) && H.options(s).some(o => o.id === 'drain'), s.say[2]);
-    const q = H.newCase(['pbp2a', 'capsule', 'toxin']); H.choose(q, 'drain'); H.cut(q, .5); while (q.view === 'run') H.step(q, .1); H.choose(q, 'keep'); while (q.view === 'run') H.step(q, .1); H.stain(q, 'clu'); H.choose(q, 'keep'); while (q.view === 'run') H.step(q, .1); assert(!/drug may be wrong/.test(q.say[2]), q.say[2]);
+    const s = H.newCase('wound', []); H.choose(s, 'drain'); H.cut(s, .43); while (s.view === 'run') H.step(s, .1); assert(/missed/.test(s.say[2]) && H.options(s).some(o => o.id === 'drain'), s.say[2]);
+    const q = H.newCase('wound', ['pbp2a', 'capsule', 'toxin']); H.choose(q, 'drain'); H.cut(q, .5); while (q.view === 'run') H.step(q, .1); H.choose(q, 'keep'); while (q.view === 'run') H.step(q, .1); H.stain(q, 'clu'); H.choose(q, 'keep'); while (q.view === 'run') H.step(q, .1); assert(!/drug may be wrong/.test(q.say[2]), q.say[2]);
   },
   'the right drug beats the wrong drug plus repeat surgery'() {
     const a = treat(['pbp2a'], 'usual'), b = treat(['pbp2a'], 'patch'); assert(a.over === 'well' && a.t < b.t - 12 && a.hp >= b.hp, `${a.t} ${b.t}`);
