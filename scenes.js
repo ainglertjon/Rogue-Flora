@@ -89,7 +89,7 @@
       return `<p class="wn" style="margin-top:12px">Meropenem failed, so the lab tested the last-line drugs too.</p><table class="last">${['cza', 'pair', 'colistin'].map(row).join('')}</table>`;
     },
     ending(S, w, hit) {
-      if (!w) return S.tube === 'old' ? 'The old tube stayed in, and the slime on it kept feeding the infection. Drugs can’t get through that slime.' : H.blocked(S) ? 'Their bladder couldn’t empty, so bacteria kept multiplying in the trapped urine.' : !S.drug ? 'The tube was dealt with, but no drug was given for the bacteria already in the kidneys.' : hit ? late(S) : moved(S) ? left(S) : 'The tube was dealt with, but the bacteria that were left never met a drug that works on them.';
+      if (!w) return S.tube === 'old' ? 'The old tube stayed in, and the slime on it kept feeding the infection.' + (S.drug ? ' Drugs can’t get through that slime.' : ' No drug was given either.') : H.blocked(S) ? 'Their bladder couldn’t empty, so bacteria kept multiplying in the trapped urine.' : !S.drug ? 'The tube was dealt with, but no drug was given for the bacteria already in the kidneys.' : hit ? late(S) : moved(S) ? left(S) : 'The tube was dealt with, but the bacteria that were left never met a drug that works on them.';
       const t = S.tube === 'out' ? 'The tube came out' : 'The new tube went in';
       return hit ? `It was ${H.strain(S)}. ${t} and ${H.low(S.drug)} did the rest. The full course is about a week, or longer when the fever is slow to go.` : `It was ${H.strain(S)}. ${moved(S) ? `${cap(H.low(S.helped))} helped before you changed it. ` : never(S)}Once the old tube was gone, their own immune system slowly finished the job.`;
     },
