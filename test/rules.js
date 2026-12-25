@@ -171,6 +171,15 @@ const tests = {
     assert.strictEqual(lung(['pbp2a', 'erm'], { first: 'duo', icu: false }).over, 'dead');
     const right = lung(['pbp2a', 'erm']), wrong = lung(['pbp2a', 'erm'], { first: 'duo', final: 'ceftriaxone' }); assert(right.low > wrong.low + 20 && right.t * 1.5 < wrong.t, `${right.low} ${wrong.low} ${right.t} ${wrong.t}`);
   },
+  'a tap anywhere in the visible fluid drains it, and one in the lung above does not'() {
+    for (const need of [false, true]) for (let dx = -64; dx <= 64; dx += 16) for (const y of [205, 215, 228, 160]) {
+      const s = H.newCase('lung', [], null, need); Object.assign(s, { placed: true, pus: true, drug: 'duo', t: 60, view: 'xray' }); H.xray(s, H.film(s).x + dx, y); assert.strictEqual(s.drained, y > 160, `${dx} ${y}`);
+    }
+  },
+  'rescues stay on offer until they are used'() {
+    const s = H.newCase('lung', ['pbp2a']); Object.assign(s, { full: true, bp: 90, hp: 20, t: 17, sent: 0 }); s.why = 'review'; assert(H.options(s).some(o => o.id === 'icu'));
+    const q = H.newCase('lung', ['blac', 'pbp2a', 'erm', 'vanA', 'cfr']); Object.assign(q, { stage: 5, drug: 'vanc', t: 60, sent: 0 }); assert(H.options(q).some(o => o.id === 'hold')); H.choose(q, 'hold'); q.view = 'decide'; assert(!H.options(q).some(o => o.id === 'hold'));
+  },
   'urine from the bag is rejected and costs a day'() {
     const a = tube([]), b = tube([], { spot: 'bag', plan: ['out', 'ceftriaxone', 'sample'] }); assert(b.log.some(l => /rejected/.test(l[1])) && b.over === 'well' && b.t > a.t + 20, `${a.t} ${b.t}`);
   },

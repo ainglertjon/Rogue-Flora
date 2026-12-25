@@ -16,7 +16,7 @@
     return `${said()}<p class="kk">${T[0]}</p><h2>${T[1]}</h2><p class="lead">${T[2]}</p><div class="opts">${H.options(S).map(o => btn(o, 'o')).join('')}</div>${hint()}`;
   }
   function run() {
-    const w = S.beat ? 'Nothing left to decide. They are getting their strength back.' : S.sent === null ? 'The lab has no sample, so you won’t learn what this is.' : S.stage < 1 ? V().brew || `The lab is staining the ${V().sample}.` : S.stage < 3 ? 'The lab is growing the bacteria. This takes days, not hours.' : S.stage < 4 ? 'The lab is testing which drugs work.' : '';
+    const w = S.beat ? 'Nothing left to decide. They are getting their strength back.' : S.sent === null ? 'The lab has no sample, so you won’t learn what this is.' : S.stage < 1 ? V().brew ? V().brew(S) : `The lab is staining the ${V().sample}.` : S.stage < 3 ? 'The lab is growing the bacteria. This takes days, not hours.' : S.stage < 4 ? 'The lab is testing which drugs work.' : '';
     return `${said()}<p class="kk">Time is running</p><h2>${S.beat ? 'Recovering' : S.drug ? `${H.nm(S.drug)} ${H.isAre(S.drug)} going in` : V().idle(S)}</h2><p class="lead">${w}</p>${S.beat ? '' : '<div class="acts"><button class="gob" id="w-now">Do something now</button></div><p class="note">The game stops by itself when there’s a result or the patient changes.</p>'}`;
   }
   const PX = 258, PY = 150;   // the middle of the pus on the ultrasound
@@ -52,7 +52,7 @@
     const t = V().ending(S, w, H.works(S, S.drug) > 0);
     return `<p class="kk">${w ? 'Case closed' : 'The patient died'}</p><h2>${w ? `Home after ${(S.t / 24).toFixed(1)} days of treatment` : 'The infection outran the treatment'}</h2><p class="lead">${t}</p>${gene.length ? `<div class="said mid"><b>${kind === 'mine' ? 'What your other genes did here' : 'What its other genes did'}</b>${gene.join(' ')}</div>` : ''}
   <table>${S.did.map(r => `<tr><td>${r[0].replace(', ', '<br>')}</td><td><b class="${r[3]}">${r[1]}</b>${r[4]} <span class="us">${r[2]}.</span></td></tr>`).join('')}</table>
-  <div class="acts">${next ? '<button class="gob" data-c="${next[0]}">Next case: ${next[1]}</button>' : ''}${others.map((k, i) => `<button class="${i || next ? 'gh' : 'gob'}" data-k="${k}">Treat ${k === 'mine' ? 'the strain you evolved' : kinds[k][0]}</button>`).join('')}<button class="gh" data-k="${kind}">Same case again</button></div>`;
+  <div class="acts">${next ? `<button class="gob" data-c="${next[0]}">Next case: ${next[1]}</button>` : ''}${others.map((k, i) => `<button class="${i || next ? 'gh' : 'gob'}" data-k="${k}">Treat ${k === 'mine' ? 'the strain you evolved' : kinds[k][0]}</button>`).join('')}<button class="gh" data-k="${kind}">Same case again</button></div>`;
   }
 
   // ---------------------------------------------------------------- drawing
@@ -101,8 +101,8 @@
     if (d.o) H.choose(S, d.o); else if (d.f) H.settle(S, d.f); else if (d.p) H.stain(S, d.p); else if (d.k) return start(S.c, d.k); else if (d.c) return start(d.c, hooks.strain(d.c) ? 'mine' : Object.keys(X[d.c].kinds)[0]);
     else if (d.s) { spot = d.s; draw(); if (!e.detail) $('s-' + d.s).focus({ preventScroll: true }); return; }
     else if (d.d !== undefined) { S.read[d.d] = 1; S.lastD = +d.d; draw(); if (!e.detail) $('d-' + d.d).focus({ preventScroll: true }); return; }
-    else if (b.id === 'w-now') { S.say = null; S.why = 'now'; S.view = 'decide'; }
-    else if (b.id === 'w-cut') H.cut(S, cl(1.12 - Math.hypot((aim[0] - PX) / 88, (aim[1] - PY) / 50) * .75, .05, 1)); else if (b.id === 'w-surg') H.cut(S, .8, 'The surgeon'); else if (b.id === 'w-take') H.urine(S, spot); else if (b.id === 'w-hint') { S.hint = true; draw(); return $('act').focus({ preventScroll: true }); } else if (b.id === 'w-mark') H.xray(S, aim[0], aim[1]); else if (b.id === 'w-rad') H.xray(S, 0, 0, 1); else if (b.id === 'w-dry') H.dry(S); else if (b.id === 'w-nurse') H.urine(S, H.cleanest(S), 1); else if (b.id === 'w-useit') S.view = 'verdict';
+    else if (b.id === 'w-now') { S.say = null; S.why = 'now'; S.hint = false; S.view = 'decide'; }
+    else if (b.id === 'w-cut') H.cut(S, cl(1.12 - Math.hypot((aim[0] - PX) / 88, (aim[1] - PY) / 50) * .75, .05, 1)); else if (b.id === 'w-surg') H.cut(S, .8, 'The surgeon'); else if (b.id === 'w-take') H.urine(S, spot); else if (b.id === 'w-hint') { S.hint = true; draw(); return $('act').focus({ preventScroll: true }); } else if (b.id === 'w-mark') H.xray(S, aim[0], aim[1]); else if (b.id === 'w-rad') H.xray(S, 0, 0, 1); else if (b.id === 'w-dry') H.dry(S); else if (b.id === 'w-nurse') H.urine(S, H.cleanest(S), 1); else if (b.id === 'w-useit') { S.hint = false; S.view = 'verdict'; }
     aim = spot = null; acted();
   });
   $('act').addEventListener('keydown', e => { const d = e.target.closest('[data-d],[data-s]'); if (d && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); d.dispatchEvent(new MouseEvent('click', { bubbles: true })); } });

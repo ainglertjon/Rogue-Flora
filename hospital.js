@@ -34,7 +34,7 @@
       view: 'decide', why: 'start', hint: false, say: null, check: null, wrong: 0, focus: 12, read: {}, lastD: null, lastDrug: 0, firstAt: null, over: null };
     CASES[c].begin(s); return s;
   }
-  const when = s => { const m = Math.round((K(s).hour + s.t) * 60), h = Math.floor(m / 60); return `Day ${K(s).day + Math.floor(h / 24)}, ${String(h % 24).padStart(2, '0')}:${K(s).urgent ? String(m % 60).padStart(2, '0') : '00'}`; };
+  const when = s => { const m = Math[K(s).urgent ? 'round' : 'floor']((K(s).hour + s.t) * 60), h = Math.floor(m / 60); return `Day ${K(s).day + Math.floor(h / 24)}, ${String(h % 24).padStart(2, '0')}:${K(s).urgent ? String(m % 60).padStart(2, '0') : '00'}`; };
   const log = (s, x, c) => s.log.unshift([when(s), x, c || '']);
   const did = (s, what, usual, mark, res) => s.did.push([when(s), what, usual, mark, res]);
   const mark = (s, l, c) => s.marks.push([s.t, l, c]);
@@ -43,7 +43,7 @@
   // oxygen in the blood, %. Only the lung case shows it
   const oxy = s => Math.round(clamp(99 - 12 * s.b + (s.oxygen ? 5.5 : 0) + (s.ecmo ? 9 : s.icu ? 2 : 0), 70, 99));
   // something that takes minutes: the clock moves on, and you decide again at once
-  function quick(s, h, say) { s.view = 'run'; for (let n = Math.ceil(h / .05), i = 0; i < n && s.view === 'run'; i++) step(s, h / n); if (s.view === 'run') { s.say = say(); ask(s, s.t < 3 ? 'hour' : 'review'); } }
+  function quick(s, h, say) { s.view = 'run'; for (let n = Math.ceil(h / .05), i = 0; i < n && s.view === 'run'; i++) step(s, h / n); if (s.view === 'run' && !s.beat) { s.say = say(); ask(s, s.t < 3 ? 'hour' : 'review'); } }
 
   // ---- the patient: one infection, a frail immune system, a drug that may or may not work
   function step(s, h) {
@@ -109,7 +109,7 @@
   function choose(s, id) { if (s.view !== 'decide' || !options(s).some(o => o.id === id)) return; if (K(s).power[id]) give(s, id); else (K(s).actions[id] || SHARED[id]).go(s); }
   // a sample goes to the lab. A drug that works and went in first slows the bacteria down there too
   function send(s, what) {
-    const slow = !!s.drug, hit = works(s, s.drug) > 0; s.sent = s.t; s.delay = slow && hit ? 12 : 0;
+    const slow = !!s.drug, hit = works(s, s.drug) > 0; s.sent = s.t; s.what = what; s.delay = slow && hit ? 12 : 0;
     log(s, `${what} sent to the lab.${slow ? ' The antibiotic went in first, so growth may be slower.' : ''}`);
     if (slow) did(s, 'Took the sample after the first dose', 'Most teams take it before', 'm', hit ? 'The drug slowed growth in the lab, so results came half a day later.' : 'It made no difference this time, because this strain resists the drug.');
   }
@@ -169,7 +169,7 @@
   }
   // ================================================================ case 3: pneumonia with sepsis
   // where things are on the chest X-ray. The picture is a mirror: the patient's right lung is on your left
-  const film = s => ({ x: s.need ? 292 : 128, patch: 160, pus: 232 }), sealed = s => s.pus && !s.drained;
+  const film = s => ({ x: s.need ? 292 : 128, patch: 160, pus: 216 }), sealed = s => s.pus && !s.drained;
   // reading an X-ray. The first one asks where the pneumonia is, later ones whether there is fluid
   function xray(s, x, y, who) {
     const F = film(s), L = Math.abs(x - F.x), side = s.need ? 'left' : 'right';
@@ -180,16 +180,16 @@
       return quick(s, .02, () => ['good', `Pneumonia in the ${side} lower lung`, 'Air looks black on an X-ray. That part is white because the air sacs are full of fluid and white cells.']);
     }
     s.filmed = s.t;
-    if (!sealed(s)) { if (!who) { s.wrong = 'none'; return; } return dry(s); }
-    s.wrong = 0; const q = who ? .8 : clamp(1.12 - Math.hypot(L / 58, (y - F.pus) / 24) * .75, .05, 1); s.b *= 1 - .5 * q; s.drained = q > .45;
+    if (!sealed(s)) { if (!who) { s.wrong = 'none'; return; } return dry(s, 1); }
+    s.wrong = 0; const q = who ? .8 : clamp(1.25 - Math.hypot(L / 75, (y - F.pus) / 34) * .6, .05, 1); s.b *= 1 - .5 * q; s.drained = q > .45;
     mark(s, 'Drain in', MARK.do); log(s, `Chest drain put in, ${s.drained ? 'cloudy fluid out' : 'almost nothing out'}.`); did(s, 'Drained the fluid around the lung', 'Usual when infected fluid collects', s.drained ? 'y' : 'm', s.drained ? 'Drugs barely reach fluid like that, so it had to come out.' : 'The drain missed most of it, so it needed doing again.');
     if (s.sent === null) send(s, 'Chest fluid'); if (!s.drained) s.filmed = -99; s.say = null; later(s, 'chest', 7);
   }
   // calling the X-ray clear
-  function dry(s) {
+  function dry(s, who) {
     s.wrong = 0; const missed = sealed(s); s.filmed = s.t; log(s, 'X-ray: no fluid seen around the lung.', 'lab');
-    did(s, 'Called the second X-ray clear', 'Worth checking when a fever won’t settle', missed ? 'n' : 'y', missed ? 'There was fluid at the bottom of the lung, and it was missed.' : 'There was no fluid, so nothing needed draining.');
-    quick(s, .02, () => ['mid', 'No fluid seen', s.drug ? 'So the drug is wrong for these bacteria, or it needs more time.' : 'The infection is in the lung itself.']);
+    did(s, 'Checked for fluid around the lung', 'Worth doing when a fever won’t settle', missed ? 'n' : 'y', missed ? 'There was fluid at the bottom of the lung, and it was missed.' : `${who ? 'The radiologist' : 'You'} saw there was nothing to drain.`);
+    quick(s, .02, () => ['mid', 'No fluid seen', s.temp < 38.2 ? 'They are improving, so there is nothing to chase.' : !s.drug ? 'The infection is in the lung itself.' : s.stage >= 5 && left(s, s.drug) ? 'The report says the drug works, so it may only need more time.' : 'So the drug is wrong for these bacteria, or it needs more time.']);
   }
   const mins = s => s.t < 1.5 ? `${Math.round(s.t * 60)} minutes` : `${Math.round(s.t)} hours`;
   const drug = (d, u, when, v, top, alt) => ({ d, u, when, v: v || d, top, alt });
@@ -315,7 +315,7 @@
       }
     },
     lung: {
-      org: 'spneumo', day: 1, hour: 14, urgent: true, quiet: true, last: null,
+      org: 'spneumo', day: 1, hour: 14, urgent: true, quiet: true,
       power: { duo: 1, trio: 1, amox: 1, ceftriaxone: 1, vanc: .85, linezolid: .85 },
       // azithromycin alone is weak against pneumonia this bad, so it only half covers for ceftriaxone
       mix: { duo: s => one(s, 'ceftriaxone') || one(s, 'azithro') / 2, trio: s => one(s, 'ceftriaxone') || one(s, 'vanc') || one(s, 'azithro') / 2 },
@@ -330,9 +330,9 @@
         linezolid: drug('Usually kept in reserve.', () => ['', 'Kept for resistant strains'], 'Kept for resistant strains', null, 'Usual when vancomycin fails too', 'Works, but it’s usually kept in reserve')
       },
       genes: {
-        capsule: { say: 'Its capsule hid it from white cells until antibodies arrived.' },
-        toxin: { harm: 1.15, soak: 1.3, say: 'Its toxin punched holes in the lung, so fluid built up faster.' },
-        phase: { ab: .75, say: 'It kept changing its surface, so antibodies gripped it less well.' },
+        capsule: { say: 'Its capsule hid it from white cells.' },
+        toxin: { harm: 1.15, soak: 1.3, say: 'Its toxin punched holes in the lung, so they got worse faster.' },
+        phase: { when: s => s.t > 60, ab: .75, say: 'It kept changing its surface, so antibodies gripped it less well.' },
         nuclease: { imm: .92, say: 'Its nuclease cut through the DNA nets that white cells throw.' },
         fh: { imm: .92, say: 'It wore a human protein, factor H, that tells complement to leave it alone.' }
       },
@@ -365,7 +365,7 @@
       // the first dose goes in within minutes, and the clock that matters is how long it took
       dose(s, was) {
         if (!was) did(s, `First dose after ${mins(s)}`, 'Within an hour of spotting sepsis', s.t <= 1 ? 'y' : s.t <= 3 ? 'm' : 'n', s.t <= 1 ? 'Early treatment is what saves most lives in sepsis.' : 'Every hour of delay gave the bacteria more time.');
-        if (s.t > 2) return false; quick(s, .15, () => ['mid', `${nm(s.drug)} ${isAre(s.drug)} going in`, 'You won’t see a difference for a day or so, and the lab can’t confirm it yet.']); return true;
+        if (s.t > 2) return false; quick(s, .15, () => ['mid', `${nm(s.drug)} ${isAre(s.drug)} going in`, 'You won’t see a difference for a day or so, and no test can confirm it yet.']); return true;
       },
       lab: { gram: 13, id: 29, ast: 48, about: { spneumo: 'Many people carry it in the nose without harm. It is the most common bacterial cause of pneumonia.' } },
       stain: { pic: 'dip', name: 'Gram-positive cocci in pairs', usual: 'Purple pairs with pointed ends suggest pneumococcus', why: 'They kept the purple dye because their wall is thick. Pointed pairs usually mean pneumococcus. The pale halo around them is the capsule.' },
@@ -376,26 +376,27 @@
         if (k === 'chest') return s.drained ? 'The infected fluid was shielding the bacteria, and now it’s draining.' : 'The drain missed most of the fluid, so it is still shielding the bacteria.';
         if (!s.drug) return dn && body ? 'Their own antibodies have arrived, but no drug is helping them.' : 'No antibiotic is running, so the bacteria keep multiplying in the lung.';
         if (dn) return s.stage < 5 ? 'That fits with the drug working, but the lab hasn’t confirmed it.' : e ? 'The drug is winning.' : body ? 'Their own antibodies have arrived, so white cells can finally grip the capsule.' : 'The body is doing this, not the drug.';
-        if (s.stage >= 5) return !e ? 'The report said this drug wouldn’t work, and it isn’t.' : s.t - s.lastDrug > 24 ? 'The report says this drug works, so why isn’t the fever settling? Something may be shielding the bacteria.' : 'The drug works on this strain, but it needs a day or two.';
+        if (s.stage >= 5) return !e ? 'The report said this drug wouldn’t work, and it isn’t.' : sealed(s) || s.t - s.lastDrug > 24 ? 'The report says this drug works, so why isn’t the fever settling? Something may be shielding the bacteria.' : 'The drug works on this strain, but it needs a day or two.';
         return s.t < 36 ? 'Fever often takes two or three days to settle, even on the right drug.' : 'Either this drug doesn’t work on these bacteria, or something is shielding them from it.';
       },
-      pause: s => s.t < 12 ? 6 : s.t < 24 ? 10 : 22, rest: 'Lungs take weeks to recover fully.', waitU: 'Sepsis is treated before the lab answers', waitD: 'Sepsis is treated before the lab answers',
-      acts: s => [!s.oxygen && 'oxygen', s.sent === null && 'culture', !s.icu && (s.why === 'shock' || (s.sup && s.t > 4 && (s.bp < 104 || s.hp < 45))) && 'icu', (!s.placed || (s.t > 20 && s.t - s.filmed >= 12 && !s.drained)) && 'film'].filter(Boolean),
+      pause: s => s.t < 12 ? 6 : s.t < 24 ? 10 : 22, rest: 'Lungs take weeks to recover fully.',
+      acts: s => [s.stage >= 5 && !best(s) && !s.ecmo && 'hold', !s.oxygen && 'oxygen', s.sent === null && 'culture', !s.icu && (s.why === 'shock' || ((s.full || s.sup) && s.t > 4 && (s.bp < 104 || s.hp < 45))) && 'icu', (!s.placed || (s.t > 20 && s.t - s.filmed >= 12 && !s.drained)) && 'film'].filter(Boolean),
       actions: {
+        hold: { t: 'Put them on a heart-lung machine and wait for antibodies', d: () => 'No drug here works. The machine adds oxygen to their blood while their own antibodies build up.', u: () => ['use', 'A last resort, when nothing else is left'], go(s) { s.icu = s.oxygen = s.ecmo = true; s.say = null; mark(s, 'Heart-lung machine', MARK.do); log(s, 'No drug works. Heart-lung machine started.'); did(s, 'Used a heart-lung machine', 'A last resort, when no drug works', 'y', 'It put oxygen into their blood when their lungs couldn’t.'); later(s, 'keep', 14); } },
         oxygen: { t: 'Give oxygen', d: () => 'Takes 3 minutes.', u: () => ['use', 'Usual at once when oxygen is this low'], go(s) { s.oxygen = true; mark(s, 'Oxygen', MARK.do); log(s, 'Oxygen mask on.'); did(s, 'Gave oxygen', 'Usual at once when it is below about 90%', s.t < 1 ? 'y' : 'm', s.t < 1 ? 'Their organs stopped running short.' : 'They ran short for longer than they needed to.'); quick(s, .05, () => ['good', `Oxygen is up to ${oxy(s)}%`, 'It buys time. It doesn’t touch the infection.']); } },
         culture: { t: 'Take blood for the lab', d: s => s.t < 3 ? 'Takes 8 minutes.' : 'Shows what it is and which drugs work.', u: s => ['use', s.drug ? 'Better late than never' : 'Usual just before the first antibiotic'], go(s) { mark(s, 'Blood test', MARK.do); if (!s.drug) did(s, 'Took blood before the antibiotic', 'Usual, if it doesn’t hold up treatment', 'y', 'The bacteria grew at full speed in the bottle.'); send(s, 'Blood'); quick(s, .13, () => ['mid', 'Blood is on its way to the lab', 'The first answer takes about half a day. The drug report takes two.']); } },
         fluid: { t: s => s.sup ? 'Give more fluids' : 'Give fluids into a vein', d: () => 'Takes 10 minutes to start. Lifts the blood pressure for about a day.', u: () => ['use', 'Usual when sepsis lowers the pressure'], go(s) { const again = !!s.sup; s.sup = s.t + 30; mark(s, 'Fluids', MARK.do); log(s, again ? 'More fluids given.' : 'Fluids running fast into a vein.'); did(s, again ? 'Gave more fluids' : 'Gave fluids', 'Usual when sepsis lowers the pressure', 'y', 'It kept blood reaching the organs.'); quick(s, .17, () => ['mid', 'Fluids are running', `Pressure is ${Math.round(s.bp)}. Fluids hold it up for a while. They don’t touch the bacteria.`]); } },
-        icu: { t: 'Move to intensive care', d: () => 'Machines help the breathing, and stronger drugs hold up the blood pressure.', u: () => ['use', 'Usual when fluids aren’t enough'], go(s) { s.icu = true; s.oxygen = true; mark(s, 'Intensive care', MARK.do); log(s, 'Moved to intensive care.'); did(s, 'Moved to intensive care', 'Usual when fluids aren’t enough', 'y', 'It kept them alive while the treatment, or their antibodies, caught up.'); quick(s, .5, () => ['mid', 'Intensive care has taken over', 'This holds the body up. The infection still has to be beaten.']); } },
-        film: { t: s => s.placed ? 'X-ray the chest again' : 'X-ray the chest', d: s => s.placed ? 'Looks for fluid collecting around the lung.' : s.t < 3 ? 'Takes 20 minutes.' : 'Shows where the infection is.', u: s => s.placed ? (s.temp > 38.2 ? ['use', 'Common when the fever isn’t settling'] : ['', 'Not usually needed if they are improving']) : s.drug ? ['use', 'Usual once treatment has started'] : ['', 'Usual, but not before the first dose if they are septic'], go(s) { if (!s.placed && !s.drug) did(s, 'X-rayed before treating', 'Septic patients usually get the drug first', 'm', 'It cost 20 minutes before the first dose.'); s.say = null; s.view = 'run'; for (let i = 0; i < 7 && s.view === 'run'; i++) step(s, .05); if (s.view === 'run') s.view = 'xray'; } },
+        icu: { t: 'Move to intensive care', d: () => 'Machines help the breathing, and stronger drugs hold up the blood pressure.', u: () => ['use', 'Usual when fluids aren’t enough'], go(s) { s.icu = true; s.oxygen = true; mark(s, 'Intensive care', MARK.do); log(s, 'Moved to intensive care.'); did(s, 'Moved to intensive care', 'Usual when fluids aren’t enough', 'y', 'It held up their breathing and blood pressure.'); quick(s, .5, () => ['mid', 'Intensive care has taken over', 'This holds the body up. The infection still has to be beaten.']); } },
+        film: { t: s => s.placed ? 'X-ray the chest again' : 'X-ray the chest', d: s => s.placed ? 'Looks for fluid collecting around the lung.' : s.t < 3 ? 'Takes 20 minutes.' : 'Shows where the infection is.', u: s => s.placed ? (s.temp > 38.2 ? ['use', 'Common when the fever isn’t settling'] : ['', 'Not usually needed if they are improving']) : s.drug ? ['use', 'Usual once treatment has started'] : ['', 'Usual, but not before the first dose if they are septic'], go(s) { if (!s.placed && !s.drug) did(s, 'X-rayed before treating', 'Septic patients usually get the drug first', 'm', 'It cost 20 minutes before the first dose.'); s.say = null; s.view = 'run'; for (let i = 0; i < 7 && s.view === 'run'; i++) step(s, .05); if (s.view === 'run' && !s.beat) s.view = 'xray'; } },
         wait: { t: s => s.sent === null ? 'Wait and watch' : 'Wait for the lab', d: s => s.sent === null ? 'See how they do without treatment.' : 'See what grows before choosing a drug.', u: () => ['rare', 'Sepsis is treated before the lab answers'], go(s) { mark(s, 'Wait', MARK.bad); log(s, 'Decided to wait before treating.'); did(s, 'Waited before treating', 'Sepsis is treated before the lab answers', 'n', 'They got sicker while nothing was treating the infection.'); s.say = null; later(s, 'wait', 6); } }
       },
-      rescue: () => ({ id: 'hold', t: 'Put them on a heart-lung machine and wait for antibodies', d: 'No drug here works. The machine adds oxygen to their blood while their own antibodies build up.', u: ['use', 'A last resort, when nothing else is left'] }),
-      noDrug(s) { s.icu = s.oxygen = s.ecmo = true; mark(s, 'Heart-lung machine', MARK.do); log(s, 'No drug works. Heart-lung machine started.'); did(s, 'Used a heart-lung machine', 'A last resort, when no drug works', 'y', 'It kept them alive until their antibodies let white cells grip the capsule.'); later(s, 'keep', 14); }
+      rescue(s) { const o = CASES.lung.actions.hold; return { id: 'hold', t: o.t, d: o.d(), u: o.u() }; },
+      noDrug(s) { CASES.lung.actions.hold.go(s); }
     }
   };
   const blocked = s => s.need && s.tube === 'out' && s.t - s.moved >= 8;
-  const tough = s => ['pbp2a', 'vanA', 'cfr'].some(id => has(s, id));   // the same, for pneumonia
   const rare = s => ['esbl', 'kpc', 'ndm'].some(id => has(s, id)) || s.org === 'paer';   // a history that points to resistance
+  const tough = s => ['pbp2a', 'vanA', 'cfr'].some(id => has(s, id));   // the same, for pneumonia
   function tubeTo(s, to) { s.next = to; if (s.sent !== null) urine(s, null); else if (s.tube === 'out') urine(s, 'new'); else { s.say = null; s.view = 'urine'; } }
   // the places urine can come from right now
   // a patient who can't pass urine can't fill a cup, so taking their tube out leaves only the bag and the old tube
