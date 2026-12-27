@@ -53,7 +53,7 @@
 
   function newGame(org, traits, seed) {
     const s = { v: 1, org, traits: (traits || []).slice(), seed: (seed || Date.now()) % 2147483646 + 1, t: 0, ids: 0, stage: 0, found: 0, ride: -1, sinks: [0, 0, 0], rooms: [null, null], log: [], ev: [], over: null,
-      hold: 0, best: 1, reached: 1, rides: 0, washed: 0, dodged: 0, via: { hand: 0, trolley: 0, sink: 0 }, eps: [], drug: 0, swapAt: 0, next: null, evAt: 62, short: 0, vis: null, outAt: 40, picks: 0, draft: null };
+      hold: 0, best: 1, reached: 1, rides: 0, via: { hand: 0, trolley: 0, sink: 0 }, eps: [], drug: 0, swapAt: 0, next: null, evAt: 62, short: 0, vis: null, outAt: 40, picks: 0, draft: null };
     s.beds = BEDS.map(() => person(s)); colonise(s, 5, 45, 'start', -1);
     s.car = NAMES.map((n, k) => ({ k, n, troll: k === 3, u: HOME.u - 60 + k * 40, v: HOME.v, a: 0, plan: [], marks: [], path: [], st: 'walk', t: 0, left: 0, cells: 0, hot: 0, from: 'hand', src: -1, dial: null, last: -1, glove: false, dropped: false }));
     s.car[0].plan = [{ bed: 5 }, { bed: 4 }, { bed: 7 }, { sink: 1 }]; s.car[1].plan = [{ bed: 1 }, { sink: 0 }]; s.car[2].plan = [{ bed: 10 }];
@@ -77,13 +77,13 @@
     }
   }
   function go(s, c) { fill(s, c); c.st = 'walk'; c.path = wayTo(c, c.plan[0]); }
-  function sheds(s, b) { return (6 + b.load * .14) * O(s).shed * (has(s, 'adhesin') ? 1.4 : 1) * (b.mode === 'ill' ? (has(s, 'toxin') ? 3 : 1.8) : 1) * (b.known && s.stage >= 3 ? .4 : 1); }
+  function sheds(s, b) { return Math.min(50, (6 + b.load * .14) * O(s).shed * (has(s, 'adhesin') ? 1.4 : 1) * (b.mode === 'ill' ? 1.8 : 1)) * (b.mode === 'ill' && has(s, 'toxin') ? 2 : 1) * (b.known && s.stage >= 3 ? .4 : 1); }
   function canClimb(s, c) {   // how many of you would get on, or 0
-    if (s.over || c.k === s.ride) return 0; if (c.troll && c.left >= 4) return c.left; if (c.st !== 'stop') return 0; const p = c.plan[0];
-    if (p.bed != null) { const b = s.beds[p.bed]; return b.load >= 15 && b.mode !== 'low' ? Math.min(50, sheds(s, b)) : 0; }
-    return p.sink != null && s.sinks[p.sink] >= 20 ? 14 : 0;
+    if (s.over || c.k === s.ride) return 0; const p = c.plan[0], old = c.troll && c.left >= 4 ? c.left : 0; if (c.st !== 'stop') return old;
+    if (p.bed != null) { const b = s.beds[p.bed]; return Math.max(old, b.load >= 15 && b.mode !== 'low' ? sheds(s, b) : 0); }
+    return old || p.sink != null && s.sinks[p.sink] >= 20 ? 14 : 0;
   }
-  function getOff(s) { const c = ride(s); if (!c) return; if (c.troll) c.left = c.cells; else c.hot = Math.max(c.hot, c.cells / 2); c.cells = 0; c.marks = []; c.dial = null; s.ride = -1; }
+  function getOff(s) { const c = ride(s); if (!c) return; if (c.troll) c.left = c.cells; else c.hot = Math.max(c.hot, c.cells / 2); c.hs = false; c.cells = 0; c.marks = []; c.dial = null; s.ride = -1; }
   function climb(s, k) {
     const c = s.car[k], n = canClimb(s, c); if (!n) return false; const p = c.plan[0], here = c.st === 'stop' && p.bed != null && s.beds[p.bed].load >= 15 && s.beds[p.bed].mode !== 'low';
     getOff(s); s.ride = k; c.cells = n; c.src = here ? s.beds[p.bed].ep : c.troll || p.sink != null ? -1 : c.src; c.left = c.hot = 0; c.from = c.troll ? 'trolley' : p.sink != null ? 'sink' : 'hand'; c.dial = null; c.dropped = true; s.rides++;
@@ -91,14 +91,15 @@
   }
   const canPlant = s => { const c = ride(s); return !!c && c.st === 'stop' && c.plan[0].bed != null && !c.dropped && settles(s, c.plan[0].bed, c.cells / 2); };
   function plant(s) { if (!canPlant(s)) return false; const c = ride(s), i = c.plan[0].bed, n = c.cells / 2; colonise(s, i, n, c.from, c.src); c.cells -= n; c.dropped = true; ev(s, 'off', ...at(i), `${Math.round(n)} settle on bed ${i + 1}`); return true; }
-  function mark(s, i) { const c = ride(s); if (!c || c.cells < DOSE * 2 || !c.plan.some(p => p.bed === i)) return false; const k = c.marks.indexOf(i); if (k < 0) c.marks.push(i); else c.marks.splice(k, 1); return true; }
+  function mark(s, i) { const c = ride(s); if (!c || c.cells < DOSE * 2 || !c.plan.some((p, k) => p.bed === i && (k || c.st !== 'stop'))) return false; const k = c.marks.indexOf(i); if (k < 0) c.marks.push(i); else c.marks.splice(k, 1); return true; }
   const needle = d => (d.t / d.dur * 2) % 1;
-  function dodge(s) { const c = ride(s), d = c && c.dial; if (!d || d.hit != null) return false; d.at = needle(d); d.hit = d.at >= d.z0 && d.at <= d.z1; if (d.hit) s.dodged++; return true; }
+  function dodge(s) { const c = ride(s), d = c && c.dial; if (!d || d.hit != null) return false; d.at = needle(d); d.hit = d.at >= d.z0 && d.at <= d.z1; return true; }
   function act(s) { const c = ride(s); if (c) return c.dial ? dodge(s) : plant(s); const o = s.car.filter(x => canClimb(s, x)).sort((a, b) => canClimb(s, b) - canClimb(s, a))[0]; return o ? climb(s, o.k) : false; }
   // quiet: unnoticed.  ill: sheds more, gets tested.  low: hidden where a swab rarely reaches, but sheds and grows nothing
   function setMode(s, i, m) {
-    const b = s.beds[i]; if (!b.load || b.known || b.mode === m) return false; if (m === 'ill') { b.illAt = s.t; if (!b.testAt && !b.resAt) b.testAt = s.t + DAY * (has(s, 'toxin') ? .6 : 1); } else { b.testAt = 0; b.illAt = 0; } b.mode = m; return true;
+    const b = s.beds[i]; if (!b.load || b.known || b.mode === m) return false; if (m === 'ill') { b.illAt = s.t; if (!b.testAt && !b.resAt) b.testAt = s.t + DAY * (has(s, 'toxin') ? .6 : 1); } else b.illAt = 0; b.mode = m; return true;
   }
+  const sample = (s, b) => { b.testAt = 0; b.resAt = s.t + DAY; b.miss = b.load < 5 || b.mode === 'low' && rnd(s) < .75; };   // the result is what was there when it was taken
   const hideBay = (s, bay) => { let n = 0; s.beds.forEach((b, i) => { if (BEDS[i].b === bay && setMode(s, i, 'low')) n++; }); return n; };
 
   function begin(s, c) {
@@ -109,7 +110,7 @@
       if (!me && Math.max(c.hot, c.left) > 2 && b.load < 1 && rnd(s) < .2 * g) { colonise(s, p.bed, 7, c.troll ? 'trolley' : c.hs ? 'sink' : 'hand', c.src); ev(s, 'off', ...at(p.bed), 'Spread without you'); }
       if (holds(b) && !me && rnd(s) < (b.mode === 'ill' ? .5 : .1) * g) { c.src = b.ep; if (c.troll) c.left = Math.max(c.left, 8); else { c.hot = 8; c.hs = false; } }
     } else {
-      c.t = 3; if (me && !(p.sink != null && s.sinks[p.sink] >= 20)) { const w = s.stage ? .2 : .26, z = .3 + rnd(s) * .4; c.dial = { t: 0, dur: 3, z0: z, z1: z + w, hit: null, at: 0 }; }
+      c.t = 3; if (me && !(p.wipe != null && has(s, 'biofilm')) && !(p.sink != null && s.sinks[p.sink] >= 20)) { const w = s.stage ? .2 : .26, z = .3 + rnd(s) * .4; c.dial = { t: 0, dur: 3, z0: z, z1: z + w, hit: null, at: 0 }; }
       ev(s, 'wash', c.u, c.v);
     }
   }
@@ -119,8 +120,9 @@
       const own = p.sink != null && s.sinks[p.sink] >= 20, down = n => { if (O(s).sink && p.sink != null) s.sinks[p.sink] = Math.min(100, s.sinks[p.sink] + n); };
       if (me) {
         if (own) { c.cells = Math.max(c.cells, 14); ev(s, 'on', c.u, c.v, 'Your drain splashed back'); }
+        else if (p.wipe != null && has(s, 'biofilm')) { c.cells *= .7; ev(s, 'on', c.u, c.v, 'Slime held on'); }
         else if (c.dial && c.dial.hit) { c.cells *= .6; ev(s, 'on', c.u, c.v, 'Survived under the nails'); }
-        else { s.washed++; down(c.cells * .6); ev(s, 'lost', c.u, c.v, O(s).sink && p.sink != null ? 'Washed into the drain' : p.wipe != null ? 'Wiped off' : 'Washed away', !O(s).sink || p.sink == null); c.cells = 0; c.marks = []; s.ride = -1; }
+        else { down(c.cells * .6); ev(s, 'lost', c.u, c.v, O(s).sink && p.sink != null ? 'Washed into the drain' : p.wipe != null ? 'Wiped off' : 'Washed away', !O(s).sink || p.sink == null); c.cells = 0; c.marks = []; s.ride = -1; }
       } else if (c.hot) down(5);
       c.dial = null; c.hot = 0; if (p.wipe != null) c.left = has(s, 'biofilm') ? c.left * .7 : 0; if (own && c.k !== s.ride && rnd(s) < .5) { c.hot = 8; c.hs = true; c.src = -1; }
     }
@@ -148,7 +150,7 @@
     const v = s.vis; if (!v) return;
     if (v.st === 'walk') { if (move(v, 105 * dt)) { if (!v.stops.length) { s.vis = null; if (v.k === 'swab') s.beds.forEach((b, i) => { if (BEDS[i].b === v.bay && b.mode === 'low') b.mode = 'quiet'; }); return; } v.st = 'stop'; v.t = 2.4; } return; }
     if ((v.t -= dt) > 0) return; const p = v.stops.shift();
-    if (p.bed != null) { const b = s.beds[p.bed]; if (!b.known && !b.resAt) { b.resAt = s.t + DAY; b.testAt = 0; b.miss = b.mode === 'low' && rnd(s) < .75; ev(s, 'swab', ...at(p.bed), b.miss ? 'The swab missed you' : 'Swabbed', !b.miss && b.load > 5); } }
+    if (p.bed != null) { const b = s.beds[p.bed]; if (!b.known && !b.resAt) { sample(s, b); ev(s, 'swab', ...at(p.bed), b.miss && b.load >= 5 ? 'The swab missed you' : 'Swabbed', !b.miss); } }
     else { const k = p.sink, h = s.sinks[k]; s.sinks[k] = h > 5 ? h * (has(s, 'biofilm') ? .7 : .22) : 0; if (h > 5) ev(s, 'wash', v.u, v.v, has(s, 'biofilm') ? 'Slime held on' : 'Drain scrubbed', true); if (k === 2) { const c = s.car[3]; if (!has(s, 'biofilm') && s.ride !== 3) c.left = 0; } }
     v.st = 'walk'; v.path = v.stops.length ? wayTo({ ...v, k: 5 }, v.stops[0]) : [{ u: Math.floor(v.u / BAY) * BAY + 165, v: v.v }, { u: Math.floor(v.u / BAY) * BAY + 165, v: 420 }, { u: HOME.u, v: 420 }];
   }
@@ -179,7 +181,7 @@
         if (b.load < .5) { const k = b.known; b.old = b.ep; endEp(s, b); b.load = b.testAt = b.illAt = 0; b.mode = 'quiet'; b.known = false; if (k) { rec(s, `Bed ${i + 1} is clear.`); if (has(s, 'persister') && rnd(s) < .5) b.wake = s.t + DAY; } }
       }
       if (b.mode === 'quiet' && !b.known && b.load > 60 && rnd(s) < .0028 * dt) { setMode(s, i, 'ill'); ev(s, 'ill', ...at(i), 'Fell ill', true); }
-      if (b.testAt && s.t > b.testAt) { b.testAt = 0; b.resAt = s.t + DAY; rec(s, `Bed ${i + 1} has a fever. Sample sent.`, 'w'); }
+      if (b.testAt && s.t > b.testAt) { sample(s, b); rec(s, `Bed ${i + 1} has a fever. Sample sent.`, 'w'); }
       if (b.resAt && s.t > b.resAt) { b.resAt = 0; if (b.load >= 5 && !b.miss) found(s, i); else rec(s, `Bed ${i + 1}: test negative.`); b.miss = false; }
       if (b.mode === 'ill' && b.illAt && s.t - b.illAt > DAY * 7) { empty(s, i, `Bed ${i + 1} got worse and went to intensive care.`); ev(s, 'lost', ...at(i), 'Moved to intensive care', true); return; }
       if (b.known && s.stage >= 3 && b.load > 0) { const q = s.rooms.findIndex(x => !x); if (q >= 0) { s.rooms[q] = empty(s, i, `Bed ${i + 1} moved to single room ${'AB'[q]}.`); return; } }

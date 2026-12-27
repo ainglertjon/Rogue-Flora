@@ -140,15 +140,15 @@
   // stage 2, the hospital outbreak: opens with level 4 beaten, and is played with the strain you evolved
   const Out = window.RogueRounds, strainFor = o => (o === 'saureus' ? prog.strain : prog.strainP || (prog.strain2 && prog.strain2.org === o ? prog.strain2.traits : null)) || [];
   function renderOutbreak() {
-    const l = prog.outbreak, open = wardOpen();
+    const l = prog.outbreak, open = wardOpen(), on = Out.s && !Out.s.over;
     $('outb').innerHTML = `<h2>The hospital outbreak${l && l.won ? ' · ✓ Won' : ''}</h2><p>${open ? 'One patient is no longer enough. Ride hands and the trolley from bed to bed, and hold 8 of the ward’s 12 beds while infection control closes in.' + (l ? ` Last time: ${l.reached} patients in ${l.days} days.` : '') : 'Win level 4 to spread from one patient to a whole ward.'}</p>`
-      + (open ? `<div class="st1">${['saureus', 'paer'].map(o => `<button data-out="${o}"><b><i>${esc(B.ORGS[o].short)}</i>${strainFor(o).length ? ', the strain you evolved' : ''}</b><span>${window.RogueOutbreak.ORG[o].how}</span></button>`).join('')}</div>` : '');
+      + (open ? `<div class="st1">${['saureus', 'paer'].map(o => `<button data-out="${o}"><b><i>${esc(B.ORGS[o].short)}</i>${strainFor(o).length ? ', the strain you evolved' : ''}</b><span>${window.RogueOutbreak.ORG[o].how}</span></button>`).join('')}</div>${on ? `<button data-ward class="bk"><b>Back to the ward</b><span>Your outbreak is paused on day ${window.RogueOutbreak.day(Out.s)}. Starting another one replaces it.</span></button>` : ''}` : '');
   }
-  $('outb').addEventListener('click', e => { const b = e.target.closest('[data-out]'); if (b) Out.start(b.dataset.out); });
+  $('outb').addEventListener('click', e => { const b = e.target.closest('[data-out]'); if (b) Out.start(b.dataset.out); else if (e.target.closest('[data-ward]')) Out.back(); });
   $('tooutb').addEventListener('click', () => { side = 'bug'; openStart(); $('start').scrollTop = 0; });
   Out.init({ strain: strainFor, snd: Snd, sound() { const on = !!Snd.toggle(); $('sound').setAttribute('aria-pressed', on); return on; }, told: () => prog.otips = prog.otips || {}, save: saveProg,
     icon: (id, group) => TICON[id] || GICON[group], leave(to) { side = to; openStart(); },
-    done(s) { const was = prog.outbreak; prog.outbreak = { org: s.org, traits: s.traits, won: s.over === 'win' || !!(was && was.won), reached: s.reached, days: window.RogueOutbreak.day(s), via: s.via, eps: s.eps, sinks: s.sinks }; saveProg(); } });
+    done(s) { const was = prog.outbreak; prog.outbreak = { org: s.org, traits: s.traits, won: s.over === 'win' || !!(was && was.won), reached: s.reached, days: Math.min(window.RogueOutbreak.LAST, window.RogueOutbreak.day(s)), via: s.via, eps: s.eps, sinks: s.sinks }; saveProg(); } });
   $('sides').addEventListener('click', e => { const b = e.target.closest('[data-side]'); if (b) { side = b.dataset.side; renderLevels(); } });
   $('cases').addEventListener('click', e => { const b = e.target.closest('[data-strain]'); if (b) Ward.start(b.dataset.case, b.dataset.strain); });
   $('swap').addEventListener('click', () => { side = 'ward'; openStart(); });
@@ -644,7 +644,7 @@
 
   // ---------------------------------------------------------------- start
   const hot = window.claude && window.claude.hot;
-  function boot(d) { if (d && d.s && d.s.v === 6) { try { S = C.load(d.s); adopt(); if (S.draft) renderDraft(); if (S.meet) showMeet(); if (S.over) showEnd(); } catch (e) { S = null; } } if (!S) { selLv = Math.min(M.LEVELS.length, prog.open) - 1; renderLevels(); size(); } last = performance.now(); requestAnimationFrame(frame); if (d) { Ward.load(d.w); Out.load(d.o); } }
+  function boot(d) { if (d && d.s && d.s.v === 6) { try { S = C.load(d.s); adopt(); if (S.draft) renderDraft(); if (S.meet) showMeet(); if (S.over) showEnd(); } catch (e) { S = null; } } if (!S) { selLv = Math.min(M.LEVELS.length, prog.open) - 1; renderLevels(); size(); } last = performance.now(); requestAnimationFrame(frame); if (d) { Ward.load(d.w); Out.load(d.o); renderSides(); } }
   if (hot && hot.snapshot) hot.snapshot(() => ({ s: S ? C.save(S) : null, w: Ward.save(), o: Out.save() }));
   window.rogueFlora = { get s() { return S; }, C, M, V, begin, goTo, get q() { return q; }, get ms() { return msAvg; }, prog };
   if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});

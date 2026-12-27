@@ -247,6 +247,12 @@ const tests = {
     let low = 0, open = 0; for (let n = 1; n <= 30; n++) for (const hide of [0, 1]) { const s = O.newGame('saureus', [], n * 77); s.found = 2; s.outAt = 1e9; s.beds.slice(4, 8).forEach(b => { b.load = 50; }); if (hide) O.hideBay(s, 1); s.next = { k: 'swab', bay: 1, at: 1 }; for (let i = 0; i < 900; i++) { O.step(s, .05); s.draft = null; } if (hide) low += s.found; else open += s.found; }
     assert(low < open * .5, `${low} ${open}`);
   },
+  'outbreak: calming a feverish patient does not cancel their test'() {
+    const s = O.newGame('saureus', [], 5); s.outAt = 1e9; s.evAt = 1e9; s.beds[5].load = 60; O.setMode(s, 5, 'ill'); for (let i = 0; i < 100; i++) O.step(s, .05); O.setMode(s, 5, 'quiet'); for (let i = 0; i < 600 && !s.found; i++) O.step(s, .05); assert.strictEqual(s.found, 1);
+  },
+  'outbreak: a few cells left on the trolley do not block a full bed'() {
+    const s = O.newGame('saureus', [], 5), c = s.car[3]; s.beds[5].load = 100; c.st = 'stop'; c.t = 3; c.plan = [{ bed: 5 }]; c.left = 8; assert(O.canClimb(s, c) > 25); c.st = 'walk'; assert.strictEqual(O.canClimb(s, c), 8);
+  },
   'outbreak: a saved game carries on exactly the same'() {
     const s = O.newGame('paer', ['biofilm'], 9), go = (s, n) => { for (let i = 0; i < n; i++) { if (s.draft) O.take(s, s.draft[0]); if (i % 12 === 0) O.act(s); O.step(s, .05); s.ev.length = 0; } }; go(s, 2400); const t = JSON.parse(JSON.stringify(s)); go(s, 2400); go(t, 2400); assert.strictEqual(JSON.stringify(t), JSON.stringify(s));
   },

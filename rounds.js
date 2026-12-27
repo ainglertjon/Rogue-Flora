@@ -5,7 +5,7 @@
   const SCRUB = ['#4c7bd9', '#8a63d2', '#2fa3a0', '#c06a4a'], STAFF = ['#e3b08c', '#c98d66', '#7a4b33', '#d9a27c'], HAIR = ['#2b2430', '#6b4a35', '#17131a', '#8c5a3a'];
   const TONE = ['#e3b08c', '#c98d66', '#7a4b33', '#d9a27c'], OLD = ['#d8d8de', '#6b5a4c', '#2b2430', '#a9a9b5'], COVER = ['#33508c', '#3b5f8f', '#46518f'];
   const cv = $('c'), g = cv.getContext('2d'), hv = $('h'), hg = hv.getContext('2d');
-  let S = null, hooks = {}, kind = '', raf = 0, last = 0, T = 0, paused = true, sp = 1, w = 0, h = 0, K = 1, ox = 0, oy = 0, port = false, D = 1, bg = null, fx = [], dust = [], sel = -1, after = null, put_ = {}, alarm = 0;
+  let S = null, hooks = {}, was = false, shown = 0, raf = 0, last = 0, T = 0, paused = true, sp = 1, w = 0, h = 0, K = 1, ox = 0, oy = 0, port = false, D = 1, bg = null, fx = [], dust = [], sel = -1, after = null, put_ = {}, alarm = 0;
   const X = (u, v) => port ? ox + v * K : ox + u * K, Y = (u, v) => port ? oy + u * K : oy + v * K, ride = () => W.ride(S), col = () => COL[S.org], nm = c => c.troll ? 'the trolley' : c.n + '’s hand';
 
   // ---------------------------------------------------------------- the floor, drawn once
@@ -86,7 +86,7 @@
     S.beds.forEach((b, i) => {
       const P = BEDS[i], x = X(P.u, P.v), y = Y(P.u, P.v); let s = String(i + 1), c = '#dfe6fb', bk; if (b.known) { s += ' found'; bk = '#a3213f'; c = '#fff'; } else if (b.mode === 'low' && b.load) { s += ' hidden'; c = '#c3b5ff'; } else if (b.resAt) { s += ' tested'; c = '#8cc4ff'; } else if (b.mode === 'ill') { s += ' fever'; c = '#ff9aab'; } else if (b.leave) { s += ' leaving'; c = '#ffd98a'; }
       const lg = s.length > 2; if (port) tag(s, lg ? x : x + 43 * K, lg ? y - P.hd * 66 * K : y, c, bk); else tag(s, x - P.hd * (lg ? 10 : 46) * K, y - 41 * K, c, bk);
-      if (W.holds(b)) frame(P, 0, col(), 2.5); if (sel === i || L && L.marks.includes(i)) { frame(P, 5, '#fff', 3); if (L) tag('Get off', x, y, '#04050c', '#ffc83d'); }
+      if (W.holds(b)) frame(P, 0, col(), 2.5); const mk = L && L.marks.includes(i); if (sel === i || mk) frame(P, 5, '#fff', 3); if (mk) tag('Get off', x, y, '#04050c', '#ffc83d');
     });
     for (const c of S.car) {
       if (c === L) continue; const x = X(c.u, c.v), y = Y(c.u, c.v); if (W.canClimb(S, c)) { const p = calm ? .5 : (Math.sin(T * 6) + 1) / 2; g.strokeStyle = '#ffc83d'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, (30 + p * 7) * K, 0, 7); g.stroke(); tag('Climb on', x, y - 44 * K, '#04050c', '#ffc83d'); }
@@ -112,15 +112,16 @@
 
   // ---------------------------------------------------------------- words and buttons
   const put = (i, x) => { if (put_[i] !== x) { put_[i] = x; $(i).innerHTML = x; } }, MODE = { quiet: ['Quiet', 'Nobody has noticed. Spreads slowly.'], ill: ['Ill', 'Sheds more of you, but a test is coming.'], low: ['Lie low', 'Hidden from most swabs. Doesn’t grow, spread or count.'] };
+  const tenth = n => (Math.floor(n * 10) / 10).toFixed(1);
   const steps = () => { const n = W.held(S); return [['Climb onto a hand', 'A gold ring means someone is touching your patient.', S.rides > 0], ['Get off at another bed', 'Tap a bed on the route, or press the button while the hand is there.', S.reached > 1], S.org === 'paer' ? ['Live in a drain', 'Being washed off a hand sends you down the sink.', S.sinks.some(x => x >= 20)] : ['Ride the trolley', 'It’s rarely wiped, and you don’t dry out on it.', S.via.trolley > 0 || S.ride === 3], [`Hold ${W.NEED} beds for ${W.KEEP} days in total`, n >= W.NEED ? 'The bar is filling. Keep them.' : `Framed beds count. You have ${n}.`, S.over === 'win']]; };
   const respHtml = () => W.RESP.map((r, i) => `<li class="${i <= S.stage ? 'done' : ''}${i === S.stage ? ' now' : ''}">${r.n}${i === S.stage ? `<small>${r.d}</small>` : i === S.stage + 1 ? `<small>Starts when the lab has found ${r.at}. So far: ${S.found}.</small>` : ''}</li>`).join('');
   const logHtml = n => S.log.slice(0, n).map(l => `<p class="${l.k || ''}"><b>Day ${l.d}</b>${esc(l.x)}</p>`).join('');
   const geneHtml = () => { const l = S.traits.filter(t => W.GENES[t] || W.ORG[S.org].resist.includes(t)); return l.length ? l.map(t => `<p><b class="gn">${esc(B.traitFor(B.ORGS[S.org], t).name)}</b> ${W.effect(S.org, t)}</p>`).join('') : '<p>None yet. You pick one up as you reach more patients.</p>'; };
   function ui() {
-    const n = W.held(S), c = ride(), q = W.washing(S); put('held', `${n} of 12`); put('days', `${S.hold.toFixed(1)} of ${W.KEEP}`); $('bar').style.width = Math.min(100, S.hold / W.KEEP * 100) + '%'; $('bar').parentNode.classList.toggle('go', n >= W.NEED); put('day', `${Math.min(W.LAST, W.day(S))} of ${W.LAST}`); put('wash', Math.round(q * 100) + '%'); put('hosp', W.RESP[S.stage].n);
+    const n = W.held(S), c = ride(), q = W.washing(S); if (c) sel = -1; put('pause', paused && $('ov').hidden ? 'Resume' : 'Pause'); put('held', `${n} of 12`); put('days', `${tenth(S.hold)} of ${W.KEEP}`); $('bar').style.width = Math.min(100, S.hold / W.KEEP * 100) + '%'; $('bar').parentNode.classList.toggle('go', n >= W.NEED); put('day', `${Math.min(W.LAST, W.day(S))} of ${W.LAST}`); put('wash', Math.round(q * 100) + '%'); put('hosp', W.RESP[S.stage].n);
     put('pips', Array.from({ length: 12 }, (_, i) => `<i class="${i < n ? 'on' : ''}${i === W.NEED - 1 ? ' w' : ''}"></i>`).join('')); const st = steps(), now = st.findIndex(x => !x[2]); put('goals', st.map((x, i) => `<li class="${x[2] ? 'done' : i === now ? 'now' : ''}">${x[0]}<small>${x[1]}</small></li>`).join('')); put('resp', respHtml()); put('genes', geneHtml()); put('log', logHtml(8));
     const e = S.next, v = S.vis, secs = e ? Math.max(0, Math.ceil(e.at - S.t)) : 0, mine = b => S.beds.some((x, i) => BEDS[i].b === b && x.load && !x.known && x.mode !== 'low');
-    put('alert', e ? e.k === 'swab' ? `<span><b>Swab round in bay ${e.bay + 1}</b> in ${secs} s</span>${mine(e.bay) ? `<button data-hide="${e.bay}">Lie low there</button>` : ''}` : e.k === 'clean' ? `<span><b>Deep clean</b> in ${secs} s. ${S.org === 'paer' ? 'Drains will be scrubbed.' : 'The trolley will be wiped.'}</span>` : `<span><b>Two staff off sick</b> in ${secs} s. Less handwashing soon.</span>` : v ? `<span>${v.k === 'swab' ? `<b>Bay ${v.bay + 1}</b> is being swabbed.` : '<b>Deep clean</b> under way.'}</span>${v.k === 'swab' && mine(v.bay) ? `<button data-hide="${v.bay}">Lie low there</button>` : ''}` : S.short > S.t ? '<span><b>Short-staffed.</b> Hands are washed far less. Move now.</span>' : ''); $('alert').className = e && e.k !== 'short' || v ? 'bad' : S.short > S.t || e ? 'good' : '';
+    put('alert', e ? e.k === 'swab' ? `<span><b>Swab round in bay ${e.bay + 1}</b> in ${secs} s</span>${mine(e.bay) ? `<button data-hide="${e.bay}">Lie low there</button>` : ''}` : e.k === 'clean' ? `<span><b>Deep clean</b> in ${secs} s. ${S.org === 'paer' ? 'Drains will be scrubbed.' : 'The trolley will be wiped.'}</span>` : `<span><b>Two staff off sick</b> in ${secs} s. Less handwashing soon.</span>` : v ? `<span>${v.k === 'swab' ? `<b>Bay ${v.bay + 1}</b> is being swabbed.` : '<b>Deep clean</b> under way.'}</span>${v.k === 'swab' && mine(v.bay) ? `<button data-hide="${v.bay}">Lie low there</button>` : ''}` : S.short > S.t ? '<span><b>Short-staffed.</b> Hands are washed far less. Move now.</span>' : `<span><b>${W.RESP[S.stage].n}.</b> ${W.RESP[S.stage].d}</span>`); $('alert').className = e && e.k !== 'short' || v ? 'bad' : S.short > S.t || e ? 'good' : '';
     let t, a, k = '', on = true; const av = S.car.filter(x => W.canClimb(S, x)).sort((x, y) => W.canClimb(S, y) - W.canClimb(S, x))[0];
     if (c && c.dial) { const d = c.dial; t = d.hit == null ? ['Hands are being washed', 'Stop the needle in the gold to hide under the nails.'] : d.hit ? ['Safe under the nails', 'Most of you will survive.'] : ['Missed', W.ORG[S.org].sink && c.plan[0].sink != null ? 'You’re being washed into the drain. You can live there.' : 'This group is being washed away.']; if (c.troll) t[1] = d.hit == null ? 'The trolley is being wiped. Stop the needle in the gold to survive in a crack.' : d.hit ? 'You’re in a crack in the handle.' : 'This group is being wiped off.', t[0] = d.hit ? 'Safe in a crack' : d.hit == null ? 'The trolley is being wiped' : 'Missed'; a = d.hit == null ? 'Hide now' : d.hit ? 'Hidden' : 'Too late'; on = d.hit == null; }
     else if (c) { const at = c.st === 'stop' && c.plan[0].bed != null, z = c.st === 'stop' ? 1 : 0, nx = c.plan.slice(z, z + 3).map(p => p.bed != null ? 'bed ' + (p.bed + 1) : p.wipe != null ? 'a wipe-down' : 'the sink'), few = at && !c.dropped && !W.settles(S, c.plan[0].bed, c.cells / 2); on = W.canPlant(S); t = [`Riding ${nm(c)}: ${Math.round(c.cells)} of you`, c.cells < W.DOSE * 2 ? `Too few to settle a new bed: ${W.DOSE} have to get off together. Find a fuller ride.` : `Next: ${nx.join(', then ')}.`]; a = on ? `Leave ${Math.round(c.cells / 2)} on bed ${c.plan[0].bed + 1}` : few ? 'Too few to settle here' : at ? 'Riding on' : 'Tap a bed on the route'; }
@@ -128,8 +129,8 @@
     else t = ['Waiting for a touch', n ? 'The numbers under each person are the beds they’ll visit next. A blue drop means washing. Tap a bed you hold to change how you behave there.' : 'You need more cells on a bed before anyone can carry you.'];
     if (!c) { on = !!av; a = av ? `Climb onto ${nm(av)}` : 'Nobody is touching you yet'; } put('say', `<b>${t[0]}</b><p>${t[1]}</p>${k}`); put('act', a + (on ? '<kbd>or press Space</kbd>' : '')); $('act').disabled = !on || paused;
   }
-  function card(x, f, wide) { paused = true; after = f || null; $('card').innerHTML = x; $('card').classList.toggle('wide', !!wide); $('ov').hidden = false; $('ov').scrollTop = 0; const b = $('card').querySelector('button'); if (b) b.focus({ preventScroll: true }); }
-  function shut() { $('ov').hidden = true; paused = false; $('pause').textContent = 'Pause'; const f = after; after = null; if (f) f(); }
+  function card(x, f, wide) { if ($('ov').hidden) was = paused; paused = true; shown = performance.now(); after = f || null; $('card').innerHTML = x; $('card').classList.toggle('wide', !!wide); $('ov').hidden = false; $('ov').scrollTop = 0; const t = $('card').querySelector('h2'); t.tabIndex = -1; t.focus({ preventScroll: true }); }
+  function shut() { $('ov').hidden = true; paused = was; const f = after; after = null; if (f) f(); }
   const ok = t => `<div class="row"><button class="go" data-ok>${t || 'Got it'}</button></div>`;
   const TIP = {
     climb: [() => ride() == null && S.car.some(c => W.canClimb(S, c)), 'Someone is touching your patient', () => 'Each touch puts bacteria on their hands. Tap the person with the gold ring, or press Space, to climb on.'],
@@ -151,8 +152,8 @@
   function ending() {
     const win = S.over === 'win', v = S.via, top = W.topVia(S), o = S.org === 'saureus' ? 'paer' : 'saureus';
     const how = { hand: 'most patients caught you from hands. Handwashing at every bed would have done the most.', trolley: 'the trolley carried you more than any hand did. Clean hands alone would not have stopped this.', sink: 'the sink itself was spreading you. Clean hands alone would not have stopped this, because washing is how you travelled.' }[top];
-    card(`<h2>${win ? 'The outbreak is yours' : S.over === 'gone' ? 'The ward is clean' : 'The hospital closed the ward'}</h2><p>${win ? `You held ${W.NEED} beds for ${W.KEEP} days in total, by day ${W.day(S)}.` : S.over === 'gone' ? 'No patient, sink or trolley carries you any more.' : `After ${W.LAST} days the ward was emptied to stop you. You had ${S.hold.toFixed(1)} of the ${W.KEEP} days you needed.`} The most beds you held at once was ${S.best}.</p>
-      <dl><dt>${S.reached}</dt><dd>patients carried you</dd><dt>${S.found}</dt><dd>were found by the lab</dd><dt>${v.hand} / ${v.trolley} / ${v.sink}</dt><dd>times you spread by hands, trolley and sink</dd></dl><h3>How it spread</h3>${chain(Math.max(250, Math.min(640, innerWidth - 76)))}<p><b>If you were the hospital:</b> ${S.eps.length > 1 ? how : 'you were stopped before you spread.'}</p>
+    card(`<h2>${win ? 'The outbreak is yours' : S.over === 'gone' ? 'The ward is clean' : 'The hospital closed the ward'}</h2><p>${win ? `You held ${W.NEED} beds for ${W.KEEP} days in total, by day ${W.day(S)}.` : S.over === 'gone' ? 'No bed, sink or trolley on the open ward carries you any more.' : `After ${W.LAST} days the ward was emptied to stop you. You had ${tenth(S.hold)} of the ${W.KEEP} days you needed.`} The most beds you held at once was ${S.best}.</p>
+      <dl><dt>${S.reached}</dt><dd>patients carried you</dd><dt>${S.found}</dt><dd>were found by the lab</dd><dt>${v.hand} / ${v.trolley} / ${v.sink}</dt><dd>times you spread by hands, trolley and sink</dd></dl><h3>How it spread</h3>${chain(Math.max(250, Math.min(640, innerWidth - 76)))}<p><b>If you were the hospital:</b> ${v.hand + v.trolley + v.sink ? how : 'you were stopped before you spread to anyone.'}</p>
       <div class="row"><button class="go" data-again="${S.org}">Play again</button><button data-again="${o}">Play as <i>${esc(B.ORGS[o].short)}</i></button><button data-swap>Switch sides: play the hospital</button><button data-leave>Levels</button></div>`, null, true);
   }
   function chart() { card(`<h2>Ward record</h2><div class="cols"><div><h3>What the hospital is doing</h3><ol class="ls bad">${respHtml()}</ol><h3>Your genes</h3><div class="log">${geneHtml()}</div></div><div><h3>What has been noticed</h3><div class="log">${logHtml(30)}</div></div></div>` + ok('Back to the ward'), null, true); }
@@ -165,22 +166,22 @@
   const press = () => { if (!paused) { W.act(S); hear(); ui(); } };
   $('act').addEventListener('click', press);
   root.addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset;
-    if (d.mode) { W.setMode(S, sel, d.mode); ui(); } else if (d.hide) { W.hideBay(S, +d.hide); ui(); } else if (d.gene) { W.take(S, d.gene); hooks.snd.gene(); shut(); } else if (d.again) start(d.again); else if (d.swap !== undefined) { hide(); hooks.leave('ward'); } else if (d.leave !== undefined) { hide(); hooks.leave('bug'); } else if (d.ok !== undefined) shut();
+    const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset; if (e.detail && b.closest('header')) b.blur();   // so Space still climbs on
+    if (d.mode) { W.setMode(S, sel, d.mode); ui(); } else if (d.hide) { W.hideBay(S, +d.hide); ui(); } else if (d.gene) { if (performance.now() - shown < 400) return; W.take(S, d.gene); hooks.snd.gene(); shut(); } else if (d.again) start(d.again); else if (d.swap !== undefined) { hide(); hooks.leave('ward'); } else if (d.leave !== undefined) { hide(); hooks.leave('bug'); } else if (d.ok !== undefined) shut();
   });
-  $('pause').addEventListener('click', () => { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; ui(); });
+  $('pause').addEventListener('click', () => { paused = !paused; ui(); });
   $('speed').addEventListener('click', () => { sp = sp === 1 ? 1.5 : sp === 1.5 ? .6 : 1; $('speed').textContent = 'Speed\u00a0×' + sp; });
   $('sound').addEventListener('click', () => $('sound').setAttribute('aria-pressed', hooks.sound())); $('chart').addEventListener('click', chart); $('help').addEventListener('click', help); $('leave').addEventListener('click', () => { hide(); hooks.leave('bug'); });
   cv.addEventListener('click', e => {
     if (paused || S.over) return; const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, d = (u, v) => Math.hypot(X(u, v) - x, Y(u, v) - y), L = ride();
     const c = S.car.filter(k => W.canClimb(S, k)).sort((a, b) => d(a.u, a.v) - d(b.u, b.v))[0]; let i = -1, m = Math.max(34, 62 * K); BEDS.forEach((b, k) => { const z = d(b.u, b.v); if (z < m) { m = z; i = k; } });
     if (c && d(c.u, c.v) < Math.max(24, 34 * K) && d(c.u, c.v) < m) { W.climb(S, c.k); sel = -1; } else if (i < 0) sel = -1;
-    else if (L) { const P = L.plan[0]; if (L.st === 'stop' && P.bed === i && !L.dropped) W.plant(S); else if (!W.mark(S, i)) S.ev.push({ k: '', u: BEDS[i].u, v: BEDS[i].v, x: L.cells < W.DOSE * 2 ? 'Too few to settle' : 'Not on this route', bad: 1 }); } else sel = S.beds[i].load > 0 ? i : -1;
+    else if (L) { const P = L.plan[0]; if (L.st === 'stop' && P.bed === i && !L.dropped) W.plant(S); else if (!W.mark(S, i)) S.ev.push({ k: '', u: BEDS[i].u, v: BEDS[i].v, x: L.cells < W.DOSE * 2 ? 'Too few to settle' : L.st === 'stop' && P.bed === i ? 'You’re already here' : 'Not on this route', bad: 1 }); } else sel = S.beds[i].load > 0 ? i : -1;
     hear(); ui();
   });
   addEventListener('keydown', e => {
     if (!api.on || e.repeat) return; const open = !$('ov').hidden, k = e.key.toLowerCase(), gs = $('card').querySelectorAll('[data-gene]');
-    if (open) { if (gs.length && '123'.includes(k) && gs[k - 1]) gs[k - 1].click(); else if (k === 'escape' && $('card').querySelector('[data-ok]')) shut(); else if (k === 'tab') { const l = [...$('card').querySelectorAll('button,a')], i = l.indexOf(document.activeElement), n = e.shiftKey ? i - 1 : i + 1; if (n < 0 || n >= l.length) { e.preventDefault(); l[n < 0 ? l.length - 1 : 0].focus(); } } return; }
+    if (open) { if (gs.length && '123'.includes(k) && gs[k - 1]) gs[k - 1].click(); else if ((k === 'escape' || (k === ' ' || k === 'enter') && performance.now() - shown > 400 && !e.target.closest('button,a')) && $('card').querySelector('[data-ok]')) { e.preventDefault(); shut(); } else if (k === 'tab') { const l = [...$('card').querySelectorAll('button,a')], i = l.indexOf(document.activeElement), n = e.shiftKey ? i - 1 : i + 1; if (n < 0 || n >= l.length) { e.preventDefault(); l[n < 0 ? l.length - 1 : 0].focus(); } } return; }
     if (k === ' ') { if (e.target.closest && e.target.closest('button') && e.target.id !== 'o-act') return; e.preventDefault(); press(); } else if (k === 'p') $('pause').click(); else if (k === 'h') help(); else if (k === 'c') chart();
   });
   $('act').addEventListener('keyup', e => { if (e.key === ' ') e.preventDefault(); });   // Space already acted on the way down
@@ -197,9 +198,10 @@
   }
   const behind = on => { for (const e of document.body.children) if (e !== root) e.inert = on; };
   function show() { behind(true); root.classList.add('on'); api.on = true; put_ = {}; fx = []; dust = []; sel = -1; $('who').innerHTML = `<i>${esc(B.ORGS[S.org].short)}</i>, night shift`; $('sound').setAttribute('aria-pressed', !!hooks.snd.on); size(); last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); }
+  function back() { show(); $('ov').hidden = true; paused = true; ui(); }
   function hide() { behind(false); root.classList.remove('on'); api.on = false; cancelAnimationFrame(raf); }
-  function start(org) { S = W.newGame(org, hooks.strain(org)); show(); $('ov').hidden = true; paused = false; const told = hooks.told(); if (!told.intro) { told.intro = 1; hooks.save(); help(); } }
-  const api = window.RogueRounds = { on: false, start, init(o) { hooks = o; }, get s() { return S; }, xy: (u, v) => { const r = cv.getBoundingClientRect(); return [r.left + X(u, v), r.top + Y(u, v)]; },
-    save: () => api.on ? S : null, load(o) { if (o && o.v === 1) { S = o; S.ev = []; show(); if (S.over) ending(); else { $('ov').hidden = true; paused = true; $('pause').textContent = 'Resume'; if (S.draft) draft(); } } } };
-  new ResizeObserver(size).observe($('map')); if (document.fonts) document.fonts.ready.then(() => api.on && floor());
+  function start(org) { S = W.newGame(org, hooks.strain(org)); show(); $('ov').hidden = true; paused = was = false; const told = hooks.told(); if (!told.intro) { told.intro = 1; hooks.save(); help(); } }
+  const api = window.RogueRounds = { on: false, start, back, init(o) { hooks = o; }, get s() { return S; }, xy: (u, v) => { const r = cv.getBoundingClientRect(); return [r.left + X(u, v), r.top + Y(u, v)]; },
+    save: () => S && { s: S, on: api.on }, load(o) { if (!o || !o.s || o.s.v !== 1) return; S = o.s; S.ev = []; if (!o.on) return; back(); if (S.over) ending(); else if (S.draft) draft(); } };
+  new ResizeObserver(size).observe($('floor')); if (document.fonts) document.fonts.ready.then(() => api.on && floor());
 })();
