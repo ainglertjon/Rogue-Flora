@@ -129,7 +129,7 @@
     const w = side === 'ward'; for (const b of $('sides').children) { b.setAttribute('aria-pressed', b.dataset.side === side); b.disabled = b.dataset.side === 'ward' && !wardOpen(); }
     $('wlock').textContent = wardOpen() ? 'Find the cause, choose the treatment' : 'Opens when you win level 4';
     $('ssub').textContent = w ? 'You are the hospital. Work out what is making the patient ill, and treat them before it wins.' : 'You are the infection. Plant bases, move on before the response arrives, and reach the next patient.';
-    for (const i of ['levels', 'pick', 'how', 'helps']) $(i).hidden = w; $('cases').hidden = !w;
+    for (const i of ['levels', 'pick', 'how', 'helps', 'outb']) $(i).hidden = w; $('cases').hidden = !w; if (!w) renderOutbreak();
     const one = (c, n, h, p, done, mine, mineT, first, plain, none, t = 'an ordinary strain') => `<div class="case"><div class="k">Case ${n}${done ? ' · ✓ Treated' : ''}</div><h2>${h}</h2><p>${p}</p>
       <div class="st1">${mine ? `<button data-case="${c}" data-strain="mine"><b>Treat the strain you evolved</b><span>${mineT} You know which genes it picked up, but the ward doesn’t.</span></button>` : ''}<button data-case="${c}" data-strain="${first}"><b>Treat ${t}</b><span>${mine ? plain : none}</span></button></div></div>`;
     if (w) $('cases').innerHTML = one('wound', 1, 'The wound that turned red', 'Three days after an operation, an 81-year-old has a fever and a wound leaking pus. You choose when to operate, which drug to give and what to send to the lab.', prog.treated, prog.strain, 'Your last S. aureus.', 'mssa', 'The kind most people carry.', 'Finish a game as S. aureus and you can treat the strain you evolved instead.')
@@ -137,6 +137,18 @@
       + one('lung', 3, 'The cough that turned into sepsis', 'A 67-year-old smoker arrives confused and short of breath. The lab needs two days to say which drugs work, and they don’t have two days. You have to treat first and find out later.', prog.treated3, prog.strain3, 'Your last S. pneumoniae.', 'plain', 'The kind many healthy people carry in the nose.', 'Finish a game as S. pneumoniae and you can treat the strain you evolved instead.')
       + one('blood', 4, 'The infection that kept coming back', 'Staph is in the blood of a 63-year-old, and another hospital’s antibiotic isn’t clearing it. Even the right drug won’t be enough, because the bacteria have settled somewhere else in the body. You have to find out where.', prog.treated4, prog.strain, 'Your last S. aureus.', 'mrsa', 'MRSA, which resists the usual drug.', 'Finish a game as S. aureus and you can treat the strain you evolved instead.', 'a resistant strain');
   }
+  // stage 2, the hospital outbreak: opens with level 4 beaten, and is played with the strain you evolved
+  const Out = window.RogueRounds, strainFor = o => (o === 'saureus' ? prog.strain : prog.strainP || (prog.strain2 && prog.strain2.org === o ? prog.strain2.traits : null)) || [];
+  function renderOutbreak() {
+    const l = prog.outbreak, open = wardOpen();
+    $('outb').innerHTML = `<h2>The hospital outbreak${l && l.won ? ' · ✓ Won' : ''}</h2><p>${open ? 'One patient is no longer enough. Ride hands and the trolley from bed to bed, and hold 8 of the ward’s 12 beds while infection control closes in.' + (l ? ` Last time: ${l.reached} patients in ${l.days} days.` : '') : 'Win level 4 to spread from one patient to a whole ward.'}</p>`
+      + (open ? `<div class="st1">${['saureus', 'paer'].map(o => `<button data-out="${o}"><b><i>${esc(B.ORGS[o].short)}</i>${strainFor(o).length ? ', the strain you evolved' : ''}</b><span>${window.RogueOutbreak.ORG[o].how}</span></button>`).join('')}</div>` : '');
+  }
+  $('outb').addEventListener('click', e => { const b = e.target.closest('[data-out]'); if (b) Out.start(b.dataset.out); });
+  $('tooutb').addEventListener('click', () => { side = 'bug'; openStart(); $('start').scrollTop = 0; });
+  Out.init({ strain: strainFor, snd: Snd, sound() { const on = !!Snd.toggle(); $('sound').setAttribute('aria-pressed', on); return on; }, told: () => prog.otips = prog.otips || {}, save: saveProg,
+    icon: (id, group) => TICON[id] || GICON[group], leave(to) { side = to; openStart(); },
+    done(s) { const was = prog.outbreak; prog.outbreak = { org: s.org, traits: s.traits, won: s.over === 'win' || !!(was && was.won), reached: s.reached, days: window.RogueOutbreak.day(s), via: s.via, eps: s.eps, sinks: s.sinks }; saveProg(); } });
   $('sides').addEventListener('click', e => { const b = e.target.closest('[data-side]'); if (b) { side = b.dataset.side; renderLevels(); } });
   $('cases').addEventListener('click', e => { const b = e.target.closest('[data-strain]'); if (b) Ward.start(b.dataset.case, b.dataset.strain); });
   $('swap').addEventListener('click', () => { side = 'ward'; openStart(); });
@@ -173,7 +185,7 @@
   // ---------------------------------------------------------------- input
   addEventListener('keydown', e => {
     if (e.target.closest && e.target.closest('input,textarea')) return;
-    if (Ward.on) return;
+    if (Ward.on || Out.on) return;
     const k = e.key.toLowerCase(); if (k === ' ' && S && !anyOpen()) e.preventDefault(); if (k.startsWith('arrow') && S && !anyOpen()) e.preventDefault();
     if (e.repeat) return; keys[k] = 1;
     if ($('help').classList.contains('on')) { if (k === 'escape' || k === 'h' || (k === 'enter' && document.activeElement === document.body)) { e.preventDefault(); closeHelp(); } return; }
@@ -199,7 +211,7 @@
     if (!x && !y && ptr) { const p = toScr(S.sw.x, S.sw.y), dx = ptr.x - p[0], dy = ptr.y - p[1], d = hyp(dx, dy); if (d > 16) { const f = Math.min(1, d / 90); x = dx / d * f; y = dy / d * f; } }
     return { x, y, plant: !!(keys[' '] || plantBtn) };
   }
-  const anyOpen = () => ['start', 'end', 'draft', 'lab', 'meet', 'wayc', 'help', 'hosp'].some(i => $(i).classList.contains('on'));
+  const anyOpen = () => ['start', 'end', 'draft', 'lab', 'meet', 'wayc', 'help', 'hosp', 'out'].some(i => $(i).classList.contains('on'));
   function togglePause() { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; }
   $('pause').addEventListener('click', togglePause);
   $('sound').addEventListener('click', () => { const on = Snd.toggle(); $('sound').setAttribute('aria-pressed', on); });
@@ -561,8 +573,8 @@
     const mins = Math.floor(S.t / 60) + ':' + String(Math.floor(S.t % 60)).padStart(2, '0');
     $('endstats').innerHTML = [[mins, 'played'], [S.stat.founded, 'bases planted'], [S.stat.lost, 'bases lost'], [S.stat.killed, 'immune cells killed'], [S.stat.burst, 'patches of tissue destroyed'], [S.stat.healed, 'patches repaired']].map(a => `<div><b>${a[0]}</b><span>${a[1]}</span></div>`).join('');
     const nx = S.level + 1 < M.LEVELS.length; $('next').hidden = !win; $('next').textContent = nx ? 'Next patient' : 'Finish'; $('again').className = win ? 'ghost' : 'prime';
-    $('keepw').innerHTML = ''; $('swap').hidden = !(win && S.level === 3);
-    if (S.org === 'saureus') prog.strain = S.traits.slice(); else if (S.org === 'spneumo') prog.strain3 = { org: S.org, traits: S.traits.slice() }; else if (ORG.gram === '-') prog.strain2 = { org: S.org, traits: S.traits.slice() };
+    $('keepw').innerHTML = ''; $('swap').hidden = $('tooutb').hidden = !(win && S.level === 3);
+    if (S.org === 'saureus') prog.strain = S.traits.slice(); else if (S.org === 'spneumo') prog.strain3 = { org: S.org, traits: S.traits.slice() }; else if (ORG.gram === '-') prog.strain2 = { org: S.org, traits: S.traits.slice() }; if (S.org === 'paer') prog.strainP = S.traits.slice();
     saveProg();
     if (win) {
       prog.won[S.level] = 1; prog.open = Math.max(prog.open, Math.min(M.LEVELS.length, S.level + 2)); saveProg();
@@ -580,7 +592,7 @@
   let last = 0, acc = 0, failN = 0, hb = 0;
   function fail(m) { $('err').textContent = m; $('err').classList.add('on'); }
   function frame(now) {
-    requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (document.hidden || Ward.on) return; if (!S) { try { attract(Math.min(.05, Math.max(0, raw)), raw * 1000); } catch (e) { console.error(e); demo = 0; } return; }
+    requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (document.hidden || Ward.on || Out.on) return; if (!S) { try { attract(Math.min(.05, Math.max(0, raw)), raw * 1000); } catch (e) { console.error(e); demo = 0; } return; }
     try { step(Math.min(.05, Math.max(0, raw)), raw * 1000); $('err').classList.contains('on') && failN === 0 && $('err').classList.remove('on'); }
     catch (e) { console.error(e); if (++failN > 3) fail('Something broke: ' + e.message + '. Press Levels to start again.'); }
   }
@@ -632,8 +644,8 @@
 
   // ---------------------------------------------------------------- start
   const hot = window.claude && window.claude.hot;
-  function boot(d) { if (d && d.s && d.s.v === 6) { try { S = C.load(d.s); adopt(); if (S.draft) renderDraft(); if (S.meet) showMeet(); if (S.over) showEnd(); } catch (e) { S = null; } } if (!S) { selLv = Math.min(M.LEVELS.length, prog.open) - 1; renderLevels(); size(); } last = performance.now(); requestAnimationFrame(frame); if (d) Ward.load(d.w); }
-  if (hot && hot.snapshot) hot.snapshot(() => ({ s: S ? C.save(S) : null, w: Ward.save() }));
+  function boot(d) { if (d && d.s && d.s.v === 6) { try { S = C.load(d.s); adopt(); if (S.draft) renderDraft(); if (S.meet) showMeet(); if (S.over) showEnd(); } catch (e) { S = null; } } if (!S) { selLv = Math.min(M.LEVELS.length, prog.open) - 1; renderLevels(); size(); } last = performance.now(); requestAnimationFrame(frame); if (d) { Ward.load(d.w); Out.load(d.o); } }
+  if (hot && hot.snapshot) hot.snapshot(() => ({ s: S ? C.save(S) : null, w: Ward.save(), o: Out.save() }));
   window.rogueFlora = { get s() { return S; }, C, M, V, begin, goTo, get q() { return q; }, get ms() { return msAvg; }, prog };
   if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
 })();

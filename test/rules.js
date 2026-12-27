@@ -1,5 +1,6 @@
-// Checks the rules of both sides against worked examples.   node test/rules.js
+// Checks the rules of the body, the ward and the hospital side against worked examples.   node test/rules.js
 require('../engine.js'); require('../hospital.js');
+const play = require('./outbreak.js'), O = globalThis.RogueOutbreak;
 const assert = require('assert'), C = globalThis.RogueFlora, M = globalThis.RogueBody, B = globalThis.RogueBio, H = globalThis.RogueHospital;
 const near = (a, b, tol, what) => assert(Math.abs(a - b) <= tol, `${what}: ${a.toFixed(2)}, expected about ${b}`);
 const DT = 1 / 20, still = { x: 0, y: 0 };
@@ -229,6 +230,28 @@ const tests = {
   },
   'the right drug beats the wrong drug plus repeat surgery'() {
     const a = treat(['pbp2a'], 'usual'), b = treat(['pbp2a'], 'patch'); assert(a.over === 'well' && a.t < b.t - 12 && a.hp >= b.hp, `${a.t} ${b.t}`);
+  },
+  'outbreak: fewer than 6 cells never settle on a new patient'() {
+    const s = O.newGame('saureus', [], 5); s.car.forEach(c => { c.hot = c.left = 0; }); s.ride = 0; const c = s.car[0]; c.st = 'stop'; c.t = 3; c.plan = [{ bed: 1 }, { bed: 2 }]; c.dropped = false;
+    c.cells = 11; assert(!O.canPlant(s) && !O.plant(s) && s.beds[1].load === 0); c.cells = 12; assert(O.plant(s) && s.beds[1].load === 6 && s.reached === 2 && s.eps[1].via === 'hand');
+  },
+  'outbreak: washed-off Pseudomonas lives in the drain, and staph does not'() {
+    const wash = (org, k) => { const s = O.newGame(org, [], 5), c = s.car[0]; s.ride = 0; c.cells = 30; c.plan = [k]; c.path = []; for (let i = 0; i < 80 && s.ride === 0; i++) O.step(s, .05); assert.strictEqual(s.ride, -1); return s.sinks[0]; };
+    assert(wash('paer', { sink: 0 }) > 10); assert.strictEqual(wash('saureus', { sink: 0 }), 0);
+  },
+  'outbreak: a resisted drug leaves an ill patient ill until the lab report changes it'() {
+    const s = O.newGame('saureus', ['pbp2a'], 5), b = s.beds[5]; b.load = 60; b.mode = 'ill'; b.known = true; b.illAt = s.t; s.outAt = 1e9; s.rooms = [{ load: 1e6, mode: 'quiet' }, { load: 1e6, mode: 'quiet' }];
+    let n = 0; while (s.drug === 0 && n++ < 2000) O.step(s, .05); assert(s.drug === 1 && b.load > 30 && s.t > 2 * O.DAY, `${s.drug} ${b.load} ${s.t}`); const was = b.load; for (let i = 0; i < 200; i++) O.step(s, .05); assert(was - b.load > 20);
+  },
+  'outbreak: lying low hides most carriers from a swab round'() {
+    let low = 0, open = 0; for (let n = 1; n <= 30; n++) for (const hide of [0, 1]) { const s = O.newGame('saureus', [], n * 77); s.found = 2; s.outAt = 1e9; s.beds.slice(4, 8).forEach(b => { b.load = 50; }); if (hide) O.hideBay(s, 1); s.next = { k: 'swab', bay: 1, at: 1 }; for (let i = 0; i < 900; i++) { O.step(s, .05); s.draft = null; } if (hide) low += s.found; else open += s.found; }
+    assert(low < open * .5, `${low} ${open}`);
+  },
+  'outbreak: a saved game carries on exactly the same'() {
+    const s = O.newGame('paer', ['biofilm'], 9), go = (s, n) => { for (let i = 0; i < n; i++) { if (s.draft) O.take(s, s.draft[0]); if (i % 12 === 0) O.act(s); O.step(s, .05); s.ev.length = 0; } }; go(s, 2400); const t = JSON.parse(JSON.stringify(s)); go(s, 2400); go(t, 2400); assert.strictEqual(JSON.stringify(t), JSON.stringify(s));
+  },
+  'outbreak: reading the routes wins most games, and pressing the button does not'() {
+    for (const org of ['saureus', 'paer']) { const won = k => Array.from({ length: 10 }, (_, i) => play(org, k, (i + 1) * 7919)).filter(s => s.over === 'win').length, a = won('reader'), b = won('button'); assert(a >= 5 && b <= 2, `${org} ${a} ${b}`); }
   },
   'from level 5 a single room ends the game on its day'() { const s = lab('saureus', 4); base(s, 'wound', 60); s.t = s.lv.room * C.DAY - 1; run(s, .5); assert(!s.over); run(s, 1); assert.strictEqual(s.over, 'isolated'); },
   'a base on the drip line is hit first, and slime protects it'() {

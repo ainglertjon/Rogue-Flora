@@ -299,6 +299,32 @@
   @media(max-width:680px){#hosp main{grid-template-columns:minmax(0,1fr)}#hosp .col{display:contents}#hosp #w-ward{order:1}#hosp #w-act{order:2;min-height:0}#hosp #w-kn{order:3}#hosp #w-ch{order:4}#hosp #w-rec{order:5}#hosp header h1{font-size:18px;width:100%}}
   @media(max-width:480px){#hosp header{gap:8px}#w-clock{margin-right:auto}#hosp .top{padding:0 9px;font-size:13px}#hosp .pan{padding:14px}#hosp .know{gap:9px}#hosp .know b{font-size:14.5px}#hosp #w-act h2{font-size:20px}#hosp td:first-child{white-space:normal;width:64px}}
   @media(prefers-reduced-motion:no-preference){#hosp #w-drip{animation:wd 1.6s linear infinite}@keyframes wd{from{transform:translateY(0)}to{transform:translateY(26px)}}}
+  /* ---------- stage 2, the ward ---------- */
+  #out{--mut:#a3adcb;--red:#ff7088;--blue:#6bb8ff;position:fixed;inset:0;z-index:33;display:none;flex-direction:column;background:#04050c;color:var(--ink);font:400 15px/1.45 Inter,system-ui,sans-serif;touch-action:manipulation} #out.on{display:flex}
+  #out *{min-width:0} #out h1,#out h2,#out h3{font-family:Sora,Inter,sans-serif;font-weight:700;line-height:1.2;letter-spacing:0;text-align:left} #out small{display:block;font-size:13px;font-weight:400;color:var(--mut)} #out p.src{font-size:13.5px}
+  #out button{min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:#151c36;font:600 14px/1.2 Inter,sans-serif;color:var(--ink);cursor:pointer} #out button:hover:not(:disabled){border-color:var(--mut)} #out button.go{background:var(--bug);border-color:var(--bug);color:#03231a} #out :focus-visible{outline:2px solid var(--bug);outline-offset:2px}
+  #out header{display:flex;align-items:center;flex-wrap:wrap;gap:8px 20px;padding:8px 16px;border-bottom:1px solid var(--line)} #out header h1{font-size:17px} #out header .s span{display:block;font-size:13px;color:var(--mut)} #out header .s b{font:700 15px/1.25 var(--mono);white-space:nowrap}
+  #o-pips{display:flex;gap:3px;margin-top:4px} #o-pips i{width:12px;height:7px;border-radius:3px;background:rgba(255,255,255,.13)} #o-pips i.on{background:var(--bug)} #o-pips i.w{margin-right:6px;box-shadow:5px 0 0 -2px var(--gold)}
+  #out .meter{height:7px;width:112px;border-radius:4px;background:rgba(255,255,255,.13);margin-top:4px;overflow:hidden} #out .meter i{display:block;height:100%;width:0;background:var(--gold)} #out .meter.go{box-shadow:0 0 0 2px rgba(255,200,61,.45)}
+  #o-btns{margin-left:auto;display:flex;gap:7px;flex-wrap:wrap} #o-sound[aria-pressed=true]{border-color:var(--bug);color:var(--bug)}
+  #out main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 292px} #o-map{position:relative;min-height:0} #o-c{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+  #o-alert{position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:2;display:none;align-items:center;gap:12px;max-width:calc(100% - 16px);padding:6px 8px 6px 14px;border-radius:12px;min-height:44px;border:1px solid var(--line);background:rgba(9,13,28,.94);font-size:14px} #o-alert.bad{display:flex;border-color:var(--blue)} #o-alert.good{display:flex;border-color:var(--gold)} #o-alert button{background:var(--blue);border-color:var(--blue);color:#04121f;white-space:nowrap}
+  #out aside{border-left:1px solid var(--line);padding:14px 16px;overflow:auto;font-size:14px} #out aside h2{font-size:15px;margin-bottom:6px} #out aside h2:not(:first-child){margin-top:16px}
+  #out .ls{list-style:none;padding:0} #out .ls li{padding:5px 0 5px 24px;position:relative;color:var(--mut)} #out .ls li::before{content:'';position:absolute;left:3px;top:10px;width:11px;height:11px;border-radius:50%;border:2px solid #4a557c} #out .ls li.done::before{background:var(--bug);border-color:var(--bug)} #out .ls li.now{color:var(--ink);font-weight:600} #out .ls li.now:not(.done)::before{border-color:var(--gold)} #out .ls.bad li.done::before{background:var(--red);border-color:var(--red)}
+  #out .log{font-size:13.5px;color:var(--mut)} #out .log p{padding:4px 0;border-top:1px solid var(--line)} #out .log p:first-child{border:0} #out .log b{font:500 13px var(--mono);color:var(--ink);margin-right:7px} #out .log .r{color:var(--red)} #out .log .w{color:#ffd98a} #out .log .g,#out .log b.gn{color:var(--bug)}
+  #out footer{display:grid;grid-template-columns:200px minmax(0,1fr) 256px;gap:16px;align-items:center;padding:8px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:#0d1224} #o-h{width:200px;height:112px;display:block;border-radius:10px} #o-say{min-height:88px} #o-say b{display:block;font-size:16px} #o-say p{color:var(--mut)} #out .md{display:flex;gap:7px;margin-top:6px} #out .md [aria-pressed=true]{border-color:var(--bug);color:var(--bug)}
+  #out #o-act{min-height:66px;width:100%;font-size:16px} #out #o-act:disabled{background:#151c36;color:var(--mut);border-color:var(--line);cursor:default} #o-act kbd{display:block;font:500 13px Inter,sans-serif;opacity:.8;margin-top:3px}
+  #o-ov{position:absolute;inset:0;z-index:5;background:rgba(3,4,10,.74);display:grid;place-items:center;padding:16px;overflow:auto} #o-ov[hidden]{display:none} #o-card{width:100%;max-width:560px;padding:24px;border-radius:16px;border:1px solid #33406a;background:#0d1224} #o-card.wide{max-width:760px} #o-card h2{font-size:24px;margin-bottom:10px} #o-card h3{font-size:16px;margin:14px 0 6px} #o-card p{margin-bottom:10px;color:#cdd6ee} #o-card .row{justify-content:flex-start;margin-top:16px} #o-card a{color:#8cc4ff}
+  #o-card dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:12px 0} #o-card dt{font-weight:600} #o-card dd{margin:0;color:#cdd6ee} #o-card svg text{font:500 11px var(--mono);fill:#a3adcb} #o-card .key i{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 3px 0 10px} #o-card .cols{display:grid;grid-template-columns:1fr 1fr;gap:0 24px} #o-card .cols .log p{margin:0}
+  #out .gs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px} #out .gs button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:14px;gap:4px} #out .gs svg{width:46px;height:46px;color:var(--bug)} #out .gs b{font:700 16px/1.2 Sora,sans-serif} #out .gs em{font:500 13px var(--mono);color:var(--mut)} #out .gs span{font-weight:500;line-height:1.4} #out .gs small{line-height:1.45;margin-top:4px}
+  @media(max-width:1400px){ #out header{gap:8px 16px} #out header .hs{display:none} #o-btns button{padding:8px 11px} }
+  @media(max-width:1000px){ #out header h1{display:none} } @media(hover:none){ #o-act kbd{display:none} }
+  @media(max-width:860px){ #out main{grid-template-columns:minmax(0,1fr)} #out aside{display:none} #out header{padding:6px 10px;gap:5px 14px} #out header .s span{font-size:12px} #out header .s b{font-size:13px} #o-pips i{width:5px;height:6px} #o-pips{gap:2px} #out .meter{width:70px;height:6px} #o-btns{gap:5px} #o-btns button{padding:6px 9px;font-size:13px}
+    #out footer{grid-template-columns:104px minmax(0,1fr);gap:7px 11px;padding:7px 10px calc(8px + env(safe-area-inset-bottom))} #o-h{width:104px;height:72px} #out #o-act{grid-column:1/-1;min-height:52px} #o-say{font-size:13.5px;min-height:84px} #o-say b{font-size:15px} #o-card{padding:18px} #o-card .cols,#out .gs{grid-template-columns:1fr} }
+  @media(max-width:560px){ #out #o-alert{left:auto;right:6px;transform:none;width:136px;max-width:none;flex-direction:column;align-items:stretch;gap:6px;padding:8px 9px;font-size:13px;line-height:1.35} #out #o-alert button{padding:6px 4px;font-size:13px} }
+  @media(max-width:560px){ #out header{justify-content:space-between;gap:5px 8px} #o-btns{width:100%;margin:0} #o-btns button{flex:1 1 auto;padding:6px 5px} }
+  #outb{margin:0 auto 16px;max-width:1040px;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:rgba(13,18,36,.86);text-align:left} #outb[hidden]{display:none} #outb h2{font:700 19px/1.25 Sora,sans-serif} #outb p{color:var(--mut);margin:4px 0 0;font-size:14.5px;max-width:78ch} #outb .st1{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px} @media(max-width:620px){#outb .st1{grid-template-columns:1fr}}
+  #outb button{text-align:left;padding:12px 14px;border-radius:11px;border:1px solid var(--line);background:rgba(255,255,255,.05)} #outb button:hover{border-color:var(--bug)} #outb button b{display:block;font:700 15.5px/1.3 Sora,sans-serif} #outb button span{display:block;font-size:13.5px;color:var(--mut)}
 </style>
 </head>
 <body>
@@ -329,6 +355,7 @@
   <p class="sub" id="ssub"></p>
   <div id="sides" role="group" aria-label="Choose a side"><button data-side="bug"><b>Play the bacteria</b><span>Infect one patient, reach the next</span></button><button data-side="ward"><b>Play the hospital</b><span id="wlock"></span></button></div>
   <div id="cases" hidden></div>
+  <div id="outb" hidden></div>
   <div id="levels"></div>
   <div id="pick"><p id="pickw"></p><div class="grid" id="orgs"></div></div>
   <div id="how"><span><b>Steer</b> hold the mouse or a finger, or WASD</span><span><b>Plant a base</b> hold Space on a dashed ring</span><span><b>Travel</b> pick a place on the body map</span><span><b>Win</b> send cells to the next patient on a glove, in a cough or in a urine bag</span></div>
@@ -344,7 +371,7 @@
 <div class="ov brief" id="meet"><div class="box" role="dialog" aria-labelledby="mt"><p class="kick">Boss encounter. The game is paused.</p><h1 id="mt"></h1><div class="two"><div><b>What it does</b><span id="mdoes"></span></div><div><b>How to beat it</b><span id="mweak"></span></div></div><p id="mbio" class="bio"></p><div class="row"><button class="prime" id="go">Fight</button></div></div></div>
 
 <div class="ov" id="end"><div class="box"><h1 id="endt"></h1><p id="endx" style="margin-top:12px"></p><p id="endr"></p><div id="ways"></div><div id="endstats"></div><div id="keepw"></div>
-  <div class="row"><button class="prime" id="next">Next patient</button><button class="ghost" id="again">Play this level again</button><button class="ghost" id="endlab">Read the chart</button><button class="ghost" id="swap" hidden>Switch sides: play the hospital</button><button class="ghost" id="tolev">Levels</button></div></div></div>
+  <div class="row"><button class="prime" id="next">Next patient</button><button class="ghost" id="again">Play this level again</button><button class="ghost" id="endlab">Read the chart</button><button class="ghost" id="tooutb" hidden>Spread through a hospital</button><button class="ghost" id="swap" hidden>Switch sides: play the hospital</button><button class="ghost" id="tolev">Levels</button></div></div></div>
 
 <div id="hosp"><div class="wrap">
 <header><h1></h1><span id="w-clock"></span><button class="top" id="w-fast">Speed ×1</button><button class="top" id="w-again">Start over</button><button class="top" id="w-leave">Levels</button></header>
@@ -356,6 +383,20 @@
 <p class="foot">The patient and all numbers are made up, and it isn’t medical advice. <span id="w-src"></span></p>
 </div></div>
 
-<script src="biology.js"></script><script src="body.js"></script><script src="boss.js"></script><script src="engine.js"></script><script src="render.js"></script><script src="hospital.js"></script><script src="scenes.js"></script><script src="ward.js"></script><script src="game.js"></script>
+<div id="out">
+<header><h1>Ward 7<small id="o-who"></small></h1>
+ <div class="s"><span>Beds held, need 8</span><b id="o-held"></b><div id="o-pips"></div></div>
+ <div class="s"><span>Days at 8 beds</span><b id="o-days"></b><div class="meter"><i id="o-bar"></i></div></div>
+ <div class="s"><span>Day</span><b id="o-day"></b></div>
+ <div class="s"><span>Hands washed</span><b id="o-wash"></b></div>
+ <div class="s hs"><span>Hospital</span><b id="o-hosp"></b></div>
+ <div id="o-btns"><button id="o-pause">Pause</button><button id="o-speed">Speed&nbsp;×1</button><button id="o-chart">Record</button><button id="o-sound" aria-pressed="false">Sound</button><button id="o-help">Help</button><button id="o-leave">Levels</button></div></header>
+<main><div id="o-map"><canvas id="o-c" aria-label="Ward map from above: three bays of four beds, a corridor and two single rooms"></canvas><div id="o-alert" role="status"></div></div>
+ <aside><h2>How to win</h2><ol class="ls" id="o-goals"></ol><h2>What the hospital is doing</h2><ol class="ls bad" id="o-resp"></ol><h2>Your genes</h2><div class="log" id="o-genes"></div><h2>Ward record</h2><div class="log" id="o-log"></div></aside></main>
+<footer><canvas id="o-h" aria-hidden="true"></canvas><div id="o-say"></div><button id="o-act" class="go" disabled></button></footer>
+<div id="o-ov" hidden><div id="o-card" role="dialog" aria-modal="true"></div></div>
+</div>
+
+<script src="biology.js"></script><script src="body.js"></script><script src="boss.js"></script><script src="engine.js"></script><script src="render.js"></script><script src="hospital.js"></script><script src="scenes.js"></script><script src="ward.js"></script><script src="outbreak.js"></script><script src="rounds.js"></script><script src="game.js"></script>
 </body>
 </html>

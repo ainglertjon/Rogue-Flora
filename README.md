@@ -31,6 +31,18 @@ A level takes about 8 to 23 minutes, and the patient goes home after 30.
 - **Genes** change what you can do: a toxin blast, a quorum signal to every base, bases that wake again after being wiped out, a fibrin wall that stops the first neutrophils. Five **gene pairs** do something extra together, such as biofilm with persisters, and the card tells you when one would complete a pair.
 - **Levels** are the next patients. Each has a healthier host and a better hospital, and you carry one gene across.
 
+## The hospital outbreak
+
+Win level 4, or open every level, and one patient is no longer enough. You see a ward of 12 beds from above. Nurses walk their rounds, and when one touches a patient who carries you, you can climb onto their hand. The numbers under each person show where they go next, so you choose whose hand to ride and where to get off. Hold 8 beds for 8 days in total to win. If nothing carries you any more, or day 50 ends, you lose.
+
+- ***S. aureus*** lasts on dry things, so it does well on the shared trolley. ***P. aeruginosa*** dries out fast on hands, but washing sends it down the drain, where it lives and splashes back.
+- A patient can carry you quietly, fall ill (you shed more, but a test is coming) or have you lie low while a bay is swabbed.
+- Infection control steps up as the lab finds more patients: more handwashing, swab rounds, gloves and single rooms, deep cleans, then one nurse per bay.
+- You play with the last strain you evolved, and pick up more genes as you reach more patients.
+- The ending draws the outbreak the way a hospital would: which bed carried you when, and whether it got there by hand, trolley or sink.
+
+The ward and its numbers are made up. The starting point, hands cleaned about 40% of the times they should be, comes from a [review of handwashing studies](https://pubmed.ncbi.nlm.nih.gov/20088678/). Real *Pseudomonas* outbreaks have been [traced to a single sink](https://www.cdc.gov/mmwr/volumes/72/wr/mm7231a2.htm), and hospitals that beat resistant bacteria typically [used 7 or 8 measures together](https://www.cdc.gov/infectioncontrol/guidelines/mdro/discussion.html).
+
 ## The hospital side
 
 Win level 4, or open every level, and you can switch sides. You run the hospital: one patient, and decisions about when to operate, which drug to give and what to send to the lab. The game pauses for each one, says when teams usually choose it (from case 3, only if you ask), and shows you twice how it went: first in the patient, then in the lab report.
@@ -110,7 +122,9 @@ Plain HTML, CSS and JavaScript, with no libraries and no build step. Open `index
 | `hospital.js` | The hospital side's rules, with no page attached. Which drugs work comes from `biology.js` |
 | `scenes.js` | What each hospital case looks like and says |
 | `ward.js` | The hospital side on screen: ward, chart, decisions and the hands-on tests |
-| `test/play.js` | Scripted players that run whole games in Node |
+| `outbreak.js` | The outbreak's rules and the ward's floor plan, with no page attached |
+| `rounds.js` | The outbreak on screen: the ward from above, the hand you ride, and the ending |
+| `test/play.js`, `test/outbreak.js` | Scripted players that run whole games in Node |
 
 ```bash
 node test/play.js 5 fair
