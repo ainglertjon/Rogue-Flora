@@ -8,7 +8,7 @@
   const ORG = {
     saureus: { shed: 1.6, dry: .012, tdry: .002, sink: false, wash: 1.1, drugs: ['cefazolin', 'vanc', 'linezolid', 'dapto'], resist: ['pbp2a', 'vanA', 'cfr'],
       how: 'Lasts for days on dry things, so the trolley is your friend. Dies in sinks.' },
-    paer: { shed: 1.8, dry: .03, tdry: .09, sink: true, wash: 0, drugs: ['mero', 'cza', 'cefiderocol'], resist: ['kpc', 'ndm'],
+    paer: { shed: 2.1, dry: .028, tdry: .09, sink: true, wash: 0, drugs: ['mero', 'cza', 'cefiderocol'], resist: ['kpc', 'ndm'],
       how: 'Dries out fast on hands, but washing at a sink sends it down the drain, where it lives and splashes back.' }
   };
   // what a gene does on a ward. The names and the biology come from biology.js
@@ -74,11 +74,12 @@
     while (c.plan.length < 5) {
       const lb = [...c.plan].reverse().find(p => p.bed != null), L = lb ? lb.bed : c.last, own = s.stage >= 5 && !c.troll;
       let i; do { const bay = own ? c.k : L >= 0 && rnd(s) < .55 ? BEDS[L].b : Math.floor(rnd(s) * 3); i = bay * 4 + Math.floor(rnd(s) * 4); } while (i === L);
-      c.plan.push({ bed: i }); if (c.troll) { if (s.stage >= 4 && rnd(s) < .5) c.plan.push({ wipe: i }); } else if (rnd(s) < washing(s)) c.plan.push(rnd(s) < RESP[s.stage].sink ? { sink: BEDS[i].b } : { rub: i });
+      c.plan.push({ bed: i }); if (c.troll) { if (s.stage >= 4) c.plan.push({ wipe: i }); } else if (rnd(s) < washing(s)) c.plan.push(rnd(s) < RESP[s.stage].sink ? { sink: BEDS[i].b } : { rub: i });
     }
   }
   function go(s, c) { fill(s, c); c.st = 'walk'; c.path = wayTo(c, c.plan[0]); }
-  function sheds(s, b) { return Math.min(50, (6 + b.load * .14) * O(s).shed * (has(s, 'adhesin') ? 1.4 : 1) * (b.mode === 'ill' ? 1.8 : 1)) * (b.mode === 'ill' && has(s, 'toxin') ? 2 : 1) * (b.known && s.stage >= 3 ? .4 : 1); }
+  const gloved = (s, b) => b.known && (s.stage >= 3 || !O(s).wash);   // carriers that washes can't clear get gloves from the first day
+  function sheds(s, b) { return Math.min(50, (6 + b.load * .14) * O(s).shed * (has(s, 'adhesin') ? 1.4 : 1) * (b.mode === 'ill' ? 1.8 : 1)) * (b.mode === 'ill' && has(s, 'toxin') ? 2 : 1) * (gloved(s, b) ? .4 : 1); }
   function canClimb(s, c) {   // how many of you would get on, or 0
     if (s.over || c.k === s.ride) return 0; const p = c.plan[0], old = c.troll && c.left >= 4 ? c.left : 0; if (c.st !== 'stop') return old;
     if (p.bed != null) { const b = s.beds[p.bed]; return Math.max(old, b.load >= 15 && b.mode !== 'low' ? sheds(s, b) : 0); }
@@ -106,7 +107,7 @@
   function begin(s, c) {
     const p = c.plan[0], me = c.k === s.ride; c.st = 'stop'; c.dropped = false;
     if (p.bed != null) {
-      c.t = c.troll ? 2.6 : 3.2; c.last = p.bed; const b = s.beds[p.bed]; c.glove = b.known && s.stage >= 3; const g = c.glove ? .4 : 1;
+      c.t = c.troll ? 2.6 : 3.2; c.last = p.bed; const b = s.beds[p.bed]; c.glove = gloved(s, b); const g = c.glove ? .4 : 1;
       if (me && c.marks.includes(p.bed)) { c.marks = c.marks.filter(x => x !== p.bed); plant(s); }
       if (!me && Math.max(c.hot, c.left) > 2 && b.load < 1 && rnd(s) < .2 * g) { colonise(s, p.bed, 7, c.troll ? 'trolley' : c.hs ? 'sink' : 'hand', c.src); ev(s, 'off', ...at(p.bed), 'Spread without you'); }
       if (holds(b) && !me && rnd(s) < (b.mode === 'ill' ? .5 : .1) * g) { c.src = b.ep; if (c.troll) c.left = Math.max(c.left, 8); else { c.hot = 8; c.hs = false; } }
@@ -131,7 +132,7 @@
   }
 
   // ---------------------------------------------------------------- the hospital
-  function found(s, i) { const b = s.beds[i]; b.known = true; if (b.mode === 'low') b.mode = 'quiet'; s.found++; rec(s, `Bed ${i + 1}: ${B.ORGS[s.org].short} found. ${b.mode === 'ill' ? `Started on ${B.DRUGS[O(s).drugs[s.drug]].name.toLowerCase()}.` : O(s).wash ? 'Skin washes started.' : 'Skin washes don’t clear it reliably, so gloves until they go home.'}`, 'r'); if (!O(s).wash && b.mode !== 'ill') b.leave = s.t + DAY * 3.5; ev(s, 'found', ...at(i), 'Found by the lab', true); }
+  function found(s, i) { const b = s.beds[i]; b.known = true; if (b.mode === 'low') b.mode = 'quiet'; s.found++; rec(s, `Bed ${i + 1}: ${B.ORGS[s.org].short} found. ${b.mode === 'ill' ? `Started on ${B.DRUGS[O(s).drugs[s.drug]].name.toLowerCase()}.` : O(s).wash ? 'Skin washes started.' : 'Skin washes don’t clear it reliably, so gloves until they go home.'}`, 'r'); if (!O(s).wash && b.mode !== 'ill') b.leave = s.t + DAY * 5; ev(s, 'found', ...at(i), 'Found by the lab', true); }
   function empty(s, i, x) { const b = s.beds[i]; endEp(s, b); s.beds[i] = person(s); if (x) rec(s, x); return b; }
   function treat(s, b) {   // cells lost per second
     if (b.mode !== 'ill') return O(s).wash; const e = B.efficacy(s, O(s).drugs[s.drug]).e; return .35 + 2.6 * e;

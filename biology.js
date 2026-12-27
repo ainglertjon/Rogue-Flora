@@ -134,7 +134,7 @@
     { id: 'kpc', group: 'resist', gram: '-', name: 'Serine carbapenemase', gene: 'blaKPC (Tn4401)', dna: 9, cost: 0.08,
       eff: "Carbapenems and aztreonam do nothing; avibactam still works", bio: 'KPC defeats the last-line β-lactams, and organisms carrying it are called CRE. Because it uses a serine, avibactam plugs its active site: ceftazidime–avibactam still works.' },
     { id: 'ndm', group: 'resist', gram: '-', name: 'Metallo-β-lactamase', gene: 'blaNDM-1', dna: 10, cost: 0.09,
-      eff: "Every β-lactam fails except aztreonam", bio: 'NDM cleaves with a zinc ion rather than a serine, so no current inhibitor touches it. Its one blind spot is aztreonam, which is why that drug is paired with avibactam against it.' },
+      eff: "The usual β-lactams fail, except aztreonam", bio: 'NDM cleaves with a zinc ion rather than a serine, so no current inhibitor touches it. Its blind spot is aztreonam, which is why that drug is paired with avibactam against it. A newer drug, cefiderocol, usually gets past it too.' },
     { id: 'gyrA', group: 'resist', name: 'First-step gyrase mutation', gene: '', dna: 3, cost: 0.03,
       eff: "Ciprofloxacin only half works", bio: 'One change in the quinolone-resistance region cuts drug binding, but a single mutation gives reduced susceptibility, not resistance. It turns up in roughly 1 cell in 10⁶ to 10⁸.' },
     { id: 'parC', group: 'resist', name: 'Second-step topoisomerase mutation', gene: '', dna: 5, cost: 0.04, needs: 'gyrA',

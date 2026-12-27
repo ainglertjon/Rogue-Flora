@@ -45,7 +45,7 @@
   }
   function verdict() {
     const v = H.verdict(S), none = !H.best(S);
-    return `<div class="said ${v.cls}"><b>${v.head}</b>${v.text.join('<br>')}${kind === 'mine' && S.traits.length > 1 ? '<br>You evolved this one.' : ''}</div><p class="kk">Lab report</p><h2>${none ? 'No drug here works' : 'Now you can choose, not guess'}</h2><p class="lead">${none ? V().none || 'The infection has to come out by hand.' : 'Pick the drug to finish the job.'}</p><div class="opts">${v.opts.map(o => btn(o, 'f')).join('')}</div>${hint()}`;
+    return `<div class="said ${v.cls}"><b>${v.head}</b>${v.text.join('<br>')}${kind === 'mine' && S.traits.length > 1 ? '<br>You evolved this one.' : ''}</div><p class="kk">Lab report</p><h2>${none ? 'No drug here works' : 'Now you can choose, not guess'}</h2><p class="lead">${none ? V().none : 'Pick the drug to finish the job.'}</p><div class="opts">${v.opts.map(o => btn(o, 'f')).join('')}</div>${hint()}`;
   }
   function end() {
     const w = S.over === 'well', gene = H.helpers(S), kinds = V().kinds, next = w && X[S.c].next, others = ['mine'].concat(Object.keys(kinds)).filter(k => k !== kind && (k !== 'mine' || hooks.strain(S.c)));

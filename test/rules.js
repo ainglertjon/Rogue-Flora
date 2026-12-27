@@ -217,6 +217,16 @@ const tests = {
     const good = to('vanc'), bad = to('cefazolin'), stop = to('stop'); assert(bad.t > good.t + 10, `${good.t} ${bad.t} ${bad.over}`); assert.strictEqual(stop.over, 'well'); assert(stop.t < good.t + 4 && stop.did.some(d => /antibiotic/.test(d[1]) && d[3] === 'y'), `${stop.t} ${good.t}`);
     const s = H.newCase('wound', []); H.choose(s, 'cefazolin'); while (s.view === 'run') H.step(s, .1); assert(!H.options(s).some(o => o.id === 'stop'));
   },
+  'stopping after a full day of the right drug is quick for every strain, and is not called usual before that'() {
+    const go = (g, first, at) => { const s = H.newCase('wound', g); let n = 0, u = null; while (!s.over && n++ < 9000) { if (s.view === 'run') { H.step(s, .1); continue; } if (s.view === 'scope') H.stain(s, 'clu'); else if (s.view === 'plate') s.view = 'verdict'; else if (s.view === 'drain') H.cut(s, .9); else if (s.view === 'verdict') { const o = H.verdict(s).opts.find(x => x.id === 'stop'); u = u || (o ? o.u[0] : null); H.settle(s, o ? 'stop' : H.best(s)); } else { const l = H.options(s).map(x => x.id); H.choose(s, ['drain', s.drug || s.stopped ? '' : first, 'stop', 'clean', 'keep'].find(x => l.includes(x))); } } return [s, u]; };
+    for (const g of [[], ['capsule'], ['capsule', 'toxin', 'biofilm'], ['pbp2a', 'capsule']]) { const [s] = go(g, 'vanc'); assert(s.over === 'well' && s.t < 130, `${g} ${s.over} ${s.t}`); }
+    const q = H.newCase('wound', ['pbp2a']); Object.assign(q, { drained: true, stage: 5, drug: 'cefazolin', helpedFor: 0, temp: 37.2, hr: 85, view: 'decide', why: 'review' }); assert.strictEqual(H.options(q).find(o => o.id === 'stop').u[0], '');
+  },
+  'a late blood test is not also listed as never done, and blood that grew staph is not called clear'() {
+    const sick = g => { const s = H.newCase('wound', g); while (!s.sep) { if (s.view === 'run') H.step(s, .1); else H.choose(s, 'wait'); } return s; }, on = (s, h) => { const t = s.t; while (s.t < t + h && !s.over) { if (s.view === 'run') H.step(s, .1); else if (s.view === 'scope') H.stain(s, 'clu'); else if (s.view === 'plate' || s.view === 'verdict') return; else H.choose(s, H.options(s).pop().id); } };
+    const s = sick([]); H.choose(s, 'cefazolin'); on(s, 5); while (s.view === 'run') H.step(s, .1); if (H.options(s).some(o => o.id === 'bloods')) { H.choose(s, 'bloods'); on(s, 40); assert(!s.did.some(d => /Didn’t test/.test(d[1])) && !s.log.some(l => /nothing is growing/.test(l[1]))); } else assert.fail('not offered');
+    const f = sick([]); H.choose(f, 'fluid'); on(f, 20); while (f.view === 'run') H.step(f, .1); H.choose(f, 'cefazolin'); on(f, 1); assert.strictEqual(f.did.find(d => /Fluids/.test(d[1]))[3], 'm');
+  },
   'the Gram stain of pus is ready within 8 hours, and equally good drugs are marked equally'() {
     const s = H.newCase('wound', ['pbp2a']); H.choose(s, 'drain'); H.cut(s, .9); while (s.view !== 'scope') { if (s.view === 'run') H.step(s, .1); else H.choose(s, 'keep'); } assert(s.t < 8); const z = H.newCase('wound', []); H.choose(z, 'cefazolin'); while (z.view === 'run') H.step(z, .1); H.choose(z, 'drain'); const at = z.t; H.cut(z, .9); while (z.view !== 'scope') { if (z.view === 'run') H.step(z, .1); else H.choose(z, 'keep'); } assert(z.t - at < 8, 'an earlier dose does not hold up the stain');
     for (const [c, d] of [['wound', 'dapto'], ['wound', 'ceftaroline'], ['blood', 'dapto'], ['blood', 'ceftobiprole']]) { const q = H.newCase(c, ['pbp2a']); q.view = 'verdict'; H.settle(q, d); assert.strictEqual(q.did.pop()[3], 'y', c + d); }
@@ -261,8 +271,11 @@ const tests = {
     let rub = 0, sink = 0; for (let n = 1; n < 40; n++) { const q = O.newGame('paer', [], n * 31); q.found = 1; for (let i = 0; i < 600; i++) { O.step(q, .05); q.draft = null; } for (const c of q.car) for (const p of c.plan) { if (p.rub != null) rub++; if (p.sink != null) sink++; } } assert(rub > sink, `${rub} ${sink}`);
   },
   'outbreak: skin washes clear staph carriers but not Pseudomonas, who go home still carrying it'() {
-    const go = org => { const s = O.newGame(org, [], 5), b = s.beds[5]; s.outAt = s.evAt = 1e9; b.load = 60; b.resAt = .01; b.miss = false; for (const x of s.beds) if (x !== b) x.load = 0; for (let i = 0; i < 40; i++) O.step(s, .05); assert(b.known); const at = b.load; for (let i = 0; i < 400; i++) O.step(s, .05); const mid = b.load; for (let i = 0; i < 800; i++) O.step(s, .05); return [at, mid, s.beds[5] !== b, s.log.map(l => l.x).join(' ')]; };
+    const go = org => { const s = O.newGame(org, [], 5), b = s.beds[5]; s.outAt = s.evAt = 1e9; b.load = 60; b.resAt = .01; b.miss = false; for (const x of s.beds) if (x !== b) x.load = 0; for (let i = 0; i < 40; i++) O.step(s, .05); assert(b.known); const at = b.load; for (let i = 0; i < 400; i++) O.step(s, .05); const mid = b.load; for (let i = 0; i < 4000 && s.beds[5] === b && org === 'paer'; i++) { O.step(s, .05); s.draft = null; } return [at, mid, s.beds[5] !== b, s.log.map(l => l.x).join(' ')]; };
     const a = go('saureus'), p = go('paer'); assert(a[1] < a[0] - 10 && !/still carrying/.test(a[3]), a.slice(0, 3).join()); assert(p[1] >= p[0] && p[2] && /went home, still carrying it/.test(p[3]), p.join());
+  },
+  'outbreak: a found Pseudomonas carrier is gloved from the start, a staph carrier once gloves come in'() {
+    for (const [org, want] of [['paer', true], ['saureus', false]]) { const s = O.newGame(org, [], 5), c = s.car[0]; s.beds[1].load = 50; s.beds[1].known = true; c.plan = [{ bed: 1 }]; c.path = []; c.st = 'walk'; O.step(s, .05); assert.strictEqual(c.glove, want, org); }
   },
   'outbreak: the trolley is not wiped until seven are found, and the record says it should have been'() {
     const s = O.newGame('saureus', [], 5), wipes = n => { let w = 0; s.found = n; for (let i = 0; i < 1500; i++) { O.step(s, .05); s.draft = null; if (s.found < n) s.found = n; w += s.car[3].plan.some(p => p.wipe != null); } return w; };
