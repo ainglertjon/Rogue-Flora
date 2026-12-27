@@ -5,7 +5,7 @@ const W = globalThis.RogueOutbreak;
 function play(org, kind, seed, genes) {
   const s = W.newGame(org, genes || [], seed), sink = W.ORG[org].sink; let q = seed * 7 + 3, wait = 0, aim = null; const r = () => (q = q * 16807 % 2147483647) / 2147483647;
   const empty = i => s.beds[i].load < 10 && !s.beds[i].leave;
-  const worth = c => { let v = 0, w = 1; for (const p of c.plan.slice(c.st === 'stop' ? 1 : 0, 4)) { if (p.bed == null) w *= sink ? .9 : .6; else if (empty(p.bed)) v += w; } return v; };
+  const worth = c => { let v = 0, w = 1; for (const p of c.plan.slice(c.st === 'stop' ? 1 : 0, 4)) { if (p.bed == null) w *= sink && p.sink != null ? .9 : .6; else if (empty(p.bed)) v += w; } return v; };
   while (!s.over) {
     W.step(s, .05); s.ev.length = 0; if (s.draft) { W.take(s, s.draft[kind === 'reader' ? 0 : Math.floor(r() * s.draft.length)]); continue; } if (kind === 'idle') continue;
     const c = W.ride(s), d = c && c.dial; if (!d) aim = null;

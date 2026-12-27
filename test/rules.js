@@ -43,7 +43,7 @@ function blood(genes, o = {}) {
     if (s.view === 'body') { const hot = s.t >= 20 && !s.fixed, k = wrong || s.need; if (hot) { wrong = null; H.scan(s, k); } else { H.feel(s, 'heart'); H.leave(s); } }
     else if (s.view === 'scan') H.spotIt(s, 0, 0, 1); else if (s.view === 'scope') H.stain(s, 'clu'); else if (s.view === 'plate') s.view = 'verdict';
     else if (s.view === 'verdict') H.settle(s, o.final || (o.refuse && 'cefazolin') || H.verdict(s).opts.find(x => x.u[0] === 'use').id);
-    else { const open = H.options(s).map(x => x.id), t = s.t, w = [t >= (o.line || 0) && 'out', o.fix !== false && 'fix', o.phage !== false && 'phage', o.early !== false && s.stage < 5 && s.stage && 'vanc', 'fluid', 'draw', t >= (o.look || 0) && t - looked > 5 && 'search', 'keep'].find(x => x && open.includes(x)); if (w === 'search') looked = t; H.choose(s, w); }
+    else { const open = H.options(s).map(x => x.id), t = s.t, w = [t >= (o.line || 0) && 'out', o.fix !== false && 'fix', o.early !== false && s.stage < 5 && s.stage && 'vanc', 'fluid', 'draw', t >= (o.look || 0) && t - looked > 5 && 'search', 'keep'].find(x => x && open.includes(x)); if (w === 'search') looked = t; H.choose(s, w); }
   }
   return s;
 }
@@ -138,7 +138,8 @@ const tests = {
   // the hospital side: a doctor who makes the usual choices, and four who do not
   'the genes you evolved decide which drugs the hospital can use'() {
     const w = t => H.working(H.newCase('wound', t)).join(' ');
-    assert.strictEqual(w([]), 'cefazolin vanc linezolid'); assert.strictEqual(w(['pbp2a']), 'vanc linezolid'); assert.strictEqual(w(['pbp2a', 'vanA', 'cfr']), 'cipro'); assert.strictEqual(w(['pbp2a', 'vanA', 'cfr', 'gyrA', 'parC']), '');
+    assert.strictEqual(w([]), 'cefazolin vanc dapto linezolid ceftaroline'); assert.strictEqual(w(['pbp2a']), 'vanc dapto linezolid ceftaroline'); assert.strictEqual(w(['pbp2a', 'vanA', 'cfr', 'gyrA', 'parC']), 'dapto ceftaroline');
+    const b = H.newCase('blood', ['pbp2a', 'vanA', 'cfr']); assert.strictEqual(H.working(b).join(' '), 'dapto ceftobiprole');
   },
   'usual choices save the patient from every strain, within twelve days'() {
     const T = ['pbp2a', 'vanA', 'cfr', 'gyrA', 'parC', 'toxin', 'capsule', 'biofilm'];
@@ -205,9 +206,25 @@ const tests = {
     for (const g of [['pbp2a'], ['pbp2a', 'vanA', 'toxin', 'adhesin']]) assert.strictEqual(blood(g, { need: 'heart', scan: 'spine' }).over, 'well', String(g));
     const soon = blood(['pbp2a']); for (const o of [{ look: 60 }, { early: false }]) { const s = blood(['pbp2a'], o); assert(s.over === 'well' && s.t > soon.t + 12, `${Object.keys(o)} ${s.over} ${s.t} ${soon.t}`); }
   },
-  'phages stay on offer when no drug works, and turning them down at first is not fatal'() {
-    for (const need of ['heart', 'spine', 'knee']) { const s = blood(BG.slice(0, 5), { need, refuse: true }); assert(s.phage && s.over === 'well', `${need} ${s.over}`); }
-    assert.strictEqual(blood(BG.slice(0, 5), { phage: false, final: 'cefazolin' }).over, 'dead');
+  'fluids alone lose a septic patient, and are only marked right next to an antibiotic'() {
+    const go = plan => { const s = H.newCase('wound', []); let n = 0; while (!s.over && n++ < 9000) { if (s.view === 'run') { H.step(s, .1); continue; } if (s.view === 'scope') H.stain(s, 'clu'); else if (s.view === 'plate') s.view = 'verdict'; else if (s.view === 'verdict') H.settle(s, H.best(s)); else if (s.view === 'drain') H.cut(s, .9); else { const l = H.options(s).map(x => x.id); H.choose(s, (s.sep ? plan : []).concat('wait', 'keep').find(x => l.includes(x))); } } return s; };
+    const only = go(['fluid']), all = go(['bloods', 'vanc', 'fluid', 'drain']), row = (s, t) => s.did.find(d => t.test(d[1])); assert.strictEqual(only.over, 'dead'); assert.strictEqual(row(only, /Fluids/)[3], 'm'); assert.strictEqual(row(only, /No antibiotic/)[3], 'n');
+    assert.strictEqual(all.over, 'well'); assert.strictEqual(row(all, /Fluids/)[3], 'y'); assert.strictEqual(row(all, /Tested the blood/)[3], 'y'); assert(all.spread && !row(all, /No antibiotic/));
+    const late = go(['vanc', 'bloods', 'fluid', 'drain']); assert(!row(late, /Tested the blood/) || row(late, /Tested the blood/)[3] === 'm');
+  },
+  'choosing a drug the report rules out costs days and health, and stopping when well does not'() {
+    const to = f => { const s = H.newCase('wound', ['pbp2a']); let n = 0; while (!s.over && n++ < 9000) { if (s.view === 'run') { H.step(s, .1); continue; } if (s.view === 'scope') H.stain(s, 'clu'); else if (s.view === 'plate') s.view = 'verdict'; else if (s.view === 'drain') H.cut(s, .9); else if (s.view === 'verdict') { assert(H.verdict(s).opts.some(o => o.id === 'stop')); H.settle(s, f); } else { const l = H.options(s).map(x => x.id); H.choose(s, ['drain', s.drug ? '' : s.stopped ? '' : 'vanc', 'clean', 'keep'].find(x => l.includes(x))); } } return s; };
+    const good = to('vanc'), bad = to('cefazolin'), stop = to('stop'); assert(bad.t > good.t + 10, `${good.t} ${bad.t} ${bad.over}`); assert.strictEqual(stop.over, 'well'); assert(stop.t < good.t + 4 && stop.did.some(d => /antibiotic/.test(d[1]) && d[3] === 'y'), `${stop.t} ${good.t}`);
+    const s = H.newCase('wound', []); H.choose(s, 'cefazolin'); while (s.view === 'run') H.step(s, .1); assert(!H.options(s).some(o => o.id === 'stop'));
+  },
+  'the Gram stain of pus is ready within 8 hours, and equally good drugs are marked equally'() {
+    const s = H.newCase('wound', ['pbp2a']); H.choose(s, 'drain'); H.cut(s, .9); while (s.view !== 'scope') { if (s.view === 'run') H.step(s, .1); else H.choose(s, 'keep'); } assert(s.t < 8); const z = H.newCase('wound', []); H.choose(z, 'cefazolin'); while (z.view === 'run') H.step(z, .1); H.choose(z, 'drain'); const at = z.t; H.cut(z, .9); while (z.view !== 'scope') { if (z.view === 'run') H.step(z, .1); else H.choose(z, 'keep'); } assert(z.t - at < 8, 'an earlier dose does not hold up the stain');
+    for (const [c, d] of [['wound', 'dapto'], ['wound', 'ceftaroline'], ['blood', 'dapto'], ['blood', 'ceftobiprole']]) { const q = H.newCase(c, ['pbp2a']); q.view = 'verdict'; H.settle(q, d); assert.strictEqual(q.did.pop()[3], 'y', c + d); }
+    const m = H.newCase('wound', []); m.view = 'verdict'; H.settle(m, 'dapto'); assert.strictEqual(m.did.pop()[3], 'm');
+  },
+  'a clear heart scan is marked right, skipping it is not, and valve surgery has a stated reason'() {
+    const s = H.newCase('blood', [], null, 'knee'); assert(H.options(s).some(o => o.id === 'echo')); H.choose(s, 'echo'); s.view = 'scan'; H.clear(s); assert.strictEqual(s.did.pop()[3], 'y'); s.view = 'decide'; assert(!H.options(s).some(o => o.id === 'echo'));
+    assert(blood([], { need: 'knee' }).did.some(d => /Never scanned the heart/.test(d[1]))); const v = blood([], { need: 'heart' }).did.find(d => /Cleared the heart/.test(d[1])); assert(/failing/.test(v[4]) && /never need surgery/.test(v[4]));
   },
   'a scan still comes up if something else interrupts it'() {
     const s = H.newCase('blood', ['pbp2a'], null, 'heart'); H.choose(s, 'out'); while (s.view === 'run') H.step(s, .1); H.stain(s, 'clu'); H.choose(s, 'search'); H.scan(s, 'heart'); const seen = [];
@@ -226,7 +243,7 @@ const tests = {
   },
   'feedback does not praise a missed drain, or blame a drug that was never given'() {
     const s = H.newCase('wound', []); H.choose(s, 'drain'); H.cut(s, .43); while (s.view === 'run') H.step(s, .1); assert(/missed/.test(s.say[2]) && H.options(s).some(o => o.id === 'drain'), s.say[2]);
-    const q = H.newCase('wound', ['pbp2a', 'capsule', 'toxin']); H.choose(q, 'drain'); H.cut(q, .5); while (q.view === 'run') H.step(q, .1); H.choose(q, 'keep'); while (q.view === 'run') H.step(q, .1); H.stain(q, 'clu'); H.choose(q, 'keep'); while (q.view === 'run') H.step(q, .1); assert(!/drug may be wrong/.test(q.say[2]), q.say[2]);
+    const q = H.newCase('wound', ['pbp2a', 'capsule', 'toxin']); H.choose(q, 'drain'); H.cut(q, .5); while (q.view === 'run') H.step(q, .1); H.choose(q, 'keep'); for (let n = 0; n < 6 && !q.over; n++) { while (q.view === 'run') H.step(q, .1); if (q.view === 'scope') H.stain(q, 'clu'); else if (q.view === 'decide') H.choose(q, 'keep'); assert(!(q.say && /drug may be wrong/.test(q.say[2]))); } assert(!(q.say && /drug may be wrong/.test(q.say[2])));
   },
   'the right drug beats the wrong drug plus repeat surgery'() {
     const a = treat(['pbp2a'], 'usual'), b = treat(['pbp2a'], 'patch'); assert(a.over === 'well' && a.t < b.t - 12 && a.hp >= b.hp, `${a.t} ${b.t}`);
@@ -238,6 +255,21 @@ const tests = {
   'outbreak: washed-off Pseudomonas lives in the drain, and staph does not'() {
     const wash = (org, k) => { const s = O.newGame(org, [], 5), c = s.car[0]; s.ride = 0; c.cells = 30; c.plan = [k]; c.path = []; for (let i = 0; i < 80 && s.ride === 0; i++) O.step(s, .05); assert.strictEqual(s.ride, -1); return s.sinks[0]; };
     assert(wash('paer', { sink: 0 }) > 10); assert.strictEqual(wash('saureus', { sink: 0 }), 0);
+  },
+  'outbreak: alcohol rub never feeds the drain, and most hand cleaning uses it'() {
+    const s = O.newGame('paer', [], 5), c = s.car[0]; s.outAt = s.evAt = 1e9; s.ride = 0; c.cells = 30; c.plan = [{ rub: 0 }]; c.path = []; for (let i = 0; i < 80 && s.ride === 0; i++) O.step(s, .05); assert(s.ride === -1 && s.sinks[0] === 0);
+    let rub = 0, sink = 0; for (let n = 1; n < 40; n++) { const q = O.newGame('paer', [], n * 31); q.found = 1; for (let i = 0; i < 600; i++) { O.step(q, .05); q.draft = null; } for (const c of q.car) for (const p of c.plan) { if (p.rub != null) rub++; if (p.sink != null) sink++; } } assert(rub > sink, `${rub} ${sink}`);
+  },
+  'outbreak: skin washes clear staph carriers but not Pseudomonas, who go home still carrying it'() {
+    const go = org => { const s = O.newGame(org, [], 5), b = s.beds[5]; s.outAt = s.evAt = 1e9; b.load = 60; b.resAt = .01; b.miss = false; for (const x of s.beds) if (x !== b) x.load = 0; for (let i = 0; i < 40; i++) O.step(s, .05); assert(b.known); const at = b.load; for (let i = 0; i < 400; i++) O.step(s, .05); const mid = b.load; for (let i = 0; i < 800; i++) O.step(s, .05); return [at, mid, s.beds[5] !== b, s.log.map(l => l.x).join(' ')]; };
+    const a = go('saureus'), p = go('paer'); assert(a[1] < a[0] - 10 && !/still carrying/.test(a[3]), a.slice(0, 3).join()); assert(p[1] >= p[0] && p[2] && /went home, still carrying it/.test(p[3]), p.join());
+  },
+  'outbreak: the trolley is not wiped until seven are found, and the record says it should have been'() {
+    const s = O.newGame('saureus', [], 5), wipes = n => { let w = 0; s.found = n; for (let i = 0; i < 1500; i++) { O.step(s, .05); s.draft = null; if (s.found < n) s.found = n; w += s.car[3].plan.some(p => p.wipe != null); } return w; };
+    assert.strictEqual(wipes(0), 0); assert(wipes(7) > 0 && s.log.some(l => /never wiped between patients/.test(l.x)));
+  },
+  'outbreak: a last drug is always left, daptomycin for staph and cefiderocol for NDM Pseudomonas'() {
+    for (const [org, tr, d] of [['saureus', ['pbp2a', 'vanA', 'cfr'], 'dapto'], ['paer', ['kpc', 'ndm', 'mcr'], 'cefiderocol']]) assert.strictEqual(O.ORG[org].drugs.filter(x => B.efficacy({ org, traits: tr }, x).e === 1).join(), d);
   },
   'outbreak: a resisted drug leaves an ill patient ill until the lab report changes it'() {
     const s = O.newGame('saureus', ['pbp2a'], 5), b = s.beds[5]; b.load = 60; b.mode = 'ill'; b.known = true; b.illAt = s.t; s.outAt = 1e9; s.rooms = [{ load: 1e6, mode: 'quiet' }, { load: 1e6, mode: 'quiet' }];

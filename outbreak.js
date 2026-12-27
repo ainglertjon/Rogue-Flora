@@ -4,12 +4,12 @@
   if (!root.RogueBio && typeof require !== 'undefined') require('./biology.js');
   const B = root.RogueBio;
   const DAY = 14, HOLD = 25, NEED = 8, KEEP = 8, LAST = 50, DOSE = 6;   // win: NEED beds at once, for KEEP days in total. DOSE: fewer cells than this never settle
-  // shed  climb on per touch   dry, tdry  lost per second on a hand, on the trolley   wash  how fast skin washes clear a quiet carrier
+  // shed  climb on per touch   dry, tdry  lost per second on a hand, on the trolley   wash  how fast skin washes clear a quiet carrier (0: they don't, so carriers are kept apart until they go home)
   const ORG = {
-    saureus: { shed: 1.6, dry: .012, tdry: .002, sink: false, wash: 1.1, drugs: ['cefazolin', 'vanc', 'linezolid'], resist: ['pbp2a', 'vanA', 'cfr'],
+    saureus: { shed: 1.6, dry: .012, tdry: .002, sink: false, wash: 1.1, drugs: ['cefazolin', 'vanc', 'linezolid', 'dapto'], resist: ['pbp2a', 'vanA', 'cfr'],
       how: 'Lasts for days on dry things, so the trolley is your friend. Dies in sinks.' },
-    paer: { shed: 1.15, dry: .034, tdry: .09, sink: true, wash: .7, drugs: ['mero', 'cza', 'colistin'], resist: ['kpc', 'ndm', 'mcr'],
-      how: 'Dries out fast on hands, but washing sends it down the drain, where it lives and splashes back.' }
+    paer: { shed: 1.8, dry: .03, tdry: .09, sink: true, wash: 0, drugs: ['mero', 'cza', 'cefiderocol'], resist: ['kpc', 'ndm'],
+      how: 'Dries out fast on hands, but washing at a sink sends it down the drain, where it lives and splashes back.' }
   };
   // what a gene does on a ward. The names and the biology come from biology.js
   const GENES = {
@@ -17,14 +17,14 @@
     biofilm: 'Scrubbing drains and wiping the trolley barely touches you.', persister: 'Half the patients who look cured turn into carriers again a day later.',
     toxin: 'Ill patients shed twice as much, but are found sooner.'
   };
-  // infection control, step by step. at: how many patients the lab has found
+  // infection control, step by step. at: how many patients the lab has found   w: how often hands are cleaned   sink: how much of that is at a sink, not with alcohol rub
   const RESP = [
-    { n: 'Usual care', w: .4, at: 0, d: 'Hands are cleaned about 4 times in 10.' },
-    { n: 'Handwashing push', w: .55, at: 1, d: 'Hands are cleaned more often.' },
-    { n: 'Swab rounds', w: .6, at: 2, d: 'A whole bay is tested at once, even people who look well.' },
-    { n: 'Gloves and single rooms', w: .65, at: 4, d: 'Known carriers are moved out or handled with gloves.' },
-    { n: 'Deep cleans', w: .7, at: 7, d: 'Drains are scrubbed and the trolley is wiped.' },
-    { n: 'One nurse per bay', w: .75, at: 11, d: 'Nurses stop crossing between bays. Only the trolley does.' }];
+    { n: 'Usual care', w: .4, sink: .55, at: 0, d: 'Hands are cleaned about 4 times in 10, and often at the sink.' },
+    { n: 'Alcohol rub at every bed', w: .55, sink: .35, at: 1, d: 'Hands are cleaned more often, and mostly with alcohol rub. Sinks are for visibly dirty hands.' },
+    { n: 'Swab rounds', w: .6, sink: .35, at: 2, d: 'A whole bay is tested at once, even people who look well.' },
+    { n: 'Gloves and single rooms', w: .65, sink: .35, at: 4, d: 'Known carriers are moved out or handled with gloves.' },
+    { n: 'Deep cleans', w: .7, sink: .35, at: 7, d: 'Drains are scrubbed, and the trolley is wiped at last. It should have been wiped before every patient from the start.' },
+    { n: 'One nurse per bay', w: .75, sink: .35, at: 11, d: 'Nurses stop crossing between bays. Only the trolley does.' }];
 
   const effect = (org, g) => GENES[g] || `Beats ${ORG[org].drugs.filter(d => B.efficacy({ org, traits: [g] }, d).e < .5).map(d => B.DRUGS[d].name.toLowerCase()).join(' and ')}. Ill patients stay ill until the hospital finds another drug.`;
 
@@ -32,9 +32,10 @@
   const BAY = 330, SINKV = 24, BEDS = [], ROOMS = [{ u: 125, v: 505 }, { u: 865, v: 505 }], HOME = { u: 495, v: 455 };
   for (let b = 0; b < 3; b++) for (const [u, v] of [[66, 122], [264, 122], [66, 238], [264, 238]]) BEDS.push({ b, u: b * BAY + u, v, hd: u < 165 ? -1 : 1, su: b * BAY + (u < 165 ? 143 : 187) });
   const NAMES = ['Ana', 'Ben', 'Chidi', 'the trolley'];
-  const spot = p => { if (p.bed != null || p.wipe != null) { const b = BEDS[p.bed != null ? p.bed : p.wipe]; return { u: b.su, v: b.v, bay: b.b }; } return { u: p.sink * BAY + 165, v: SINKV + 40, bay: p.sink }; };
+  const spot = p => { const i = [p.bed, p.wipe, p.rub].find(x => x != null); if (i != null) { const b = BEDS[i]; return { u: b.su, v: b.v, bay: b.b }; } return { u: p.sink * BAY + 165, v: SINKV + 40, bay: p.sink }; };
   function wayTo(c, p) {
-    const t = spot(p), out = [], here = c.v < BAY + 20 ? Math.floor(c.u / BAY) : -1, lane = 380 + (c.k || 0) * 8;
+    const t = spot(p), out = []; if (c.u === t.u && c.v === t.v) return out;
+    const here = c.v < BAY + 20 ? Math.floor(c.u / BAY) : -1, lane = 380 + (c.k || 0) * 8;
     if (here !== t.bay) { if (here >= 0) out.push({ u: here * BAY + 165, v: c.v }, { u: here * BAY + 165, v: lane }); out.push({ u: t.bay * BAY + 165, v: lane }); }
     out.push({ u: t.bay * BAY + 165, v: t.v }, { u: t.u, v: t.v }); return out;
   }
@@ -73,7 +74,7 @@
     while (c.plan.length < 5) {
       const lb = [...c.plan].reverse().find(p => p.bed != null), L = lb ? lb.bed : c.last, own = s.stage >= 5 && !c.troll;
       let i; do { const bay = own ? c.k : L >= 0 && rnd(s) < .55 ? BEDS[L].b : Math.floor(rnd(s) * 3); i = bay * 4 + Math.floor(rnd(s) * 4); } while (i === L);
-      c.plan.push({ bed: i }); if (c.troll) { if (s.stage >= 4 && rnd(s) < .5) c.plan.push({ wipe: i }); } else if (rnd(s) < washing(s)) c.plan.push({ sink: BEDS[i].b });
+      c.plan.push({ bed: i }); if (c.troll) { if (s.stage >= 4 && rnd(s) < .5) c.plan.push({ wipe: i }); } else if (rnd(s) < washing(s)) c.plan.push(rnd(s) < RESP[s.stage].sink ? { sink: BEDS[i].b } : { rub: i });
     }
   }
   function go(s, c) { fill(s, c); c.st = 'walk'; c.path = wayTo(c, c.plan[0]); }
@@ -122,15 +123,15 @@
         if (own) { c.cells = Math.max(c.cells, 14); ev(s, 'on', c.u, c.v, 'Your drain splashed back'); }
         else if (p.wipe != null && has(s, 'biofilm')) { c.cells *= .7; ev(s, 'on', c.u, c.v, 'Slime held on'); }
         else if (c.dial && c.dial.hit) { c.cells *= .6; ev(s, 'on', c.u, c.v, 'Survived under the nails'); }
-        else { down(c.cells * .6); ev(s, 'lost', c.u, c.v, O(s).sink && p.sink != null ? 'Washed into the drain' : p.wipe != null ? 'Wiped off' : 'Washed away', !O(s).sink || p.sink == null); c.cells = 0; c.marks = []; s.ride = -1; }
+        else { down(c.cells * .6); ev(s, 'lost', c.u, c.v, O(s).sink && p.sink != null ? 'Washed into the drain' : p.wipe != null ? 'Wiped off' : p.rub != null ? 'Killed by alcohol rub' : 'Washed away', !O(s).sink || p.sink == null); c.cells = 0; c.marks = []; s.ride = -1; }
       } else if (c.hot) down(5);
-      c.dial = null; c.hot = 0; if (p.wipe != null) c.left = has(s, 'biofilm') ? c.left * .7 : 0; if (own && c.k !== s.ride && rnd(s) < .5) { c.hot = 8; c.hs = true; c.src = -1; }
+      c.dial = null; c.hot = 0; if (p.wipe != null) c.left = has(s, 'biofilm') ? c.left * .7 : 0; if (own && c.k !== s.ride && rnd(s) < .8) { c.hot = 8; c.hs = true; c.src = -1; }
     }
     go(s, c);
   }
 
   // ---------------------------------------------------------------- the hospital
-  function found(s, i) { const b = s.beds[i]; b.known = true; if (b.mode === 'low') b.mode = 'quiet'; s.found++; rec(s, `Bed ${i + 1}: ${B.ORGS[s.org].short} found. ${b.mode === 'ill' ? `Started on ${B.DRUGS[O(s).drugs[s.drug]].name.toLowerCase()}.` : 'Skin washes started.'}`, 'r'); ev(s, 'found', ...at(i), 'Found by the lab', true); }
+  function found(s, i) { const b = s.beds[i]; b.known = true; if (b.mode === 'low') b.mode = 'quiet'; s.found++; rec(s, `Bed ${i + 1}: ${B.ORGS[s.org].short} found. ${b.mode === 'ill' ? `Started on ${B.DRUGS[O(s).drugs[s.drug]].name.toLowerCase()}.` : O(s).wash ? 'Skin washes started.' : 'Skin washes don’t clear it reliably, so gloves until they go home.'}`, 'r'); if (!O(s).wash && b.mode !== 'ill') b.leave = s.t + DAY * 3.5; ev(s, 'found', ...at(i), 'Found by the lab', true); }
   function empty(s, i, x) { const b = s.beds[i]; endEp(s, b); s.beds[i] = person(s); if (x) rec(s, x); return b; }
   function treat(s, b) {   // cells lost per second
     if (b.mode !== 'ill') return O(s).wash; const e = B.efficacy(s, O(s).drugs[s.drug]).e; return .35 + 2.6 * e;
@@ -185,15 +186,15 @@
       if (b.resAt && s.t > b.resAt) { b.resAt = 0; if (b.load >= 5 && !b.miss) found(s, i); else rec(s, `Bed ${i + 1}: test negative.`); b.miss = false; }
       if (b.mode === 'ill' && b.illAt && s.t - b.illAt > DAY * 7) { empty(s, i, `Bed ${i + 1} got worse and went to intensive care.`); ev(s, 'lost', ...at(i), 'Moved to intensive care', true); return; }
       if (b.known && s.stage >= 3 && b.load > 0) { const q = s.rooms.findIndex(x => !x); if (q >= 0) { s.rooms[q] = empty(s, i, `Bed ${i + 1} moved to single room ${'AB'[q]}.`); return; } }
-      if (b.leave && s.t > b.leave) { if (b.load) ev(s, 'lost', ...at(i), 'Went home with you', true); empty(s, i); }
+      if (b.leave && s.t > b.leave) { if (b.known) rec(s, `Bed ${i + 1} went home, still carrying it.`); if (b.load) ev(s, 'lost', ...at(i), 'Went home with you', true); empty(s, i); }
     });
-    s.rooms.forEach((b, q) => { if (b) { b.load -= treat(s, b) * dt; if (b.load <= 0) s.rooms[q] = null; } });
+    s.rooms.forEach((b, q) => { if (b) { b.load -= treat(s, b) * dt; if (b.load <= 0 || b.leave && s.t > b.leave) s.rooms[q] = null; } });
     // the drug: when it plainly isn't working, the lab is asked again
     const stuck = B.efficacy(s, o.drugs[s.drug]).e < .5 && s.beds.concat(s.rooms).some(b => b && b.known && b.mode === 'ill');
     if (stuck && !s.swapAt && o.drugs.some(d => B.efficacy(s, d).e >= .5)) { s.swapAt = s.t + DAY * 3; rec(s, `${B.DRUGS[o.drugs[s.drug]].name} isn’t working. Susceptibility test sent.`, 'w'); }
     if (s.swapAt && s.t > s.swapAt) { s.swapAt = 0; const n = o.drugs.findIndex(d => B.efficacy(s, d).e >= .5); if (n >= 0) { s.drug = n; rec(s, `Lab report: resistant. Changed to ${B.DRUGS[o.drugs[n]].name.toLowerCase()}.`, 'r'); } }
     let st = 0; RESP.forEach((q, k) => { if (s.found >= q.at) st = k; });
-    if (st > s.stage) { s.stage = st; rec(s, `Infection control: ${RESP[st].n.toLowerCase()}.`, 'r'); ev(s, 'stage', 0, 0); for (const c of s.car) if (c.k !== s.ride) { c.plan.length = Math.min(c.plan.length, 2); } }
+    if (st > s.stage) { if (st >= 4 && s.stage < 4) rec(s, 'The trolley was never wiped between patients. It is now.', 'r'); s.stage = st; rec(s, `Infection control: ${RESP[st].n.toLowerCase()}.`, 'r'); ev(s, 'stage', 0, 0); for (const c of s.car) if (c.k !== s.ride) { c.plan.length = Math.min(c.plan.length, 2); } }
     if (s.next && s.t > s.next.at) runEvent(s); else if (!s.next && !s.vis && s.t > s.evAt) planEvent(s); visitor(s, dt);
     if (s.t > s.outAt) { s.outAt = s.t + 32; const f = s.beds.map((b, i) => i).filter(i => !s.beds[i].leave && !s.beds[i].known && s.beds[i].mode !== 'ill' && (i !== 5 || s.t > 120)); if (f.length) s.beds[pick(s, f)].leave = s.t + 12; }
     const h = held(s); s.best = Math.max(s.best, h); if (h >= NEED) s.hold += dt / DAY;
