@@ -205,5 +205,5 @@
   function finish(s, how) { s.over = how; s.draft = null; for (const e of s.eps) if (e.z == null) e.z = s.t; }
   const topVia = s => Object.keys(s.via).sort((a, b) => s.via[b] - s.via[a])[0];
 
-  root.RogueOutbreak = { DAY, HOLD, NEED, KEEP, LAST, DOSE, ORG, GENES, effect, RESP, BAY, SINKV, BEDS, ROOMS, STEPS, spot, wayTo, newGame, step, day, held, holds, ride, canClimb, climb, canPlant, settles, plant, mark, needle, dodge, act, setMode, hideBay, washing, take, topVia, has };
+  root.RogueOutbreak = { DAY, HOLD, NEED, KEEP, LAST, DOSE, ORG, GENES, effect, RESP, BAY, SINKV, BEDS, ROOMS, HOME, NAMES, STEPS, spot, wayTo, move, newGame, step, day, held, holds, ride, canClimb, climb, canPlant, settles, plant, mark, needle, dodge, act, setMode, hideBay, washing, take, topVia, has };
 })(typeof window !== 'undefined' ? window : globalThis);

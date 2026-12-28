@@ -60,6 +60,23 @@ Win level 4, or open every level, and you can switch sides. You run the hospital
 
 The patients and numbers are made up, and it is not medical advice. Case 1 follows [US guidance on skin and wound infections](https://academic.oup.com/cid/article/59/2/e10/2895845), a [study comparing drugs for ordinary staph](https://pmc.ncbi.nlm.nih.gov/articles/PMC3206863), CDC notes on [MRSA testing](https://www.cdc.gov/mrsa/php/laboratories) and [staph that resists vancomycin](https://www.cdc.gov/staphylococcus-aureus/php/laboratories/), and the 2026 sepsis guidelines. Case 2 follows US guidance on [catheter infections](https://academic.oup.com/cid/article-lookup/doi/10.1086/650482) and [resistant bacteria](https://www.aafp.org/afp/2024/0800/practice-guidelines-resistant-bacterial-infections), and [CDC advice on catheters](https://www.cdc.gov/infection-control/hcp/cauti/summary-of-recommendations.html). Case 3 follows the [2026 sepsis guidelines](https://www.sccm.org/clinical-resources/guidelines/guidelines/surviving-sepsis-campaign-international-guidelines-for-management-of-sepsis-and-septic-shock-2026), [US guidance on pneumonia](https://www.aafp.org/pubs/afp/issues/2020/0715/p121.html) and a [review of fluid around the lung](https://www.ccjm.org/content/85/8/609). Case 4 follows a [2025 review of staph blood infections](https://pubmed.ncbi.nlm.nih.gov/40193249/), [US guidance on MRSA](https://www.aafp.org/pubs/afp/issues/2011/0815/p455.html) and a [review of when infected valves need surgery](https://pmc.ncbi.nlm.nih.gov/articles/PMC7791243).
 
+## The hospital stops the outbreak
+
+The same ward, from the other side. It opens with the hospital side, and it starts from the outbreak you last caused: same strain, same drain if you lived in one. You can't see who carries it until a swab comes back.
+
+1. **Is it an outbreak?** Compare this month with a normal one.
+2. **Who counts as a case?** Too narrow misses the people who feel well. Too wide wastes the first day.
+3. **What links them?** Line up twelve recent patients and see what the ones who caught it shared.
+4. **Is it the same strain?** Compare gene fingerprints. One changed letter is the same strain. Seven is not.
+5. **Stop it** with two team hours a day: alcohol rub, watched hand cleaning, one nurse per bay, swabs, single rooms, gloves, and whatever the source needs.
+
+You win after 14 days with no new case and a last clear round of swabs. Nine new cases close the ward. Measures aimed only at people never end it, because the source keeps handing it out:
+
+- **A drain** (*P. aeruginosa*) splashes back onto washed hands. Disinfecting it once isn't enough, because the slime grows back. Repeat it, fit a splash guard, or replace the drain.
+- **The trolley** (*S. aureus*) has to be wiped between patients, which it should have been all along.
+
+Skin washes are offered for staph carriers only. The ward and its numbers are made up, and it is not medical advice.
+
 ## The bosses
 
 Each hospital has one, about a third of the way through. The game pauses to say what it does and how to beat it. While it is there you spread at a third of the speed. Beat it for a gene and +8%, or hold out for 150 seconds and it leaves.
@@ -127,7 +144,10 @@ Plain HTML, CSS and JavaScript, with no libraries and no build step. Open `index
 | `ward.js` | The hospital side on screen: ward, chart, decisions and the hands-on tests |
 | `outbreak.js` | The outbreak's rules and the ward's floor plan, with no page attached |
 | `rounds.js` | The outbreak on screen: the ward from above, the hand you ride, and the ending |
-| `test/play.js`, `test/outbreak.js` | Scripted players that run whole games in Node |
+| `map.js` | Draws the ward from above, for both sides of the outbreak |
+| `control.js` | The rules for stopping the outbreak, with no page attached |
+| `desk.js` | Stopping the outbreak on screen: orders, the line-up, the fingerprints and the ending |
+| `test/play.js`, `test/outbreak.js`, `test/control.js` | Scripted players that run whole games in Node |
 
 ```bash
 node test/play.js 5 fair

@@ -1,6 +1,7 @@
 // Checks the rules of the body, the ward and the hospital side against worked examples.   node test/rules.js
 require('../engine.js'); require('../hospital.js');
 const play = require('./outbreak.js'), O = globalThis.RogueOutbreak;
+const fight = require('./control.js'), K = globalThis.RogueControl;
 const assert = require('assert'), C = globalThis.RogueFlora, M = globalThis.RogueBody, B = globalThis.RogueBio, H = globalThis.RogueHospital;
 const near = (a, b, tol, what) => assert(Math.abs(a - b) <= tol, `${what}: ${a.toFixed(2)}, expected about ${b}`);
 const DT = 1 / 20, still = { x: 0, y: 0 };
@@ -11,6 +12,8 @@ function lab(org, level, traits) {
 }
 const run = (s, sec, each) => { for (let t = 0; t < sec && !s.over; t += DT) { s.health = 100; s.draft = null; s.cells = []; each && each(s, t); C.tick(s, DT, still); s.ev.length = 0; } return s; };
 const inBlood = s => { const v = M.SEGS[Math.floor(M.SEGS.length / 2)]; s.sw.x = v.x1; s.sw.y = v.y1; s.sw.inV = true; s.sep = 0; };
+// stage 4 with every question answered and nobody carrying it, so only the source is left
+function calm(org) { const s = K.newGame(org, [], null, 11); s.ask = null; s.def = 'right'; s.from = .01; s.beds.forEach(b => Object.assign(b, { load: 0, known: 0, ill: 0, ep: -1 })); s.report = 0; return s; }
 const base = (s, id, n) => (s.bases[id] = { id, n, home: false, sh: 0, shMax: 0, low: false, wall: 0, born: s.t, sleep: 0, ban: 0, hit: 0, tag: 0, emb: 1e9, said: 0 });
 // plays hospital case 2, the catheter. plan is what to choose, in order; then keep going. The usual doctor reads the history
 const LG = ['blac', 'pbp2a', 'erm', 'vanA', 'cfr', 'efflux', 'toxin', 'phase', 'nuclease', 'fh'];
@@ -284,6 +287,28 @@ const tests = {
   'outbreak: a last drug is always left, daptomycin for staph and cefiderocol for NDM Pseudomonas'() {
     for (const [org, tr, d] of [['saureus', ['pbp2a', 'vanA', 'cfr'], 'dapto'], ['paer', ['kpc', 'ndm', 'mcr'], 'cefiderocol']]) assert.strictEqual(O.ORG[org].drugs.filter(x => B.efficacy({ org, traits: tr }, x).e === 1).join(), d);
   },
+  // ---- stage 4, the hospital stops the outbreak
+  'control: only the true source stands out in the line-up, whichever bacterium and whichever sink'() {
+    for (let n = 1; n < 80; n++) for (const org of ['saureus', 'paer']) { const s = K.newGame(org, [], { sink: n % 3 }, n * 977); K.answer(s, 'yes'); K.answer(s, 'right'); assert.strictEqual(s.ask, 'link'); assert.strictEqual(s.src, org === 'paer' ? n % 3 : 3); const r = K.SUS.map(id => { const t = K.tally(s, id); return [t[0] / t[1] - t[2] / t[3], id]; }).sort((a, b) => b[0] - a[0]); assert(r[0][1] === 's' + s.src && r[0][0] - r[1][0] > .25, r.join(' ')); for (const c of [true, false]) assert.strictEqual(new Set(s.line.filter(p => p.sick === c).map(p => p.bed)).size, 6); }
+  },
+  'control: measures aimed at people never end an outbreak whose source is still there'() { for (const org of ['saureus', 'paer']) for (let n = 1; n < 9; n++) assert.notStrictEqual(fight(org, 'people', n * 7919).over, 'win'); },
+  'control: finding the source wins most games, and doing nothing wins none'() { for (const org of ['saureus', 'paer']) { let w = 0; for (let n = 1; n < 13; n++) { w += fight(org, 'reader', n * 7919).over === 'win'; assert.notStrictEqual(fight(org, 'idle', n * 7919).over, 'win'); } assert(w >= 8, org + w); } },
+  'control: nobody can win while a drain, the trolley or a hidden carrier still spreads it'() {
+    const s = calm('paer'); s.clean = s.t - K.CLEAR * K.DAY; K.step(s, .05); assert(s.ask === 'final' && s.last.live === s.src && K.clearDays(s) < 8); K.seenLast(s); s.spots = [0, 0, 0, 0]; s.beds[2].load = 50; s.beds[2].ep = 0; s.clean = s.t - K.CLEAR * K.DAY; K.step(s, .05); assert(s.ask === 'final' && s.last.hid === 1 && K.clearDays(s) < 1); K.seenLast(s); s.beds.forEach(b => Object.assign(b, { load: 0, known: 0, ill: 0 })); s.clean = s.t - K.CLEAR * K.DAY; K.step(s, .05); assert.strictEqual(s.over, 'win');
+  },
+  'control: a drain comes back after one disinfecting, dies after several, and at once when replaced'() {
+    const s = calm('paer'), k = s.src, day = () => { for (let i = 0; i < K.DAY / .05; i++) { K.step(s, .05); if (s.ask) return; } }; s.hours = 99; K.act(s, 'spot', k, 'foam'); const a = s.spots[k]; assert(a < 40 && !K.act(s, 'spot', k, 'foam'), 'once a day'); s.spots[k] *= 1 + .3 * (1 - a / 105); assert(s.spots[k] > a); for (let i = 0; i < 4 && s.spots[k]; i++) { s.used[k] = 0; K.act(s, 'spot', k, 'foam'); } assert.strictEqual(s.spots[k], 0); assert(s.fixed);
+    const q = calm('paer'); q.hours = 2; assert(!K.act(q, 'spot', q.src, 'pipe')); q.hours = 3; assert(K.act(q, 'spot', q.src, 'pipe') && q.spots[q.src] === 0);
+    const r = calm('paer'); r.spots[r.src] = 9; r.fixed = r.t || 1; for (let i = 0; i < K.DAY * 3 / .05 && r.fixed; i++) { r.clean = r.t; K.step(r, .05); r.ask = null; } assert(!r.fixed && r.back === 1, 'a drain left alone is a live source again');
+  },
+  'control: wiping the trolley between patients ends a trolley outbreak at its source'() { const s = calm('saureus'); s.hours = 9; assert(K.act(s, 'spot', 3, 'wipe')); for (let i = 0; i < 1200 && !s.fixed; i++) { K.step(s, .05); if (s.ask === 'drug') K.drug(s, 0); } assert(s.fixed && s.spots[3] < K.LIVE); },
+  'control: alcohol rub and sink washing are separate, and only the sink feeds the drain'() { const s = calm('paer'), sinks = q => { let n = 0; for (let i = 0; i < 1500; i++) { q.spots = [0, 0, 0, 0]; q.clean = q.t; K.step(q, .05); if (q.ask) q.ask = null; if (q.over) q.over = null; q.news = 0; n += q.ev.filter(e => e.k === 'wash' && e.bad).length; q.ev.length = 0; } return n; }; s.rub = 1; const q = calm('paer'); q.soap = 1; assert(sinks(s) * 3 < sinks(q)); },
+  'control: no skin washes are offered for Pseudomonas, and a drug always works'() {
+    for (const org of ['saureus', 'paer']) { const s = calm(org); s.beds[4].known = 1; s.beds[4].load = 50; s.hours = 9; assert.strictEqual(K.actions(s, 'bed', 4).some(a => a.id === 'wash'), org === 'saureus'); }
+    for (const [org, tr] of [['saureus', ['blac', 'pbp2a', 'vanA', 'cfr']], ['paer', ['kpc', 'ndm', 'mcr']]]) { const s = K.newGame(org, tr, null, 5); assert(K.drugs(s).some((_, i) => K.works(s, i))); }
+  },
+  'control: following the advice is never marked wrong'() { for (const org of ['saureus', 'paer']) for (let n = 1; n < 9; n++) { const s = fight(org, 'reader', n * 104729); assert(s.over !== 'win' || !s.did.some(d => d[3] === 'n'), JSON.stringify(s.did)); } },
+  'control: a game survives being saved and reopened'() { const a = K.newGame('paer', ['kpc'], null, 77); K.answer(a, 'yes'); K.answer(a, 'right'); K.link(a, 's' + a.src); for (let i = 0; i < 300; i++) K.step(a, .05); const b = JSON.parse(JSON.stringify(a)); for (const s of [a, b]) for (let i = 0; i < 300; i++) { if (s.ask) break; K.step(s, .05); } assert.strictEqual(JSON.stringify(a), JSON.stringify(b)); },
   'outbreak: a resisted drug leaves an ill patient ill until the lab report changes it'() {
     const s = O.newGame('saureus', ['pbp2a'], 5), b = s.beds[5]; b.load = 60; b.mode = 'ill'; b.known = true; b.illAt = s.t; s.outAt = 1e9; s.rooms = [{ load: 1e6, mode: 'quiet' }, { load: 1e6, mode: 'quiet' }];
     let n = 0; while (s.drug === 0 && n++ < 2000) O.step(s, .05); assert(s.drug === 1 && b.load > 30 && s.t > 2 * O.DAY, `${s.drug} ${b.load} ${s.t}`); const was = b.load; for (let i = 0; i < 200; i++) O.step(s, .05); assert(was - b.load > 20);

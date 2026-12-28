@@ -129,7 +129,7 @@
     const w = side === 'ward'; for (const b of $('sides').children) { b.setAttribute('aria-pressed', b.dataset.side === side); b.disabled = b.dataset.side === 'ward' && !wardOpen(); }
     $('wlock').textContent = wardOpen() ? 'Find the cause, choose the treatment' : 'Opens when you win level 4';
     $('ssub').textContent = w ? 'You are the hospital. Work out what is making the patient ill, and treat them before it wins.' : 'You are the infection. Plant bases, move on before the response arrives, and reach the next patient.';
-    for (const i of ['levels', 'pick', 'how', 'helps', 'outb']) $(i).hidden = w; $('cases').hidden = !w; if (!w) renderOutbreak();
+    for (const i of ['levels', 'pick', 'how', 'helps']) $(i).hidden = w; $('outb').hidden = false; $('cases').hidden = !w; if (w) renderFight(); else renderOutbreak();
     const one = (c, n, h, p, done, mine, mineT, first, plain, none, t = 'an ordinary strain') => `<div class="case"><div class="k">Case ${n}${done ? ' · ✓ Treated' : ''}</div><h2>${h}</h2><p>${p}</p>
       <div class="st1">${mine ? `<button data-case="${c}" data-strain="mine"><b>Treat the strain you evolved</b><span>${mineT} You know which genes it picked up, but the ward doesn’t.</span></button>` : ''}<button data-case="${c}" data-strain="${first}"><b>Treat ${t}</b><span>${mine ? plain : none}</span></button></div></div>`;
     if (w) $('cases').innerHTML = one('wound', 1, 'The wound that turned red', 'Three days after an operation, an 81-year-old has a fever and a wound leaking pus. You choose when to operate, which drug to give and what to send to the lab.', prog.treated, prog.strain, 'Your last S. aureus.', 'mssa', 'The kind most people carry.', 'Finish a game as S. aureus and you can treat the strain you evolved instead.')
@@ -144,10 +144,20 @@
     $('outb').innerHTML = `<h2>The hospital outbreak${l && l.won ? ' · ✓ Won' : ''}</h2><p>${open ? 'One patient is no longer enough. Ride hands and the trolley from bed to bed, and hold 8 of the ward’s 12 beds while infection control closes in.' + (l ? ` Last time: ${l.reached} patients in ${l.days} days.` : '') : 'Win level 4 to spread from one patient to a whole ward.'}</p>`
       + (open ? `<div class="st1">${['saureus', 'paer'].map(o => `<button data-out="${o}"><b><i>${esc(B.ORGS[o].short)}</i>${strainFor(o).length ? ', the strain you evolved' : ''}</b><span>${window.RogueOutbreak.ORG[o].how}</span></button>`).join('')}</div>${on ? `<button data-ward class="bk"><b>Back to the ward</b><span>Your outbreak is paused on day ${window.RogueOutbreak.day(Out.s)}. Starting another one replaces it.</span></button>` : ''}` : '');
   }
+  // stage 4, the same ward from the hospital's side. It starts from the outbreak you last caused, until you have stopped that one
+  const Desk = window.RogueDesk, carried = o => prog.outbreak && prog.outbreak.org === o && !prog.outbreak.stopped ? prog.outbreak : null;
+  function renderFight() {
+    const l = prog.stopped, on = Desk.s && !Desk.s.over; $('outb').hidden = !wardOpen(); if (!wardOpen()) return;
+    $('outb').innerHTML = `<h2>The hospital outbreak${l ? ' · ✓ Stopped' : ''}</h2><p>One infection is no longer enough. It’s spreading from bed to bed, and you can’t see who carries it. Find what links the patients, prove it with gene fingerprints and stop it with a few team hours a day.</p><div class="st1">${['saureus', 'paer'].map(o => `<button data-stop="${o}"><b><i>${esc(B.ORGS[o].short)}</i>${carried(o) ? ', the outbreak you caused' : strainFor(o).length ? ', the strain you evolved' : ''}</b><span>${o === 'saureus' ? 'Lasts for days on dry things. Spreads by hands and equipment.' : 'Loves water, resists many drugs and is hard to clear.'}</span></button>`).join('')}</div>${on ? `<button data-desk class="bk"><b>Back to the ward</b><span>Your outbreak is paused on day ${window.RogueControl.day(Desk.s)}. Starting another one replaces it.</span></button>` : ''}`;
+  }
+  $('outb').addEventListener('click', e => { const b = e.target.closest('[data-stop]'); if (b) Desk.start(b.dataset.stop); else if (e.target.closest('[data-desk]')) Desk.back(); });
+  Desk.init({ snd: Snd, sound() { const on = !!Snd.toggle(); $('sound').setAttribute('aria-pressed', on); return on; }, told: () => prog.dtips = prog.dtips || {}, save: saveProg, leave() { side = 'ward'; openStart(); },
+    carry(o) { const c = carried(o), t = c ? c.traits : strainFor(o); if (!c) return { traits: t.length ? t : o === 'saureus' ? ['blac', 'pbp2a'] : ['kpc'], from: null }; const m = Math.max(...c.sinks); return { traits: t, from: { sink: m >= 20 ? c.sinks.indexOf(m) : -1 } }; },
+    done(s) { if (s.over === 'win') { prog.stopped = 1; if (prog.outbreak && prog.outbreak.org === s.org) prog.outbreak.stopped = 1; saveProg(); } } });
   $('outb').addEventListener('click', e => { const b = e.target.closest('[data-out]'); if (b) Out.start(b.dataset.out); else if (e.target.closest('[data-ward]')) Out.back(); });
   $('tooutb').addEventListener('click', () => { side = 'bug'; openStart(); $('start').scrollTop = 0; });
   Out.init({ strain: strainFor, snd: Snd, sound() { const on = !!Snd.toggle(); $('sound').setAttribute('aria-pressed', on); return on; }, told: () => prog.otips = prog.otips || {}, save: saveProg,
-    icon: (id, group) => TICON[id] || GICON[group], leave(to) { side = to; openStart(); },
+    icon: (id, group) => TICON[id] || GICON[group], leave(k) { if (k === 'ward') return Desk.start(Out.s.org); side = k; openStart(); },
     done(s) { const was = prog.outbreak; prog.outbreak = { org: s.org, traits: s.traits, won: s.over === 'win' || !!(was && was.won), reached: s.reached, days: Math.min(window.RogueOutbreak.LAST, window.RogueOutbreak.day(s)), via: s.via, eps: s.eps, sinks: s.sinks }; saveProg(); } });
   $('sides').addEventListener('click', e => { const b = e.target.closest('[data-side]'); if (b) { side = b.dataset.side; renderLevels(); } });
   $('cases').addEventListener('click', e => { const b = e.target.closest('[data-strain]'); if (b) Ward.start(b.dataset.case, b.dataset.strain); });
@@ -644,8 +654,8 @@
 
   // ---------------------------------------------------------------- start
   const hot = window.claude && window.claude.hot;
-  function boot(d) { if (d && d.s && d.s.v === 6) { try { S = C.load(d.s); adopt(); if (S.draft) renderDraft(); if (S.meet) showMeet(); if (S.over) showEnd(); } catch (e) { S = null; } } if (!S) { selLv = Math.min(M.LEVELS.length, prog.open) - 1; renderLevels(); size(); } last = performance.now(); requestAnimationFrame(frame); if (d) { Ward.load(d.w); Out.load(d.o); renderSides(); } }
-  if (hot && hot.snapshot) hot.snapshot(() => ({ s: S ? C.save(S) : null, w: Ward.save(), o: Out.save() }));
+  function boot(d) { if (d && d.s && d.s.v === 6) { try { S = C.load(d.s); adopt(); if (S.draft) renderDraft(); if (S.meet) showMeet(); if (S.over) showEnd(); } catch (e) { S = null; } } if (!S) { selLv = Math.min(M.LEVELS.length, prog.open) - 1; renderLevels(); size(); } last = performance.now(); requestAnimationFrame(frame); if (d) { Ward.load(d.w); Out.load(d.o); Desk.load(d.k); renderSides(); } }
+  if (hot && hot.snapshot) hot.snapshot(() => ({ s: S ? C.save(S) : null, w: Ward.save(), o: Out.save(), k: Desk.save() }));
   window.rogueFlora = { get s() { return S; }, C, M, V, begin, goTo, get q() { return q; }, get ms() { return msAvg; }, prog };
   if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
 })();
