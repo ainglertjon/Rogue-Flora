@@ -20,7 +20,7 @@
       rub: 0, soap: 0, cohort: 0, wipe: 0, push: 0, short: 0, shortAt: 8 * DAY, drug: 0, report: 0, retry: 0, rooms: [null, null], log: [], ev: [], did: [], eps: [], over: null, waited: 0, back: 0, resets: 0, icu: 0, mine: !!carry };
     s.src = org === 'paer' ? carry && carry.sink >= 0 ? carry.sink : Math.floor(rnd(s) * 3) : TROLLEY; s.spots[s.src] = 100;
     s.beds = BEDS.map(() => ({ ...person(s), in: 1 })); const near = shuffle(s, [0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11]).sort((a, b) => s.src < 3 ? (BEDS[b].b === s.src) - (BEDS[a].b === s.src) : 0), four = [5, near[0], near[1], near[s.src < 3 ? 5 : 2], near[s.src < 3 ? 8 : 3]];
-    four.forEach((i, k) => { colonise(s, i, 'start', k ? 0 : -1); const b = s.beds[i]; b.load = 70 - k * 11; if (k < 2) { b.ill = s.t + .01; b.known = .01; b.prior = true; s.eps[b.ep].found = 0; } }); s.caught = 0;
+    four.forEach((i, k) => { colonise(s, i, 'start', k ? 0 : -1); const b = s.beds[i]; b.load = 70 - k * 11; if (k < 2) { b.ill = s.t + .01; b.known = .01; b.leave = DAY * (washes(s) ? 10 : 6); b.prior = true; s.eps[b.ep].found = 0; } }); s.caught = 0;
     s.car = W.NAMES.map((n, k) => ({ k, n, troll: k === TROLLEY, u: W.HOME.u - 60 + k * 40, v: W.HOME.v, a: 0, plan: [], path: [], st: 'walk', t: 0, hot: 0, from: 'hand', src: -1, last: -1 })); for (const c of s.car) go(s, c);
     s.line = lineup(s); s.prints = prints(s); rec(s, `Two patients are ill with ${B.ORGS[org].short}. The lab has called infection control.`, 'r'); return s;
   }
@@ -31,7 +31,7 @@
   // ---------------------------------------------------------------- the line-up: twelve recent patients, six who got it and six who didn't, and everything they might share
   const SUS = ['n0', 'n1', 'n2', 's3', 's0', 's1', 's2'];
   function lineup(s) {
-    const truth = 's' + s.src, beds = () => shuffle(s, [0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11]).slice(0, 6), bs = [5, ...beds().slice(1), ...beds()], P = Array.from({ length: 12 }, (_, i) => ({ bed: bs[i], sick: i < 6, ill: i < 3, odd: i === 5, by: {} }));   // the last case has a strain of its own
+    const truth = 's' + s.src, beds = () => shuffle(s, [0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11]).slice(0, 6), bs = [5, ...beds().slice(1), ...beds()], P = Array.from({ length: 12 }, (_, i) => ({ bed: bs[i], sick: i < 6, ill: i < 3, by: {} }));
     for (const id of SUS) { const yes = [], no = [0, 1, 2, 3, 4, 5]; if (id === truth) { yes.push(0, 1, 2, 3, 4); no.length = 0; no.push(...shuffle(s, [0, 1, 2, 3, 4, 5]).slice(0, 1)); } else { const n = 2 + Math.floor(rnd(s) * 2); yes.push(...shuffle(s, [0, 1, 2, 3, 4, 5]).slice(0, n)); shuffle(s, no); no.length = n + (rnd(s) < .5 ? 1 : 0); } yes.forEach(i => P[i].by[id] = 1); no.forEach(i => P[6 + i].by[id] = 1); }
     return P;
   }
@@ -39,20 +39,21 @@
   const listed = s => s.line.filter(p => s.def !== 'narrow' || p.ill || !p.sick), isCase = (s, p) => p.sick || s.def === 'wide' && s.line.indexOf(p) > 8;
   function tally(s, id) { const l = listed(s), a = l.filter(p => isCase(s, p)), b = l.filter(p => !isCase(s, p)); return [a.filter(p => p.by[id]).length, a.length, b.filter(p => p.by[id]).length, b.length]; }
   function link(s, id) {
-    if (s.ask !== 'link' || !SUS.includes(id)) return false; const first = !s.suspect, good = id === 's' + s.src; s.suspect = id; s.ask = null;
-    if (first) did(s, `Suspected ${name(id)}`, good ? 'Most people who caught it shared this, and few others did.' : 'Just as many people without it shared this, so it wasn’t a strong lead.', good ? 'y' : 'm');
-    if (!s.labs.some(l => l.id === id)) { if (s.hours < 1) rec(s, `No team hours left to swab ${name(id)} today.`); else { s.hours--; probe(s, id); } } return true;
+    if (s.ask !== 'link' || !SUS.includes(id)) return false; const first = !s.suspect, good = id === 's' + s.src, t = tally(s, id), near = t[0] / t[1] - t[2] / t[3] > .25; s.suspect = id; s.ask = null;
+    if (first) did(s, `Suspected ${name(id)}`, good ? 'Most people who caught it shared this, and few others did.' : near ? 'It looked likely, but the fevers you counted as cases misled you.' : 'Just as many people without it shared this, so it wasn’t a strong lead.', good ? 'y' : 'm');
+    if (!s.labs.some(l => l.id === id)) { s.hours--; probe(s, id); } return true;
   }
-  const relook = s => { if (s.over || s.ask || s.proof || !s.def) return false; s.ask = 'link'; return true; };
+  const relook = s => { if (s.over || s.ask || s.proof || !s.def || s.hours < 1) return false; s.ask = 'link'; return true; }, unlook = s => { if (s.ask === 'link' && s.suspect) s.ask = null; };
 
   // ---------------------------------------------------------------- gene fingerprints: the same strain differs by a letter or two at most
   function prints(s) {
     const ref = Array.from({ length: 16 }, () => Math.floor(rnd(s) * 4)), like = n => { const a = ref.slice(); for (const i of shuffle(s, a.map((_, i) => i)).slice(0, n)) a[i] = (a[i] + 1 + Math.floor(rnd(s) * 3)) % 4; return a; };
-    return { ref, rows: [{ who: 'A patient who got well', a: like(1), same: true }, { who: 'A patient who went home', a: like(7 + Math.floor(rnd(s) * 2)), same: false }, { who: 'src', a: like(rnd(s) < .5 ? 0 : 1), same: true }] };
+    const two = shuffle(s, [{ a: like(1), same: true }, { a: like(7 + Math.floor(rnd(s) * 2)), same: false }]);
+    return { ref, rows: [{ who: 'A patient who got well', ...two[0] }, { who: 'A patient who went home', ...two[1] }, { who: 'src', a: like(rnd(s) < .5 ? 0 : 1), same: true }] };
   }
   function match(s, l) {   // l: which rows the player calls the same strain
-    if (s.ask !== 'print') return null; const ok = s.prints.rows.map((r, i) => r.same === !!l[i]), all = ok.every(Boolean); s.ask = null; s.proof = s.t;
-    did(s, 'Compared the gene fingerprints', all ? 'You read all three right. One patient just happened to have a different strain.' : 'You missed one. A single changed letter is still the same strain, and seven is not.', all ? 'y' : 'm'); rec(s, `Same strain in ${place(s.src)} and in the patients. That is the source.`, 'g'); return ok;
+    if (s.ask !== 'print') return null; const ok = s.prints.rows.map((r, i) => r.same === !!l[i]), miss = ok.filter(x => !x).length, all = !miss; s.ask = null; s.proof = s.t;
+    did(s, 'Compared the gene fingerprints', all ? 'You read all three right. One patient just happened to have a different strain.' : `You missed ${['', 'one', 'two', 'all three'][miss]}. A single changed letter is still the same strain, and seven is not.`, all ? 'y' : 'm'); rec(s, `Same strain in ${place(s.src)} and in the patients. That is the source.`, 'g'); return ok;
   }
 
   // ---------------------------------------------------------------- the first questions
@@ -75,7 +76,7 @@
   }
   function go(s, c) { fill(s, c); c.st = 'walk'; c.path = W.wayTo(c, c.plan[0]); }
   function begin(s, c) {
-    const p = c.plan[0], R = RATE[s.org]; c.st = 'stop'; if (p.bed == null) { c.t = p.sink != null ? 1.1 : .7; ev(s, 'wash', c.u, c.v, null, p.sink != null); return; }
+    const p = c.plan[0], R = RATE[s.org]; c.st = 'stop'; if (p.bed == null) { c.t = p.sink != null ? 1.1 : .7; if (!c.troll) ev(s, 'wash', c.u, c.v, null, p.sink != null); return; }
     c.t = c.troll ? 1.5 : 1.3; c.last = p.bed; const b = s.beds[p.bed], g = b.gloves ? .15 : 1; c.glove = b.gloves;
     if (c.troll) { if (s.org !== 'saureus') return; if (!b.load && rnd(s) < R.ride * s.spots[TROLLEY] / 100) colonise(s, p.bed, 'trolley', -1); else if (b.load >= 15) s.spots[TROLLEY] = Math.min(100, s.spots[TROLLEY] + 14 * g); return; }
     if (c.hot > 0 && !b.load && rnd(s) < R.down * (b.gloves ? .3 : 1)) colonise(s, p.bed, c.from, c.src);
@@ -91,7 +92,8 @@
 
   // ---------------------------------------------------------------- the lab
   const swab = (s, b) => { b.resAt = s.t + DAY; b.hit = b.load >= 5; b.early = s.sleep !== true && s.def !== null && s.t < s.from + GRACE * DAY; };
-  function probe(s, id) { s.labs.push({ id, at: s.t + DAY * 2, hit: id[0] === 's' && s.spots[+id[1]] >= LIVE }); rec(s, `Swabbed ${name(id)}. Growing it takes two days.`); }
+  // a source dealt with before its swab still leaves enough behind to grow
+  function probe(s, id) { s.labs.push({ id, at: s.t + DAY * 2, hit: id[0] === 's' && s.spots[+id[1]] >= LIVE || !s.proof && id === 's' + s.src }); rec(s, `Swabbed ${name(id)}. Growing it takes two days.`); }
   function found(s, i) {
     const b = s.beds[i], e = s.eps[b.ep]; b.known = s.t || .01; if (e) e.found = s.t; const old = b.prior || b.early; if (!old) s.news++; s.clean = s.t; b.leave = s.t + DAY * (washes(s) ? 10 : 6);
     rec(s, `Bed ${i + 1} carries it${b.ill ? ' and is ill' : ''}. ${old ? 'Already there before you started.' : 'A new case.'}`, 'r'); ev(s, 'found', ...at(i), old ? 'Carrier found' : 'New case', true);
@@ -122,7 +124,7 @@
     else {
       x.push(A('test', 1, i === TROLLEY ? 'Swab the trolley' : 'Swab the drain', 'Shows if the outbreak strain lives here. Back in 2 days.', 'Usual if the line-up points here', s.labs.some(l => l.id === 's' + i) && 'At the lab'));
       if (i === TROLLEY) x.push(A('wipe', 1, 'Wipe it between patients', 'Every time, from now on.', 'Should always happen', s.wipe && 'In place'));
-      else x.push(A('foam', 1, 'Disinfect the drain', 'It grows back in days, so keep repeating it.', 'Usual for a drain that carries it', s.used[i] > s.t && 'Done today'), A('guard', 1, 'Fit a splash guard', 'Far less spray reaches hands and beds.', 'Usual for a drain that carries it', s.guard[i] && 'Fitted'), A('pipe', 3, 'Replace the drain', 'New pipe, no slime. Takes most of a day.', 'Usual if disinfecting isn’t enough', s.used[i] > s.t + DAY && 'New pipe'));
+      else x.push(A('foam', 1, 'Disinfect the drain', 'It grows back in days, so keep repeating it.', 'Usual for a drain that carries it', s.used[i] > s.t + DAY ? 'New pipe' : s.used[i] > s.t && 'Done today'), A('guard', 1, 'Fit a splash guard', 'Far less spray reaches hands and beds.', 'Usual for a drain that carries it', s.guard[i] && 'Fitted'), A('pipe', 3, 'Replace the drain', 'New pipe, no slime. Takes most of a day.', 'Usual if disinfecting isn’t enough', s.used[i] > s.t + DAY && 'New pipe'));
     }
     for (const a of x) if (!a.off && a.cost > s.hours) a.off = a.cost > HOURS ? `Needs ${a.cost} hours. Save them up` : 'No hours left today'; return x;
   }
@@ -150,12 +152,12 @@
   function step(s, dt) {
     if (s.over || s.ask) return; const d0 = day(s); s.t += dt;
     for (const c of s.car) { if (c.st === 'walk') { if (W.move(c, (c.troll ? 150 : 185) * dt)) begin(s, c); } else if ((c.t -= dt) <= 0) leaveStop(s, c); if (c.hot > 0) c.hot -= dt; }
-    for (let k = 0; k < 3; k++) { const n = s.spots[k]; if (!n) continue; const up = s.spots[k] = Math.min(100, n + n * .3 / DAY * (1 - n / 105) * dt); if (n < LIVE && up >= LIVE && k === s.src && s.fixed) { s.fixed = 0; s.back++; rec(s, `The slime in ${place(k)} has grown back. It needs disinfecting again, or a new drain.`, 'r'); ev(s, 'found', k * BAY + 165, W.SINKV + 30, 'Grown back', true); } if (n >= LIVE && rnd(s) < RATE.paer.spray * n / 100 * (s.guard[k] ? .12 : 1) / DAY * dt) { const i = k * 4 + Math.floor(rnd(s) * 4); if (!s.beds[i].load) colonise(s, i, 'sink', -1); } }
+    for (let k = 0; k < 3; k++) { const n = s.spots[k]; if (!n) continue; const up = s.spots[k] = Math.min(100, n + n * .3 / DAY * (1 - n / 105) * dt); if (n < LIVE && up >= LIVE && k === s.src && s.fixed) { s.fixed = 0; s.back++; if (s.proof) rec(s, `The slime in ${place(k)} has grown back. It needs disinfecting again, or a new drain.`, 'r'); ev(s, 'found', k * BAY + 165, W.SINKV + 30, 'Grown back', true); } if (n >= LIVE && rnd(s) < RATE.paer.spray * n / 100 * (s.guard[k] ? .12 : 1) / DAY * dt) { const i = k * 4 + Math.floor(rnd(s) * 4); if (!s.beds[i].load) colonise(s, i, 'sink', -1); } }
     s.beds.forEach((b, i) => {
       if (b.in < 1) b.in = Math.min(1, b.in + dt); if (b.resAt && s.t > b.resAt) { b.resAt = 0; if (b.hit && b.load > 0) found(s, i); else { b.neg = s.t; ev(s, 'no', ...at(i)); } }
       if (b.load > 0) {
         if (!b.ill && !b.known && b.load > 55 && rnd(s) < .09 * (has(s, 'toxin') ? 1.6 : 1) / DAY * dt) { b.ill = s.t; if (!b.resAt) swab(s, b); rec(s, `Bed ${i + 1} has a fever. The lab is checking.`, 'w'); ev(s, 'ill', ...at(i), 'Fever', true); }
-        if (sick(s, b, dt)) { swapIn(s, i); return; } if (b.load < 1) { endEp(s, b); rec(s, `Bed ${i + 1} is clear.`, 'g'); ev(s, 'clear', ...at(i), 'Clear'); Object.assign(b, { load: 0, ill: 0, known: 0, gloves: false, wash: false, leave: 0, neg: s.t }); if (has(s, 'persister') && rnd(s) < .3) { colonise(s, i, 'start', -1); s.caught--; } }
+        if (sick(s, b, dt)) { if (s.t > b.leave) rec(s, `The carrier in bed ${i + 1} went home.`); swapIn(s, i); return; } if (b.load < 1) { endEp(s, b); rec(s, `Bed ${i + 1} is clear.`, 'g'); ev(s, 'clear', ...at(i), 'Clear'); Object.assign(b, { load: 0, ill: 0, known: 0, gloves: false, wash: false, leave: 0, prior: false, early: false, neg: s.t }); if (has(s, 'persister') && rnd(s) < .3) { colonise(s, i, 'start', -1); s.caught--; } }
       }
     });
     s.rooms.forEach((b, q) => { if (b && (sick(s, b, dt) || b.load < 1)) s.rooms[q] = null; });
@@ -182,5 +184,5 @@
     if (!s.rub) did(s, 'Never put alcohol rub at the beds', 'It is quicker than the sink, so hands get cleaned more often.', 'm'); if (!s.fixed && s.def) did(s, 'Never dealt with the source', `${place(s.src)[0].toUpperCase() + place(s.src).slice(1)} kept handing it to new patients.`, 'n');
   }
 
-  root.RogueControl = { DAY, CLEAR, SHUT, LAST, HOURS, BANK, GRACE, LIVE, TROLLEY, SUS, DEFS, RATE, newGame, step, day, drugs, works, washes, comp, clearDays, listed, isCase, tally, link, relook, match, answer, drug, actions, act, seenLast, place, name, has };
+  root.RogueControl = { DAY, CLEAR, SHUT, LAST, HOURS, BANK, GRACE, LIVE, TROLLEY, SUS, DEFS, RATE, newGame, step, day, drugs, works, washes, comp, clearDays, listed, isCase, tally, link, relook, unlook, match, answer, drug, actions, act, seenLast, place, name, has };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -70,7 +70,7 @@ The same ward, from the other side. It opens with the hospital side, and it star
 4. **Is it the same strain?** Compare gene fingerprints. One changed letter is the same strain. Seven is not.
 5. **Stop it** with two team hours a day: alcohol rub, watched hand cleaning, one nurse per bay, swabs, single rooms, gloves, and whatever the source needs.
 
-You win after 14 days with no new case and a last clear round of swabs. Nine new cases close the ward. Measures aimed only at people never end it, because the source keeps handing it out:
+You win after 14 days with no new case and a last clear round of swabs. Nine new cases close the ward, and so does day 50. Measures aimed only at people never end it, because the source keeps handing it out:
 
 - **A drain** (*P. aeruginosa*) splashes back onto washed hands. Disinfecting it once isn't enough, because the slime grows back. Repeat it, fit a splash guard, or replace the drain.
 - **The trolley** (*S. aureus*) has to be wiped between patients, which it should have been all along.
